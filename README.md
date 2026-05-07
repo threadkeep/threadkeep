@@ -34,6 +34,12 @@ make lint
 make llm-smoke
 ```
 
+Developer seed data can be loaded from the sample campaign:
+
+```sh
+THREADKEEP_DB_PATH=/tmp/threadkeep-veshren.db go run ./cmd/threadkeep dev seed samples/veshren-inheritance
+```
+
 ## License
 
 Threadkeep is licensed under AGPL-3.0-or-later.

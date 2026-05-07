@@ -33,8 +33,20 @@ func (t *SQLiteTx) CreateCampaign(ctx context.Context, input CampaignInput) (Cam
 	return createCampaignTx(ctx, t.tx, t.schema, input)
 }
 
+func (t *SQLiteTx) GetCampaign(ctx context.Context) (Campaign, error) {
+	return getCampaignTx(ctx, t.tx)
+}
+
 func (t *SQLiteTx) CreateEntity(ctx context.Context, input EntityInput) (Entity, error) {
 	return createEntityTx(ctx, t.tx, t.schema, input)
+}
+
+func (t *SQLiteTx) GetEntity(ctx context.Context, id int64) (Entity, error) {
+	return getEntityTx(ctx, t.tx, id)
+}
+
+func (t *SQLiteTx) ListEntities(ctx context.Context, filter EntityFilter) ([]Entity, error) {
+	return listEntitiesTx(ctx, t.tx, filter)
 }
 
 func (t *SQLiteTx) UpdateEntity(ctx context.Context, id int64, input EntityUpdateInput) (Entity, error) {

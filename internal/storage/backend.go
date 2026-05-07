@@ -35,7 +35,10 @@ type Backend interface {
 
 type Tx interface {
 	CreateCampaign(context.Context, CampaignInput) (Campaign, error)
+	GetCampaign(context.Context) (Campaign, error)
 	CreateEntity(context.Context, EntityInput) (Entity, error)
+	GetEntity(context.Context, int64) (Entity, error)
+	ListEntities(context.Context, EntityFilter) ([]Entity, error)
 	UpdateEntity(context.Context, int64, EntityUpdateInput) (Entity, error)
 	ArchiveEntity(context.Context, int64, int64) error
 	RestoreEntity(context.Context, int64, int64) error

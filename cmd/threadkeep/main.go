@@ -10,12 +10,14 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/threadkeep/threadkeep/internal/config"
 	"github.com/threadkeep/threadkeep/internal/llm"
 	schemapkg "github.com/threadkeep/threadkeep/internal/schema"
+	"github.com/threadkeep/threadkeep/internal/seed"
 	"github.com/threadkeep/threadkeep/internal/storage"
 )
 
@@ -53,9 +55,14 @@ func main() {
 			slog.Error("schema command failed", "err", err)
 			os.Exit(1)
 		}
+	case "dev":
+		if err := devCommand(ctx, cfg, os.Args[2:]); err != nil {
+			slog.Error("dev command failed", "err", err)
+			os.Exit(1)
+		}
 	default:
 		fmt.Fprintf(os.Stderr, "unknown command %q\n", cmd)
-		fmt.Fprintln(os.Stderr, "usage: threadkeep [serve|migrate|llm-smoke|schema dump [campaign-root]]")
+		fmt.Fprintln(os.Stderr, "usage: threadkeep [serve|migrate|llm-smoke|schema dump [campaign-root]|dev seed <path> [--campaign 1]]")
 		os.Exit(2)
 	}
 }
@@ -160,6 +167,86 @@ func schemaCommand(cfg config.Config, args []string) error {
 	}
 	fmt.Printf("wrote %s\n", path)
 	return nil
+}
+
+func devCommand(ctx context.Context, cfg config.Config, args []string) error {
+	if len(args) == 0 || args[0] != "seed" {
+		return fmt.Errorf("usage: threadkeep dev seed <path> [--campaign 1]")
+	}
+	path, campaignID, err := parseDevSeedArgs(args[1:])
+	if err != nil {
+		return err
+	}
+	schemaRoot := path
+	if campaignID != 0 {
+		schemaRoot = campaignRoot(cfg)
+	}
+	loadedSchema, err := schemapkg.LoadCampaign(schemaRoot)
+	if err != nil {
+		return err
+	}
+	sqliteStore, err := storage.OpenSQLiteWithSchema(ctx, cfg.DBPath, loadedSchema.Schema)
+	if err != nil {
+		return err
+	}
+	var store storage.Backend = sqliteStore
+	defer store.Close()
+	if err := store.Migrate(ctx); err != nil {
+		return err
+	}
+	result, err := seed.Seed(ctx, store, loadedSchema.Schema, path, seed.Options{CampaignID: campaignID})
+	if err != nil {
+		return err
+	}
+	for _, warning := range result.Warnings {
+		fmt.Fprintf(os.Stderr, "warning: %s\n", warning)
+	}
+	if result.CampaignCreated {
+		fmt.Printf("created campaign from %s\n", path)
+	} else {
+		fmt.Printf("seeded existing campaign from %s\n", path)
+	}
+	fmt.Printf("entities: %d\n", result.EntitiesCreated)
+	fmt.Printf("relationships: %d\n", result.RelationshipsCreated)
+	fmt.Printf("db: %s\n", sqliteStore.Path())
+	return nil
+}
+
+func parseDevSeedArgs(args []string) (string, int64, error) {
+	var path string
+	var campaignID int64
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		switch {
+		case arg == "--campaign":
+			i++
+			if i >= len(args) {
+				return "", 0, fmt.Errorf("--campaign requires an id")
+			}
+			parsed, err := strconv.ParseInt(args[i], 10, 64)
+			if err != nil {
+				return "", 0, fmt.Errorf("parse --campaign: %w", err)
+			}
+			campaignID = parsed
+		case strings.HasPrefix(arg, "--campaign="):
+			parsed, err := strconv.ParseInt(strings.TrimPrefix(arg, "--campaign="), 10, 64)
+			if err != nil {
+				return "", 0, fmt.Errorf("parse --campaign: %w", err)
+			}
+			campaignID = parsed
+		case strings.HasPrefix(arg, "-"):
+			return "", 0, fmt.Errorf("unknown flag %q", arg)
+		default:
+			if path != "" {
+				return "", 0, fmt.Errorf("usage: threadkeep dev seed <path> [--campaign 1]")
+			}
+			path = arg
+		}
+	}
+	if path == "" {
+		return "", 0, fmt.Errorf("usage: threadkeep dev seed <path> [--campaign 1]")
+	}
+	return path, campaignID, nil
 }
 
 func loadCampaignSchema(cfg config.Config) (schemapkg.LoadResult, error) {

@@ -26,7 +26,11 @@ func (s *SQLite) CreateCampaign(ctx context.Context, input CampaignInput) (Campa
 }
 
 func (s *SQLite) GetCampaign(ctx context.Context) (Campaign, error) {
-	campaign, err := scanCampaign(s.db.QueryRowContext(ctx, `
+	return getCampaignTx(ctx, s.db)
+}
+
+func getCampaignTx(ctx context.Context, q queryer) (Campaign, error) {
+	campaign, err := scanCampaign(q.QueryRowContext(ctx, `
 		SELECT id, name, system, schema_version, created_at
 		FROM campaign
 		WHERE id = 1;
@@ -55,7 +59,11 @@ func (s *SQLite) CreateEntity(ctx context.Context, input EntityInput) (Entity, e
 }
 
 func (s *SQLite) GetEntity(ctx context.Context, id int64) (Entity, error) {
-	entity, err := scanEntity(s.db.QueryRowContext(ctx, entitySelectSQL+` WHERE id = ?;`, id))
+	return getEntityTx(ctx, s.db, id)
+}
+
+func getEntityTx(ctx context.Context, q queryer, id int64) (Entity, error) {
+	entity, err := scanEntity(q.QueryRowContext(ctx, entitySelectSQL+` WHERE id = ?;`, id))
 	if err != nil {
 		return Entity{}, rowNotFound(fmt.Errorf("get entity %d: %w", id, err))
 	}
@@ -63,6 +71,10 @@ func (s *SQLite) GetEntity(ctx context.Context, id int64) (Entity, error) {
 }
 
 func (s *SQLite) ListEntities(ctx context.Context, filter EntityFilter) ([]Entity, error) {
+	return listEntitiesTx(ctx, s.db, filter)
+}
+
+func listEntitiesTx(ctx context.Context, q queryer, filter EntityFilter) ([]Entity, error) {
 	query := entitySelectSQL
 	var clauses []string
 	args := make([]any, 0, 1)
@@ -80,7 +92,7 @@ func (s *SQLite) ListEntities(ctx context.Context, filter EntityFilter) ([]Entit
 	}
 	query += ` ORDER BY type, name, id;`
 
-	rows, err := s.db.QueryContext(ctx, query, args...)
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list entities: %w", err)
 	}
@@ -521,6 +533,11 @@ func ensureSession(ctx context.Context, tx *sql.Tx, id int64) error {
 
 type scanner interface {
 	Scan(dest ...any) error
+}
+
+type queryer interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
 func normalizedJSON(value json.RawMessage) (json.RawMessage, error) {
