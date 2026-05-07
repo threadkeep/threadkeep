@@ -7,7 +7,8 @@ import (
 )
 
 type SQLiteTx struct {
-	tx *sql.Tx
+	tx     *sql.Tx
+	schema schemaForValidation
 }
 
 var _ Tx = (*SQLiteTx)(nil)
@@ -19,7 +20,7 @@ func (s *SQLite) WithTx(ctx context.Context, fn func(Tx) error) error {
 	}
 	defer tx.Rollback()
 
-	if err := fn(&SQLiteTx{tx: tx}); err != nil {
+	if err := fn(&SQLiteTx{tx: tx, schema: s.schema}); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -29,15 +30,15 @@ func (s *SQLite) WithTx(ctx context.Context, fn func(Tx) error) error {
 }
 
 func (t *SQLiteTx) CreateCampaign(ctx context.Context, input CampaignInput) (Campaign, error) {
-	return createCampaignTx(ctx, t.tx, input)
+	return createCampaignTx(ctx, t.tx, t.schema, input)
 }
 
 func (t *SQLiteTx) CreateEntity(ctx context.Context, input EntityInput) (Entity, error) {
-	return createEntityTx(ctx, t.tx, input)
+	return createEntityTx(ctx, t.tx, t.schema, input)
 }
 
 func (t *SQLiteTx) UpdateEntity(ctx context.Context, id int64, input EntityUpdateInput) (Entity, error) {
-	return updateEntityTx(ctx, t.tx, id, input)
+	return updateEntityTx(ctx, t.tx, t.schema, id, input)
 }
 
 func (t *SQLiteTx) ArchiveEntity(ctx context.Context, id int64, sessionID int64) error {

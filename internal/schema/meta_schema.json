@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://threadkeep.dev/schema/custom.schema.json",
+  "title": "Threadkeep Custom Schema Files",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "status_vocabularies": {
+      "type": "object",
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          {
+            "type": "object",
+            "properties": {
+              "add_values": {
+                "type": "array",
+                "items": { "type": "string" }
+              }
+            },
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "entity_types": {
+      "type": "object"
+    },
+    "relationship_types": {
+      "type": "object"
+    },
+    "continuity_rules": {
+      "type": "object"
+    },
+    "linking": {
+      "type": "object"
+    },
+    "tone": {
+      "type": "object"
+    }
+  }
+}

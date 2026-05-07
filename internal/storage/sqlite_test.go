@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	schemapkg "github.com/threadkeep/threadkeep/internal/schema"
 )
 
 func TestSQLiteMigrate(t *testing.T) {
@@ -384,6 +386,51 @@ func TestCustomEntityTypeSupportsPhase1Lifecycle(t *testing.T) {
 	}
 	if err := store.RestoreEntity(ctx, entity.ID, playSession.ID); err != nil {
 		t.Fatalf("restore custom entity: %v", err)
+	}
+}
+
+func TestCustomEntityTypeStatusCanBeSchemaValidated(t *testing.T) {
+	ctx := context.Background()
+	effective, err := schemapkg.LoadDefault()
+	if err != nil {
+		t.Fatalf("load default schema: %v", err)
+	}
+	effective.StatusVocabularies["deity.status"] = []string{"active", "slumbering", "dead"}
+	effective.EntityTypes["deity"] = schemapkg.EntityType{
+		DisplayName:      "Deity",
+		Sections:         []string{"identity", "domains"},
+		RequiredSections: []string{"identity"},
+		StatusVocabulary: "deity.status",
+	}
+	store, err := OpenSQLiteWithSchema(ctx, filepath.Join(t.TempDir(), "threadkeep.db"), effective)
+	if err != nil {
+		t.Fatalf("open sqlite with custom schema: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := store.Close(); err != nil {
+			t.Fatalf("close sqlite: %v", err)
+		}
+	})
+	if err := store.Migrate(ctx); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	initialSession := createCampaignAndInitialSession(t, ctx, store)
+
+	if _, err := store.CreateEntity(ctx, EntityInput{
+		Type:               EntityType("deity"),
+		Name:               "The Ashen Moon",
+		Status:             strPtr("slumbering"),
+		CreatedInSessionID: initialSession.ID,
+	}); err != nil {
+		t.Fatalf("create deity with valid status: %v", err)
+	}
+	if _, err := store.CreateEntity(ctx, EntityInput{
+		Type:               EntityType("deity"),
+		Name:               "The False Sun",
+		Status:             strPtr("awake"),
+		CreatedInSessionID: initialSession.ID,
+	}); err == nil || !strings.Contains(err.Error(), "not valid") {
+		t.Fatalf("create deity invalid status err = %v, want not valid", err)
 	}
 }
 

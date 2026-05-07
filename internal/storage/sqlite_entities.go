@@ -15,7 +15,7 @@ func (s *SQLite) CreateCampaign(ctx context.Context, input CampaignInput) (Campa
 	}
 	defer tx.Rollback()
 
-	campaign, err := createCampaignTx(ctx, tx, input)
+	campaign, err := createCampaignTx(ctx, tx, s.schema, input)
 	if err != nil {
 		return Campaign{}, err
 	}
@@ -44,7 +44,7 @@ func (s *SQLite) CreateEntity(ctx context.Context, input EntityInput) (Entity, e
 	}
 	defer tx.Rollback()
 
-	entity, err := createEntityTx(ctx, tx, input)
+	entity, err := createEntityTx(ctx, tx, s.schema, input)
 	if err != nil {
 		return Entity{}, err
 	}
@@ -139,7 +139,7 @@ func (s *SQLite) UpdateEntity(ctx context.Context, id int64, input EntityUpdateI
 	}
 	defer tx.Rollback()
 
-	entity, err := updateEntityTx(ctx, tx, id, input)
+	entity, err := updateEntityTx(ctx, tx, s.schema, id, input)
 	if err != nil {
 		return Entity{}, err
 	}
@@ -149,7 +149,7 @@ func (s *SQLite) UpdateEntity(ctx context.Context, id int64, input EntityUpdateI
 	return entity, nil
 }
 
-func createCampaignTx(ctx context.Context, tx *sql.Tx, input CampaignInput) (Campaign, error) {
+func createCampaignTx(ctx context.Context, tx *sql.Tx, effective schemaForValidation, input CampaignInput) (Campaign, error) {
 	if strings.TrimSpace(input.Name) == "" {
 		return Campaign{}, fmt.Errorf("campaign name is required")
 	}
@@ -182,7 +182,7 @@ func createCampaignTx(ctx context.Context, tx *sql.Tx, input CampaignInput) (Cam
 			"number": null
 		}`),
 	}
-	if _, err := createEntityTx(ctx, tx, initialSession); err != nil {
+	if _, err := createEntityTx(ctx, tx, effective, initialSession); err != nil {
 		return Campaign{}, fmt.Errorf("create initial session: %w", err)
 	}
 
@@ -267,7 +267,7 @@ func restoreEntityTx(ctx context.Context, tx *sql.Tx, id int64, sessionID int64)
 	return insertEntityLifecycleTx(ctx, tx, id, sessionID, EntityLifecycleRestored, now)
 }
 
-func updateEntityTx(ctx context.Context, tx *sql.Tx, id int64, input EntityUpdateInput) (Entity, error) {
+func updateEntityTx(ctx context.Context, tx *sql.Tx, effective schemaForValidation, id int64, input EntityUpdateInput) (Entity, error) {
 	if id == 0 {
 		return Entity{}, fmt.Errorf("entity id is required")
 	}
@@ -290,7 +290,7 @@ func updateEntityTx(ctx context.Context, tx *sql.Tx, id int64, input EntityUpdat
 	if err := tx.QueryRowContext(ctx, `SELECT type, content FROM entities WHERE id = ?;`, id).Scan(&entityTypeValue, &oldContent); err != nil {
 		return Entity{}, rowNotFound(fmt.Errorf("load existing entity content: %w", err))
 	}
-	if err := validateEntityStatus(EntityType(entityTypeValue), input.Status); err != nil {
+	if err := validateEntityStatus(effective, EntityType(entityTypeValue), input.Status); err != nil {
 		return Entity{}, err
 	}
 
@@ -329,14 +329,14 @@ func updateEntityTx(ctx context.Context, tx *sql.Tx, id int64, input EntityUpdat
 	return entity, nil
 }
 
-func createEntityTx(ctx context.Context, tx *sql.Tx, input EntityInput) (Entity, error) {
+func createEntityTx(ctx context.Context, tx *sql.Tx, effective schemaForValidation, input EntityInput) (Entity, error) {
 	if input.Type == "" {
 		return Entity{}, fmt.Errorf("entity type is required")
 	}
 	if strings.TrimSpace(input.Name) == "" {
 		return Entity{}, fmt.Errorf("entity name is required")
 	}
-	if err := validateEntityStatus(input.Type, input.Status); err != nil {
+	if err := validateEntityStatus(effective, input.Type, input.Status); err != nil {
 		return Entity{}, err
 	}
 	content, err := normalizedJSON(input.Content)

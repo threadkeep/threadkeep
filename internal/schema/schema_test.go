@@ -1,0 +1,214 @@
+package schema
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestLoadDefaultSchema(t *testing.T) {
+	effective, err := LoadDefault()
+	if err != nil {
+		t.Fatalf("load default: %v", err)
+	}
+	if effective.Version != CurrentVersion {
+		t.Fatalf("version = %d, want %d", effective.Version, CurrentVersion)
+	}
+	if len(effective.EntityTypes) != 8 {
+		t.Fatalf("entity types = %d, want 8", len(effective.EntityTypes))
+	}
+	if err := effective.ValidateEntityStatus("npc", strPtr("alive")); err != nil {
+		t.Fatalf("validate npc status: %v", err)
+	}
+	if err := effective.ValidateEntityStatus("session", strPtr("recorded")); err == nil || !strings.Contains(err.Error(), "session status must be null") {
+		t.Fatalf("session status err = %v, want must be null", err)
+	}
+	if prompt := effective.PromptFragment(); !strings.Contains(prompt, "Entity types:") || !strings.Contains(prompt, "dead_npc_speaking") {
+		t.Fatalf("prompt fragment missing expected content:\n%s", prompt)
+	}
+	meta, err := MetaSchemaJSON()
+	if err != nil {
+		t.Fatalf("load meta-schema: %v", err)
+	}
+	if !strings.Contains(string(meta), "Threadkeep Custom Schema Files") {
+		t.Fatalf("meta-schema missing title")
+	}
+}
+
+func TestLoadCampaignMergesCustomizations(t *testing.T) {
+	root := t.TempDir()
+	customDir := filepath.Join(root, "schema", "custom")
+	if err := os.MkdirAll(customDir, 0o755); err != nil {
+		t.Fatalf("mkdir custom schema: %v", err)
+	}
+	writeFile(t, filepath.Join(customDir, "core.yaml"), `
+status_vocabularies:
+  npc.status:
+    add_values: [politically_disgraced]
+  deity.status: [active, slumbering, dead]
+linking:
+  fuzzy_match_threshold: 0.9
+  ambiguity_picker: true
+  unresolved_creates_draft: false
+`)
+	writeFile(t, filepath.Join(customDir, "entity_types.yaml"), `
+entity_types:
+  npc:
+    add_sections: [noble_titles]
+    add_fields:
+      - name: noble_title
+        type: string
+  add:
+    - name: deity
+      display_name: Deity
+      folder_aliases: [deities]
+      sections: [identity, domains, worshippers, history, dm_notes]
+      required_sections: [identity]
+      status_vocabulary: deity.status
+`)
+	writeFile(t, filepath.Join(customDir, "relationships.yaml"), `
+relationship_types:
+  add:
+    - name: worshipped_by
+      symmetric: false
+      from: deity
+      to: [npc, faction]
+`)
+	writeFile(t, filepath.Join(customDir, "continuity_rules.yaml"), `
+continuity_rules:
+  disable: [implicit_entity_long_referenced]
+  add:
+    - name: no_divine_resurrection
+      severity: warn
+      description: Dead gods do not return without an explicit omen.
+`)
+	writeFile(t, filepath.Join(customDir, "voice.yaml"), `
+tone:
+  voice: past_tense_third_person
+  style: direct, ominous
+  example: |
+    The omen appeared once. No one understood it yet.
+`)
+
+	loaded, err := LoadCampaign(root)
+	if err != nil {
+		t.Fatalf("load campaign schema: %v", err)
+	}
+	if len(loaded.CustomFiles) != 5 {
+		t.Fatalf("custom files = %d, want 5", len(loaded.CustomFiles))
+	}
+	if err := loaded.Schema.ValidateEntityStatus("npc", strPtr("politically_disgraced")); err != nil {
+		t.Fatalf("custom npc status should validate: %v", err)
+	}
+	if err := loaded.Schema.ValidateEntityStatus("deity", strPtr("slumbering")); err != nil {
+		t.Fatalf("custom deity status should validate: %v", err)
+	}
+	if _, ok := loaded.Schema.EntityTypes["deity"]; !ok {
+		t.Fatal("custom deity entity type missing")
+	}
+	if !contains(loaded.Schema.EntityTypes["npc"].Sections, "noble_titles") {
+		t.Fatalf("npc sections = %#v, want noble_titles", loaded.Schema.EntityTypes["npc"].Sections)
+	}
+	if containsRule(loaded.Schema.ContinuityRules, "implicit_entity_long_referenced") {
+		t.Fatal("disabled continuity rule still present")
+	}
+	if !containsRule(loaded.Schema.ContinuityRules, "no_divine_resurrection") {
+		t.Fatal("custom continuity rule missing")
+	}
+	if _, err := os.Stat(filepath.Join(root, "schema", ".effective.yaml")); !os.IsNotExist(err) {
+		t.Fatalf("LoadCampaign wrote .effective.yaml; err=%v", err)
+	}
+
+	path, err := WriteEffective(root, loaded.Schema)
+	if err != nil {
+		t.Fatalf("write effective: %v", err)
+	}
+	if filepath.Base(path) != ".effective.yaml" {
+		t.Fatalf("effective path = %s", path)
+	}
+}
+
+func TestLoadCampaignRejectsInvalidCustomSchema(t *testing.T) {
+	root := t.TempDir()
+	customDir := filepath.Join(root, "schema", "custom")
+	if err := os.MkdirAll(customDir, 0o755); err != nil {
+		t.Fatalf("mkdir custom schema: %v", err)
+	}
+	writeFile(t, filepath.Join(customDir, "relationships.yaml"), `
+relationship_types:
+  add:
+    - name: impossible
+      symmetric: false
+      from: dragon
+      to: npc
+`)
+
+	_, err := LoadCampaign(root)
+	if err == nil || !strings.Contains(err.Error(), "unknown from entity type") {
+		t.Fatalf("invalid schema err = %v, want unknown from entity type", err)
+	}
+}
+
+func TestDiffReportsSchemaAdditions(t *testing.T) {
+	before, err := LoadDefault()
+	if err != nil {
+		t.Fatalf("load before schema: %v", err)
+	}
+	after, err := LoadDefault()
+	if err != nil {
+		t.Fatalf("load after schema: %v", err)
+	}
+	after.StatusVocabularies["npc.status"] = append(after.StatusVocabularies["npc.status"], "transformed")
+	after.EntityTypes["deity"] = EntityType{
+		DisplayName:      "Deity",
+		Sections:         []string{"identity"},
+		RequiredSections: []string{"identity"},
+	}
+
+	changes := Diff(before, after)
+	if !containsDiff(changes, "entity_types.deity") {
+		t.Fatalf("diff = %#v, want entity_types.deity", changes)
+	}
+	if !containsDiff(changes, "status_vocabularies.npc.status.transformed") {
+		t.Fatalf("diff = %#v, want transformed status value", changes)
+	}
+}
+
+func containsDiff(changes []DiffChange, path string) bool {
+	for _, change := range changes {
+		if change.Path == path {
+			return true
+		}
+	}
+	return false
+}
+
+func writeFile(t *testing.T, path string, content string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(strings.TrimSpace(content)+"\n"), 0o644); err != nil {
+		t.Fatalf("write %s: %v", path, err)
+	}
+}
+
+func strPtr(value string) *string {
+	return &value
+}
+
+func contains(values []string, want string) bool {
+	for _, value := range values {
+		if value == want {
+			return true
+		}
+	}
+	return false
+}
+
+func containsRule(rules []ContinuityRule, want string) bool {
+	for _, rule := range rules {
+		if rule.Name == want {
+			return true
+		}
+	}
+	return false
+}

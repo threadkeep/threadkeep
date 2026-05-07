@@ -1,0 +1,253 @@
+version: 1
+
+status_vocabularies:
+  npc.status: [alive, dead, missing, unknown, in_hiding]
+  pc.status: [active, retired, dead, departed]
+  location.status: [intact, damaged, destroyed, abandoned, hidden, lost]
+  faction.status: [active, fragmented, dissolved, hidden, defeated]
+  item.status: [in_use, hidden, lost, destroyed, sealed]
+  plot_thread.status: [open, advancing, dormant, resolved, abandoned]
+  lore_concept.status: [established, hypothesized, retconned]
+
+confidence_levels: [established, hypothesized, suspected, speculative]
+
+linking:
+  fuzzy_match_threshold: 0.85
+  ambiguity_picker: true
+  unresolved_creates_draft: true
+
+tone:
+  voice: present_tense_third_person
+  style: sparse not flowery
+
+entity_types:
+  npc:
+    display_name: NPC
+    folder_aliases: [npcs]
+    sections: [identity, appearance, voice_notes, current_state, relationships, session_history, knowledge_state, dm_notes]
+    required_sections: [identity]
+    status_vocabulary: npc.status
+    structured_fields:
+      - name: status
+        type: status
+      - name: name_known
+        type: bool
+      - name: current_location
+        type: ref:location
+      - name: current_allegiance
+        type: ref:faction
+      - name: visibility
+        type: visibility
+
+  pc:
+    display_name: PC
+    folder_aliases: [pcs]
+    sections: [identity, knowledge_state, relationships, character_notes, session_history]
+    required_sections: [identity, knowledge_state]
+    status_vocabulary: pc.status
+    structured_fields:
+      - name: player
+        type: string
+      - name: class_or_role
+        type: string
+      - name: visibility
+        type: visibility
+
+  location:
+    display_name: Location
+    folder_aliases: [locations]
+    sections: [identity, description, current_state, history, relationships, dm_notes]
+    required_sections: [identity]
+    status_vocabulary: location.status
+    structured_fields:
+      - name: parent_location
+        type: ref:location
+      - name: status
+        type: status
+      - name: location_type
+        type: string
+
+  faction:
+    display_name: Faction
+    folder_aliases: [factions]
+    sections: [identity, goals, structure, relationships, history, dm_notes]
+    required_sections: [identity, goals]
+    status_vocabulary: faction.status
+    structured_fields:
+      - name: faction_type
+        type: string
+      - name: leader
+        type: ref:npc
+      - name: status
+        type: status
+
+  item:
+    display_name: Item
+    folder_aliases: [items]
+    sections: [identity, properties, custodial_history, history, dm_notes]
+    required_sections: [identity]
+    status_vocabulary: item.status
+    structured_fields:
+      - name: current_custodian
+        type: ref:npc|pc
+      - name: significance
+        type: enum:trivial|low|medium|high|central
+      - name: status
+        type: status
+
+  plot_thread:
+    display_name: Plot Thread
+    folder_aliases: [plot_threads]
+    sections: [summary, stakes, events, open_questions, involved_entities, dm_notes]
+    required_sections: [summary]
+    status_vocabulary: plot_thread.status
+    structured_fields:
+      - name: status
+        type: status
+      - name: priority
+        type: enum:low|medium|high
+
+  session:
+    display_name: Session
+    folder_aliases: [sessions]
+    sections: [identity, summary, player_recap, participants, key_events, unresolved, affected_entities]
+    required_sections: [identity, summary, player_recap]
+    structured_fields:
+      - name: number
+        type: integer
+      - name: title
+        type: string
+      - name: real_date
+        type: date
+      - name: in_world_date
+        type: string
+
+  lore_concept:
+    display_name: Lore Concept
+    folder_aliases: [lore]
+    sections: [identity, description, established_via, related_entities, dm_notes, player_facing]
+    required_sections: [identity]
+    status_vocabulary: lore_concept.status
+    structured_fields:
+      - name: category
+        type: enum:cosmology|magic_system|history|prophecy|religion|peoples|geography
+      - name: status
+        type: status
+
+relationship_types:
+  - name: ally_of
+    symmetric: true
+    from: npc
+    to: npc
+  - name: enemy_of
+    symmetric: true
+    from: npc
+    to: npc
+  - name: family_of
+    symmetric: true
+    from: npc
+    to: npc
+    qualifier: kinship_term
+  - name: associate_of
+    symmetric: true
+    from: npc
+    to: npc
+  - name: serves
+    symmetric: false
+    from: npc
+    to: [npc, faction]
+  - name: rival_of
+    symmetric: true
+    from: npc
+    to: npc
+  - name: member_of
+    symmetric: false
+    from: npc
+    to: faction
+  - name: leader_of
+    symmetric: false
+    from: npc
+    to: faction
+  - name: resides_at
+    symmetric: false
+    from: npc
+    to: location
+  - name: rules
+    symmetric: false
+    from: npc
+    to: location
+  - name: owes_favor_to
+    symmetric: false
+    from: pc
+    to: npc
+  - name: owed_favor_by
+    symmetric: false
+    from: pc
+    to: npc
+  - name: knows_about
+    symmetric: false
+    from: pc
+    to: any
+  - name: currently_held_by
+    symmetric: false
+    from: item
+    to: [npc, pc]
+  - name: previously_held_by
+    symmetric: false
+    from: item
+    to: [npc, pc]
+  - name: contained_in
+    symmetric: false
+    from: location
+    to: location
+  - name: involves
+    symmetric: false
+    from: plot_thread
+    to: any
+  - name: connected_to
+    symmetric: false
+    from: lore_concept
+    to: any
+    qualifier: confidence
+
+continuity_rules:
+  - name: dead_npc_speaking
+    severity: error
+    description: >
+      An NPC marked dead should not appear as speaking, acting, or being present
+      in a current session. Flag with the death session for reconciliation.
+  - name: status_change_without_event
+    severity: warn
+    description: >
+      An entity status changed without a corresponding event in session history.
+      Suggest adding context or reverting.
+  - name: knowledge_leak
+    severity: warn
+    description: >
+      A PC referenced a fact not in their knowledge_state, and the fact is
+      private to another PC. Possible off-screen sharing or DM oversight.
+  - name: location_inconsistency
+    severity: warn
+    description: >
+      An NPC was placed in a location, but their current_location page lists
+      them elsewhere with no transition event.
+  - name: implicit_entity_long_referenced
+    severity: info
+    description: >
+      A faction, location, or concept has been referenced in many sessions but
+      never formalized as an entity. Surface for formalization.
+  - name: knowledge_asymmetry_growing
+    severity: info
+    description: >
+      A single PC is accumulating private facts at a much higher rate than
+      other PCs. Worth flagging for DM awareness.
+  - name: dormant_thread_resolved
+    severity: info
+    description: >
+      A dormant plot thread is being resolved without an explicit reactivation
+      event. Worth confirming the resolution is intentional.
+  - name: speculative_link_to_established
+    severity: info
+    description: >
+      A speculative connection is being treated as established. Suggest
+      confirming via play before promoting.
