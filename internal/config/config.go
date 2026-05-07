@@ -16,9 +16,11 @@ type Config struct {
 }
 
 type LLMConfig struct {
-	BaseURL string `json:"base_url"`
-	APIKey  string `json:"api_key"`
-	Model   string `json:"model"`
+	BaseURL         string `json:"base_url"`
+	APIKey          string `json:"api_key"`
+	ChatModel       string `json:"chat_model"`
+	StructuredModel string `json:"structured_model"`
+	EmbeddingModel  string `json:"embedding_model"`
 }
 
 func Load() (Config, error) {
@@ -38,8 +40,6 @@ func Load() (Config, error) {
 			return Config{}, err
 		}
 	}
-
-	applyEnv(&cfg)
 	return cfg, nil
 }
 
@@ -48,8 +48,10 @@ func Defaults() Config {
 		Addr:   ":8080",
 		DBPath: "data/threadkeep.db",
 		LLM: LLMConfig{
-			BaseURL: "http://127.0.0.1:1234",
-			Model:   "local-model",
+			BaseURL:         "http://127.0.0.1:1234",
+			ChatModel:       "local-chat-model",
+			StructuredModel: "local-structured-model",
+			EmbeddingModel:  "local-embedding-model",
 		},
 	}
 }
@@ -63,22 +65,4 @@ func loadFile(path string, cfg *Config) error {
 		return fmt.Errorf("parse config %q: %w", path, err)
 	}
 	return nil
-}
-
-func applyEnv(cfg *Config) {
-	if value := os.Getenv("THREADKEEP_ADDR"); value != "" {
-		cfg.Addr = value
-	}
-	if value := os.Getenv("THREADKEEP_DB_PATH"); value != "" {
-		cfg.DBPath = value
-	}
-	if value := os.Getenv("THREADKEEP_LLM_BASE_URL"); value != "" {
-		cfg.LLM.BaseURL = value
-	}
-	if value := os.Getenv("THREADKEEP_LLM_API_KEY"); value != "" {
-		cfg.LLM.APIKey = value
-	}
-	if value := os.Getenv("THREADKEEP_LLM_MODEL"); value != "" {
-		cfg.LLM.Model = value
-	}
 }

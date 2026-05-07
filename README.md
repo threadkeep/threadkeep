@@ -19,12 +19,14 @@ Then open `http://localhost:8080`.
 
 Local configuration defaults to:
 
-- `THREADKEEP_ADDR=:8080`
-- `THREADKEEP_DB_PATH=data/threadkeep.db`
-- `THREADKEEP_LLM_BASE_URL=http://127.0.0.1:1234`
-- `THREADKEEP_LLM_MODEL=local-model`
+- `addr=:8080`
+- `db_path=data/threadkeep.db`
+- `llm.base_url=http://127.0.0.1:1234`
+- placeholder local chat, structured, and embedding model names
 
-You can also copy `threadkeep.example.json` to `threadkeep.json` and edit it. Environment variables override file values.
+You can copy `threadkeep.example.json` to `threadkeep.json` and edit it. Set
+`THREADKEEP_CONFIG` only if you want to load a config file from a different
+path.
 
 Useful local targets:
 
@@ -34,10 +36,14 @@ make lint
 make llm-smoke
 ```
 
+`make llm-smoke` checks the OpenAI-compatible `/v1/models`,
+`/v1/chat/completions`, and `/v1/embeddings` endpoints when LM Studio or a
+compatible server is running.
+
 Developer seed data can be loaded from the sample campaign:
 
 ```sh
-THREADKEEP_DB_PATH=/tmp/threadkeep-veshren.db go run ./cmd/threadkeep dev seed samples/veshren-inheritance
+go run ./cmd/threadkeep dev seed samples/veshren-inheritance
 ```
 
 ## License

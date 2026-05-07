@@ -140,7 +140,59 @@ func smokeLLM(ctx context.Context, cfg config.Config) error {
 	}
 	fmt.Printf("connected to %s\n", cfg.LLM.BaseURL)
 	fmt.Printf("models: %s\n", strings.Join(models.Models, ", "))
+	model := cfg.LLM.StructuredModel
+	if model == "" || strings.HasPrefix(model, "local-") {
+		model = firstChatModel(models.Models)
+	}
+	if model == "" {
+		fmt.Println("structured echo: skipped; no chat model found")
+		return nil
+	}
+	echo, resp, err := llm.EchoStructured(ctx, client, model, "threadkeep")
+	if err != nil {
+		return fmt.Errorf("structured echo using %s: %w", model, err)
+	}
+	fmt.Printf("structured echo model: %s\n", model)
+	fmt.Printf("structured echo: %s\n", echo.Echo)
+	fmt.Printf("usage: prompt=%d completion=%d total=%d requests=%d\n", resp.Usage.PromptTokens, resp.Usage.CompletionTokens, resp.Usage.TotalTokens, resp.Usage.Requests)
+	embedModel := cfg.LLM.EmbeddingModel
+	if embedModel == "" || strings.HasPrefix(embedModel, "local-") {
+		embedModel = firstEmbeddingModel(models.Models)
+	}
+	if embedModel == "" {
+		fmt.Println("embedding smoke: skipped; no embedding model found")
+		return nil
+	}
+	embedding, err := client.Embed(ctx, llm.EmbedRequest{
+		Model: embedModel,
+		Text:  "Threadkeep keeps campaign continuity.",
+	})
+	if err != nil {
+		return fmt.Errorf("embedding smoke using %s: %w", embedModel, err)
+	}
+	fmt.Printf("embedding model: %s\n", embedModel)
+	fmt.Printf("embedding dimensions: %d\n", len(embedding.Vector))
 	return nil
+}
+
+func firstChatModel(models []string) string {
+	for _, model := range models {
+		lower := strings.ToLower(model)
+		if strings.Contains(lower, "embed") {
+			continue
+		}
+		return model
+	}
+	return ""
+}
+
+func firstEmbeddingModel(models []string) string {
+	for _, model := range models {
+		if strings.Contains(strings.ToLower(model), "embed") {
+			return model
+		}
+	}
+	return ""
 }
 
 func schemaCommand(cfg config.Config, args []string) error {
