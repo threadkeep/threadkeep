@@ -1,0 +1,256 @@
+package storage
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+)
+
+type sqliteMigration struct {
+	version string
+	sql     string
+}
+
+var sqliteMigrations = []sqliteMigration{
+	{
+		version: "001_phase1_storage",
+		sql: `
+CREATE TABLE IF NOT EXISTS campaign (
+	id INTEGER PRIMARY KEY CHECK (id = 1),
+	name TEXT NOT NULL,
+	system TEXT NOT NULL DEFAULT '',
+	schema_version INTEGER NOT NULL,
+	created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS entities (
+	id INTEGER PRIMARY KEY,
+	type TEXT NOT NULL,
+	name TEXT NOT NULL,
+	name_known INTEGER NOT NULL DEFAULT 1 CHECK (name_known IN (0, 1)),
+	status TEXT,
+	current_location_id INTEGER REFERENCES entities(id) ON DELETE SET NULL,
+	parent_id INTEGER REFERENCES entities(id) ON DELETE SET NULL,
+	content TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(content)),
+	created_at TEXT NOT NULL,
+	updated_at TEXT NOT NULL,
+	created_in_session_id INTEGER NOT NULL REFERENCES entities(id),
+	last_modified_in_session_id INTEGER NOT NULL REFERENCES entities(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_entities_type_name ON entities(type, name);
+CREATE INDEX IF NOT EXISTS idx_entities_current_location_id ON entities(current_location_id);
+CREATE INDEX IF NOT EXISTS idx_entities_parent_id ON entities(parent_id);
+CREATE INDEX IF NOT EXISTS idx_entities_created_in_session_id ON entities(created_in_session_id);
+CREATE INDEX IF NOT EXISTS idx_entities_last_modified_in_session_id ON entities(last_modified_in_session_id);
+
+CREATE TABLE IF NOT EXISTS relationships (
+	id INTEGER PRIMARY KEY,
+	from_id INTEGER NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
+	to_id INTEGER NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
+	type TEXT NOT NULL,
+	qualifier TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(qualifier)),
+	confidence TEXT NOT NULL DEFAULT 'established' CHECK (confidence IN ('established', 'hypothesized', 'suspected', 'speculative')),
+	visibility TEXT NOT NULL DEFAULT 'dm_only' CHECK (visibility IN ('dm_only', 'partial_public', 'public')),
+	created_at TEXT NOT NULL,
+	updated_at TEXT NOT NULL,
+	created_in_session_id INTEGER NOT NULL REFERENCES entities(id),
+	last_modified_in_session_id INTEGER NOT NULL REFERENCES entities(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_relationships_from_id ON relationships(from_id);
+CREATE INDEX IF NOT EXISTS idx_relationships_to_id ON relationships(to_id);
+CREATE INDEX IF NOT EXISTS idx_relationships_type ON relationships(type);
+CREATE INDEX IF NOT EXISTS idx_relationships_created_in_session_id ON relationships(created_in_session_id);
+CREATE INDEX IF NOT EXISTS idx_relationships_last_modified_in_session_id ON relationships(last_modified_in_session_id);
+
+CREATE TABLE IF NOT EXISTS relationship_provenance (
+	id INTEGER PRIMARY KEY,
+	relationship_id INTEGER NOT NULL REFERENCES relationships(id) ON DELETE CASCADE,
+	session_id INTEGER NOT NULL REFERENCES entities(id),
+	event_type TEXT NOT NULL CHECK (event_type IN ('established', 'modified', 'deprecated')),
+	occurred_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_relationship_provenance_relationship_id ON relationship_provenance(relationship_id);
+CREATE INDEX IF NOT EXISTS idx_relationship_provenance_session_id ON relationship_provenance(session_id);
+CREATE INDEX IF NOT EXISTS idx_relationship_provenance_relationship_session ON relationship_provenance(relationship_id, session_id);
+
+CREATE TABLE IF NOT EXISTS claim_provenance (
+	id INTEGER PRIMARY KEY,
+	entity_id INTEGER NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
+	section_id TEXT NOT NULL,
+	claim_path TEXT NOT NULL,
+	claim_hash TEXT NOT NULL,
+	session_id INTEGER NOT NULL REFERENCES entities(id),
+	event_type TEXT NOT NULL CHECK (event_type IN ('established', 'modified', 'deprecated')),
+	occurred_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_claim_provenance_entity_section_path ON claim_provenance(entity_id, section_id, claim_path);
+CREATE INDEX IF NOT EXISTS idx_claim_provenance_session_id ON claim_provenance(session_id);
+CREATE INDEX IF NOT EXISTS idx_claim_provenance_claim_hash ON claim_provenance(claim_hash);
+
+CREATE TABLE IF NOT EXISTS knowledge_facts (
+	id INTEGER PRIMARY KEY,
+	holder_id INTEGER NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
+	related_entity_id INTEGER REFERENCES entities(id) ON DELETE SET NULL,
+	fact TEXT NOT NULL,
+	evidence_strength TEXT NOT NULL DEFAULT '',
+	shared_with_party INTEGER NOT NULL DEFAULT 0 CHECK (shared_with_party IN (0, 1)),
+	confidence TEXT NOT NULL DEFAULT 'established' CHECK (confidence IN ('established', 'hypothesized', 'suspected', 'speculative')),
+	created_at TEXT NOT NULL,
+	updated_at TEXT NOT NULL,
+	created_in_session_id INTEGER NOT NULL REFERENCES entities(id),
+	last_modified_in_session_id INTEGER NOT NULL REFERENCES entities(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_knowledge_facts_holder_id ON knowledge_facts(holder_id);
+CREATE INDEX IF NOT EXISTS idx_knowledge_facts_related_entity_id ON knowledge_facts(related_entity_id);
+CREATE INDEX IF NOT EXISTS idx_knowledge_facts_created_in_session_id ON knowledge_facts(created_in_session_id);
+CREATE INDEX IF NOT EXISTS idx_knowledge_facts_last_modified_in_session_id ON knowledge_facts(last_modified_in_session_id);
+`,
+	},
+	{
+		version: "002_phase1_deprecated_state",
+		sql: `
+ALTER TABLE relationships ADD COLUMN deprecated_at TEXT;
+ALTER TABLE knowledge_facts ADD COLUMN deprecated_at TEXT;
+
+CREATE INDEX IF NOT EXISTS idx_relationships_deprecated_at ON relationships(deprecated_at);
+CREATE INDEX IF NOT EXISTS idx_knowledge_facts_deprecated_at ON knowledge_facts(deprecated_at);
+`,
+	},
+	{
+		version: "003_phase1_entity_lifecycle",
+		sql: `
+ALTER TABLE entities ADD COLUMN archived_at TEXT;
+ALTER TABLE entities ADD COLUMN archived_in_session_id INTEGER REFERENCES entities(id);
+
+CREATE INDEX IF NOT EXISTS idx_entities_archived_at ON entities(archived_at);
+CREATE INDEX IF NOT EXISTS idx_entities_archived_in_session_id ON entities(archived_in_session_id);
+
+CREATE TABLE IF NOT EXISTS entity_lifecycle (
+	id INTEGER PRIMARY KEY,
+	entity_id INTEGER NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
+	session_id INTEGER NOT NULL REFERENCES entities(id),
+	event_type TEXT NOT NULL CHECK (event_type IN ('created', 'archived', 'restored')),
+	occurred_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_entity_lifecycle_entity_id ON entity_lifecycle(entity_id);
+CREATE INDEX IF NOT EXISTS idx_entity_lifecycle_session_id ON entity_lifecycle(session_id);
+CREATE INDEX IF NOT EXISTS idx_entity_lifecycle_entity_session ON entity_lifecycle(entity_id, session_id);
+`,
+	},
+}
+
+func (s *SQLite) migrate(ctx context.Context) error {
+	if _, err := s.db.ExecContext(ctx, `
+		CREATE TABLE IF NOT EXISTS schema_migrations (
+			version TEXT PRIMARY KEY,
+			applied_at TEXT NOT NULL
+		);
+	`); err != nil {
+		return fmt.Errorf("create schema_migrations: %w", err)
+	}
+
+	if _, err := s.db.ExecContext(ctx, `
+		INSERT OR IGNORE INTO schema_migrations (version, applied_at)
+		VALUES ('phase0', ?);
+	`, nowString()); err != nil {
+		return fmt.Errorf("record phase0 migration: %w", err)
+	}
+
+	applied, err := s.appliedMigrations(ctx)
+	if err != nil {
+		return err
+	}
+	for _, migration := range sqliteMigrations {
+		if applied[migration.version] {
+			continue
+		}
+		if err := s.applyMigration(ctx, migration); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *SQLite) appliedMigrations(ctx context.Context) (map[string]bool, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT version FROM schema_migrations`)
+	if err != nil {
+		return nil, fmt.Errorf("load applied migrations: %w", err)
+	}
+	defer rows.Close()
+
+	applied := make(map[string]bool)
+	for rows.Next() {
+		var version string
+		if err := rows.Scan(&version); err != nil {
+			return nil, fmt.Errorf("scan migration version: %w", err)
+		}
+		applied[version] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate migration versions: %w", err)
+	}
+	return applied, nil
+}
+
+func (s *SQLite) applyMigration(ctx context.Context, migration sqliteMigration) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin migration %s: %w", migration.version, err)
+	}
+	defer tx.Rollback()
+
+	if _, err := tx.ExecContext(ctx, migration.sql); err != nil {
+		return fmt.Errorf("apply migration %s: %w", migration.version, err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO schema_migrations (version, applied_at)
+		VALUES (?, ?);
+	`, migration.version, nowString()); err != nil {
+		return fmt.Errorf("record migration %s: %w", migration.version, err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit migration %s: %w", migration.version, err)
+	}
+	return nil
+}
+
+func nowString() string {
+	return time.Now().UTC().Format(time.RFC3339Nano)
+}
+
+func parseTime(value string) (time.Time, error) {
+	parsed, err := time.Parse(time.RFC3339Nano, value)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return parsed, nil
+}
+
+func parseNullableTime(value sql.NullString) (*time.Time, error) {
+	if !value.Valid {
+		return nil, nil
+	}
+	parsed, err := parseTime(value.String)
+	if err != nil {
+		return nil, err
+	}
+	return &parsed, nil
+}
+
+func rowNotFound(err error) error {
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	return err
+}

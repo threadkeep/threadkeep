@@ -1,0 +1,73 @@
+package storage
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+)
+
+type SQLiteTx struct {
+	tx *sql.Tx
+}
+
+var _ Tx = (*SQLiteTx)(nil)
+
+func (s *SQLite) WithTx(ctx context.Context, fn func(Tx) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin transaction: %w", err)
+	}
+	defer tx.Rollback()
+
+	if err := fn(&SQLiteTx{tx: tx}); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit transaction: %w", err)
+	}
+	return nil
+}
+
+func (t *SQLiteTx) CreateCampaign(ctx context.Context, input CampaignInput) (Campaign, error) {
+	return createCampaignTx(ctx, t.tx, input)
+}
+
+func (t *SQLiteTx) CreateEntity(ctx context.Context, input EntityInput) (Entity, error) {
+	return createEntityTx(ctx, t.tx, input)
+}
+
+func (t *SQLiteTx) UpdateEntity(ctx context.Context, id int64, input EntityUpdateInput) (Entity, error) {
+	return updateEntityTx(ctx, t.tx, id, input)
+}
+
+func (t *SQLiteTx) ArchiveEntity(ctx context.Context, id int64, sessionID int64) error {
+	return archiveEntityTx(ctx, t.tx, id, sessionID)
+}
+
+func (t *SQLiteTx) RestoreEntity(ctx context.Context, id int64, sessionID int64) error {
+	return restoreEntityTx(ctx, t.tx, id, sessionID)
+}
+
+func (t *SQLiteTx) CreateRelationship(ctx context.Context, input RelationshipInput) (Relationship, error) {
+	return createRelationshipTx(ctx, t.tx, input)
+}
+
+func (t *SQLiteTx) UpdateRelationship(ctx context.Context, id int64, input RelationshipUpdateInput) (Relationship, error) {
+	return updateRelationshipTx(ctx, t.tx, id, input)
+}
+
+func (t *SQLiteTx) DeprecateRelationship(ctx context.Context, id int64, sessionID int64) error {
+	return deprecateRelationshipTx(ctx, t.tx, id, sessionID)
+}
+
+func (t *SQLiteTx) CreateKnowledgeFact(ctx context.Context, input KnowledgeFactInput) (KnowledgeFact, error) {
+	return createKnowledgeFactTx(ctx, t.tx, input)
+}
+
+func (t *SQLiteTx) UpdateKnowledgeFact(ctx context.Context, id int64, input KnowledgeFactUpdateInput) (KnowledgeFact, error) {
+	return updateKnowledgeFactTx(ctx, t.tx, id, input)
+}
+
+func (t *SQLiteTx) DeprecateKnowledgeFact(ctx context.Context, id int64, sessionID int64) error {
+	return deprecateKnowledgeFactTx(ctx, t.tx, id, sessionID)
+}

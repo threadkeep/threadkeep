@@ -1,0 +1,565 @@
+package storage
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"strings"
+)
+
+func (s *SQLite) CreateCampaign(ctx context.Context, input CampaignInput) (Campaign, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Campaign{}, fmt.Errorf("begin create campaign: %w", err)
+	}
+	defer tx.Rollback()
+
+	campaign, err := createCampaignTx(ctx, tx, input)
+	if err != nil {
+		return Campaign{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Campaign{}, fmt.Errorf("commit create campaign: %w", err)
+	}
+	return campaign, nil
+}
+
+func (s *SQLite) GetCampaign(ctx context.Context) (Campaign, error) {
+	campaign, err := scanCampaign(s.db.QueryRowContext(ctx, `
+		SELECT id, name, system, schema_version, created_at
+		FROM campaign
+		WHERE id = 1;
+	`))
+	if err != nil {
+		return Campaign{}, rowNotFound(fmt.Errorf("get campaign: %w", err))
+	}
+	return campaign, nil
+}
+
+func (s *SQLite) CreateEntity(ctx context.Context, input EntityInput) (Entity, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Entity{}, fmt.Errorf("begin create entity: %w", err)
+	}
+	defer tx.Rollback()
+
+	entity, err := createEntityTx(ctx, tx, input)
+	if err != nil {
+		return Entity{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Entity{}, fmt.Errorf("commit create entity: %w", err)
+	}
+	return entity, nil
+}
+
+func (s *SQLite) GetEntity(ctx context.Context, id int64) (Entity, error) {
+	entity, err := scanEntity(s.db.QueryRowContext(ctx, entitySelectSQL+` WHERE id = ?;`, id))
+	if err != nil {
+		return Entity{}, rowNotFound(fmt.Errorf("get entity %d: %w", id, err))
+	}
+	return entity, nil
+}
+
+func (s *SQLite) ListEntities(ctx context.Context, filter EntityFilter) ([]Entity, error) {
+	query := entitySelectSQL
+	var clauses []string
+	args := make([]any, 0, 1)
+	if filter.ArchivedOnly {
+		clauses = append(clauses, `archived_at IS NOT NULL`)
+	} else if !filter.IncludeArchived {
+		clauses = append(clauses, `archived_at IS NULL`)
+	}
+	if filter.Type != "" {
+		clauses = append(clauses, `type = ?`)
+		args = append(args, string(filter.Type))
+	}
+	if len(clauses) > 0 {
+		query += ` WHERE ` + strings.Join(clauses, ` AND `)
+	}
+	query += ` ORDER BY type, name, id;`
+
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list entities: %w", err)
+	}
+	defer rows.Close()
+
+	var entities []Entity
+	for rows.Next() {
+		entity, err := scanEntity(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan entity: %w", err)
+		}
+		entities = append(entities, entity)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate entities: %w", err)
+	}
+	return entities, nil
+}
+
+func (s *SQLite) ArchiveEntity(ctx context.Context, id int64, sessionID int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin archive entity: %w", err)
+	}
+	defer tx.Rollback()
+
+	if err := archiveEntityTx(ctx, tx, id, sessionID); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit archive entity: %w", err)
+	}
+	return nil
+}
+
+func (s *SQLite) RestoreEntity(ctx context.Context, id int64, sessionID int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin restore entity: %w", err)
+	}
+	defer tx.Rollback()
+
+	if err := restoreEntityTx(ctx, tx, id, sessionID); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit restore entity: %w", err)
+	}
+	return nil
+}
+
+func (s *SQLite) UpdateEntity(ctx context.Context, id int64, input EntityUpdateInput) (Entity, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Entity{}, fmt.Errorf("begin update entity: %w", err)
+	}
+	defer tx.Rollback()
+
+	entity, err := updateEntityTx(ctx, tx, id, input)
+	if err != nil {
+		return Entity{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Entity{}, fmt.Errorf("commit update entity: %w", err)
+	}
+	return entity, nil
+}
+
+func createCampaignTx(ctx context.Context, tx *sql.Tx, input CampaignInput) (Campaign, error) {
+	if strings.TrimSpace(input.Name) == "" {
+		return Campaign{}, fmt.Errorf("campaign name is required")
+	}
+	if input.SchemaVersion == 0 {
+		input.SchemaVersion = 1
+	}
+
+	var existing int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM campaign`).Scan(&existing); err != nil {
+		return Campaign{}, fmt.Errorf("count campaigns: %w", err)
+	}
+	if existing > 0 {
+		return Campaign{}, fmt.Errorf("campaign already exists")
+	}
+
+	createdAt := nowString()
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO campaign (id, name, system, schema_version, created_at)
+		VALUES (1, ?, ?, ?, ?);
+	`, input.Name, input.System, input.SchemaVersion, createdAt); err != nil {
+		return Campaign{}, fmt.Errorf("insert campaign: %w", err)
+	}
+
+	initialSession := EntityInput{
+		Type: EntityTypeSession,
+		Name: "Campaign created",
+		Content: json.RawMessage(`{
+			"source": "manual",
+			"description": "Campaign created",
+			"number": null
+		}`),
+	}
+	if _, err := createEntityTx(ctx, tx, initialSession); err != nil {
+		return Campaign{}, fmt.Errorf("create initial session: %w", err)
+	}
+
+	campaign, err := scanCampaign(tx.QueryRowContext(ctx, `
+		SELECT id, name, system, schema_version, created_at
+		FROM campaign
+		WHERE id = 1;
+	`))
+	if err != nil {
+		return Campaign{}, fmt.Errorf("read inserted campaign: %w", err)
+	}
+	return campaign, nil
+}
+
+func archiveEntityTx(ctx context.Context, tx *sql.Tx, id int64, sessionID int64) error {
+	if id == 0 {
+		return fmt.Errorf("entity id is required")
+	}
+	if sessionID == 0 {
+		return fmt.Errorf("session id is required")
+	}
+	if err := ensureSession(ctx, tx, sessionID); err != nil {
+		return fmt.Errorf("session id: %w", err)
+	}
+
+	now := nowString()
+	result, err := tx.ExecContext(ctx, `
+		UPDATE entities
+		SET
+			archived_at = ?,
+			archived_in_session_id = ?,
+			updated_at = ?,
+			last_modified_in_session_id = ?
+		WHERE id = ? AND archived_at IS NULL;
+	`, now, sessionID, now, sessionID, id)
+	if err != nil {
+		return fmt.Errorf("archive entity %d: %w", id, err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("read archived entity count: %w", err)
+	}
+	if affected == 0 {
+		return ErrNotFound
+	}
+
+	return insertEntityLifecycleTx(ctx, tx, id, sessionID, EntityLifecycleArchived, now)
+}
+
+func restoreEntityTx(ctx context.Context, tx *sql.Tx, id int64, sessionID int64) error {
+	if id == 0 {
+		return fmt.Errorf("entity id is required")
+	}
+	if sessionID == 0 {
+		return fmt.Errorf("session id is required")
+	}
+	if err := ensureSession(ctx, tx, sessionID); err != nil {
+		return fmt.Errorf("session id: %w", err)
+	}
+
+	now := nowString()
+	result, err := tx.ExecContext(ctx, `
+		UPDATE entities
+		SET
+			archived_at = NULL,
+			archived_in_session_id = NULL,
+			updated_at = ?,
+			last_modified_in_session_id = ?
+		WHERE id = ? AND archived_at IS NOT NULL;
+	`, now, sessionID, id)
+	if err != nil {
+		return fmt.Errorf("restore entity %d: %w", id, err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("read restored entity count: %w", err)
+	}
+	if affected == 0 {
+		return ErrNotFound
+	}
+
+	return insertEntityLifecycleTx(ctx, tx, id, sessionID, EntityLifecycleRestored, now)
+}
+
+func updateEntityTx(ctx context.Context, tx *sql.Tx, id int64, input EntityUpdateInput) (Entity, error) {
+	if id == 0 {
+		return Entity{}, fmt.Errorf("entity id is required")
+	}
+	if strings.TrimSpace(input.Name) == "" {
+		return Entity{}, fmt.Errorf("entity name is required")
+	}
+	if input.ModifiedInSessionID == 0 {
+		return Entity{}, fmt.Errorf("modified_in_session_id is required")
+	}
+	content, err := normalizedJSON(input.Content)
+	if err != nil {
+		return Entity{}, fmt.Errorf("entity content: %w", err)
+	}
+	if err := ensureSession(ctx, tx, input.ModifiedInSessionID); err != nil {
+		return Entity{}, fmt.Errorf("modified_in_session_id: %w", err)
+	}
+
+	var oldContent string
+	var entityTypeValue string
+	if err := tx.QueryRowContext(ctx, `SELECT type, content FROM entities WHERE id = ?;`, id).Scan(&entityTypeValue, &oldContent); err != nil {
+		return Entity{}, rowNotFound(fmt.Errorf("load existing entity content: %w", err))
+	}
+	if err := validateEntityStatus(EntityType(entityTypeValue), input.Status); err != nil {
+		return Entity{}, err
+	}
+
+	result, err := tx.ExecContext(ctx, `
+		UPDATE entities
+		SET
+			name = ?,
+			name_known = ?,
+			status = ?,
+			current_location_id = ?,
+			parent_id = ?,
+			content = ?,
+			updated_at = ?,
+			last_modified_in_session_id = ?
+		WHERE id = ?;
+	`, input.Name, boolInt(input.NameKnown), nullableString(input.Status), nullableInt(input.CurrentLocationID), nullableInt(input.ParentID), string(content), nowString(), input.ModifiedInSessionID, id)
+	if err != nil {
+		return Entity{}, fmt.Errorf("update entity %d: %w", id, err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return Entity{}, fmt.Errorf("read updated entity count: %w", err)
+	}
+	if affected == 0 {
+		return Entity{}, ErrNotFound
+	}
+
+	if err := recordEntityClaimsTx(ctx, tx, id, input.ModifiedInSessionID, json.RawMessage(oldContent), content); err != nil {
+		return Entity{}, err
+	}
+
+	entity, err := scanEntity(tx.QueryRowContext(ctx, entitySelectSQL+` WHERE id = ?;`, id))
+	if err != nil {
+		return Entity{}, fmt.Errorf("read updated entity: %w", err)
+	}
+	return entity, nil
+}
+
+func createEntityTx(ctx context.Context, tx *sql.Tx, input EntityInput) (Entity, error) {
+	if input.Type == "" {
+		return Entity{}, fmt.Errorf("entity type is required")
+	}
+	if strings.TrimSpace(input.Name) == "" {
+		return Entity{}, fmt.Errorf("entity name is required")
+	}
+	if err := validateEntityStatus(input.Type, input.Status); err != nil {
+		return Entity{}, err
+	}
+	content, err := normalizedJSON(input.Content)
+	if err != nil {
+		return Entity{}, fmt.Errorf("entity content: %w", err)
+	}
+	nameKnown := true
+	if input.NameKnown != nil {
+		nameKnown = *input.NameKnown
+	}
+
+	now := nowString()
+	createdInSessionID := input.CreatedInSessionID
+	lastModifiedInSessionID := input.LastModifiedInSessionID
+	if lastModifiedInSessionID == 0 {
+		lastModifiedInSessionID = createdInSessionID
+	}
+
+	var id int64
+	if input.Type == EntityTypeSession && createdInSessionID == 0 {
+		id, err = nextEntityID(ctx, tx)
+		if err != nil {
+			return Entity{}, err
+		}
+		createdInSessionID = id
+		lastModifiedInSessionID = id
+	} else {
+		if createdInSessionID == 0 {
+			return Entity{}, fmt.Errorf("created_in_session_id is required")
+		}
+		if err := ensureSession(ctx, tx, createdInSessionID); err != nil {
+			return Entity{}, fmt.Errorf("created_in_session_id: %w", err)
+		}
+		if err := ensureSession(ctx, tx, lastModifiedInSessionID); err != nil {
+			return Entity{}, fmt.Errorf("last_modified_in_session_id: %w", err)
+		}
+	}
+
+	if id == 0 {
+		result, err := tx.ExecContext(ctx, `
+			INSERT INTO entities (
+				type, name, name_known, status, current_location_id, parent_id, content,
+				created_at, updated_at, created_in_session_id, last_modified_in_session_id
+			)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+		`, input.Type, input.Name, boolInt(nameKnown), nullableString(input.Status), nullableInt(input.CurrentLocationID), nullableInt(input.ParentID), string(content), now, now, createdInSessionID, lastModifiedInSessionID)
+		if err != nil {
+			return Entity{}, fmt.Errorf("insert entity: %w", err)
+		}
+		id, err = result.LastInsertId()
+		if err != nil {
+			return Entity{}, fmt.Errorf("read entity id: %w", err)
+		}
+	} else {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO entities (
+				id, type, name, name_known, status, current_location_id, parent_id, content,
+				created_at, updated_at, created_in_session_id, last_modified_in_session_id
+			)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+		`, id, input.Type, input.Name, boolInt(nameKnown), nullableString(input.Status), nullableInt(input.CurrentLocationID), nullableInt(input.ParentID), string(content), now, now, createdInSessionID, lastModifiedInSessionID); err != nil {
+			return Entity{}, fmt.Errorf("insert session entity: %w", err)
+		}
+	}
+
+	if err := insertEntityLifecycleTx(ctx, tx, id, createdInSessionID, EntityLifecycleCreated, now); err != nil {
+		return Entity{}, err
+	}
+	if err := recordEntityClaimsTx(ctx, tx, id, createdInSessionID, nil, content); err != nil {
+		return Entity{}, err
+	}
+
+	entity, err := scanEntity(tx.QueryRowContext(ctx, entitySelectSQL+` WHERE id = ?;`, id))
+	if err != nil {
+		return Entity{}, fmt.Errorf("read inserted entity: %w", err)
+	}
+	return entity, nil
+}
+
+const entitySelectSQL = `
+SELECT
+	id, type, name, name_known, status, current_location_id, parent_id, content,
+	created_at, updated_at, archived_at, archived_in_session_id, created_in_session_id, last_modified_in_session_id
+FROM entities`
+
+func scanCampaign(row scanner) (Campaign, error) {
+	var campaign Campaign
+	var createdAt string
+	if err := row.Scan(&campaign.ID, &campaign.Name, &campaign.System, &campaign.SchemaVersion, &createdAt); err != nil {
+		return Campaign{}, err
+	}
+	parsed, err := parseTime(createdAt)
+	if err != nil {
+		return Campaign{}, fmt.Errorf("parse campaign created_at: %w", err)
+	}
+	campaign.CreatedAt = parsed
+	return campaign, nil
+}
+
+func scanEntity(row scanner) (Entity, error) {
+	var entity Entity
+	var typeValue string
+	var nameKnown int
+	var status sql.NullString
+	var currentLocationID sql.NullInt64
+	var parentID sql.NullInt64
+	var content string
+	var createdAt string
+	var updatedAt string
+	var archivedAt sql.NullString
+	var archivedInSessionID sql.NullInt64
+	if err := row.Scan(
+		&entity.ID,
+		&typeValue,
+		&entity.Name,
+		&nameKnown,
+		&status,
+		&currentLocationID,
+		&parentID,
+		&content,
+		&createdAt,
+		&updatedAt,
+		&archivedAt,
+		&archivedInSessionID,
+		&entity.CreatedInSessionID,
+		&entity.LastModifiedInSessionID,
+	); err != nil {
+		return Entity{}, err
+	}
+	parsedCreatedAt, err := parseTime(createdAt)
+	if err != nil {
+		return Entity{}, fmt.Errorf("parse entity created_at: %w", err)
+	}
+	parsedUpdatedAt, err := parseTime(updatedAt)
+	if err != nil {
+		return Entity{}, fmt.Errorf("parse entity updated_at: %w", err)
+	}
+	parsedArchivedAt, err := parseNullableTime(archivedAt)
+	if err != nil {
+		return Entity{}, fmt.Errorf("parse entity archived_at: %w", err)
+	}
+	entity.Type = EntityType(typeValue)
+	entity.NameKnown = nameKnown == 1
+	if status.Valid {
+		entity.Status = &status.String
+	}
+	if currentLocationID.Valid {
+		entity.CurrentLocationID = &currentLocationID.Int64
+	}
+	if parentID.Valid {
+		entity.ParentID = &parentID.Int64
+	}
+	entity.Content = json.RawMessage(content)
+	entity.CreatedAt = parsedCreatedAt
+	entity.UpdatedAt = parsedUpdatedAt
+	entity.ArchivedAt = parsedArchivedAt
+	if archivedInSessionID.Valid {
+		entity.ArchivedInSessionID = &archivedInSessionID.Int64
+	}
+	return entity, nil
+}
+
+func nextEntityID(ctx context.Context, tx *sql.Tx) (int64, error) {
+	var id int64
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(id), 0) + 1 FROM entities;`).Scan(&id); err != nil {
+		return 0, fmt.Errorf("allocate entity id: %w", err)
+	}
+	return id, nil
+}
+
+func ensureSession(ctx context.Context, tx *sql.Tx, id int64) error {
+	var entityType string
+	err := tx.QueryRowContext(ctx, `SELECT type FROM entities WHERE id = ?;`, id).Scan(&entityType)
+	if err != nil {
+		return rowNotFound(err)
+	}
+	if EntityType(entityType) != EntityTypeSession {
+		return fmt.Errorf("entity %d is %q, not %q", id, entityType, EntityTypeSession)
+	}
+	return nil
+}
+
+type scanner interface {
+	Scan(dest ...any) error
+}
+
+func normalizedJSON(value json.RawMessage) (json.RawMessage, error) {
+	if len(value) == 0 {
+		return json.RawMessage(`{}`), nil
+	}
+	if !json.Valid(value) {
+		return nil, fmt.Errorf("invalid JSON")
+	}
+	return value, nil
+}
+
+func nullableString(value *string) any {
+	if value == nil {
+		return nil
+	}
+	return *value
+}
+
+func nullableInt(value *int64) any {
+	if value == nil {
+		return nil
+	}
+	return *value
+}
+
+func boolInt(value bool) int {
+	if value {
+		return 1
+	}
+	return 0
+}
+
+func insertEntityLifecycleTx(ctx context.Context, tx *sql.Tx, entityID int64, sessionID int64, eventType EntityLifecycleEventType, occurredAt string) error {
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO entity_lifecycle (entity_id, session_id, event_type, occurred_at)
+		VALUES (?, ?, ?, ?);
+	`, entityID, sessionID, eventType, occurredAt); err != nil {
+		return fmt.Errorf("insert entity lifecycle: %w", err)
+	}
+	return nil
+}

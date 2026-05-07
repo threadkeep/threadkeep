@@ -1,0 +1,48 @@
+package storage
+
+import "context"
+
+// Backend is the storage boundary used by application code.
+// Concrete implementations can expose extra diagnostics, but callers should
+// keep core behavior behind this interface.
+type Backend interface {
+	Close() error
+	Ping(context.Context) error
+	Migrate(context.Context) error
+	WithTx(context.Context, func(Tx) error) error
+	CreateCampaign(context.Context, CampaignInput) (Campaign, error)
+	GetCampaign(context.Context) (Campaign, error)
+	CreateEntity(context.Context, EntityInput) (Entity, error)
+	GetEntity(context.Context, int64) (Entity, error)
+	ListEntities(context.Context, EntityFilter) ([]Entity, error)
+	UpdateEntity(context.Context, int64, EntityUpdateInput) (Entity, error)
+	ArchiveEntity(context.Context, int64, int64) error
+	RestoreEntity(context.Context, int64, int64) error
+	CreateRelationship(context.Context, RelationshipInput) (Relationship, error)
+	GetRelationship(context.Context, int64) (Relationship, error)
+	ListRelationships(context.Context, RelationshipFilter) ([]Relationship, error)
+	UpdateRelationship(context.Context, int64, RelationshipUpdateInput) (Relationship, error)
+	DeprecateRelationship(context.Context, int64, int64) error
+	CreateKnowledgeFact(context.Context, KnowledgeFactInput) (KnowledgeFact, error)
+	GetKnowledgeFact(context.Context, int64) (KnowledgeFact, error)
+	ListKnowledgeFacts(context.Context, KnowledgeFactFilter) ([]KnowledgeFact, error)
+	UpdateKnowledgeFact(context.Context, int64, KnowledgeFactUpdateInput) (KnowledgeFact, error)
+	DeprecateKnowledgeFact(context.Context, int64, int64) error
+	ListClaimProvenance(context.Context, ClaimProvenanceFilter) ([]ClaimProvenance, error)
+	ListRelationshipProvenance(context.Context, RelationshipProvenanceFilter) ([]RelationshipProvenance, error)
+	ListEntityLifecycle(context.Context, EntityLifecycleFilter) ([]EntityLifecycleEvent, error)
+}
+
+type Tx interface {
+	CreateCampaign(context.Context, CampaignInput) (Campaign, error)
+	CreateEntity(context.Context, EntityInput) (Entity, error)
+	UpdateEntity(context.Context, int64, EntityUpdateInput) (Entity, error)
+	ArchiveEntity(context.Context, int64, int64) error
+	RestoreEntity(context.Context, int64, int64) error
+	CreateRelationship(context.Context, RelationshipInput) (Relationship, error)
+	UpdateRelationship(context.Context, int64, RelationshipUpdateInput) (Relationship, error)
+	DeprecateRelationship(context.Context, int64, int64) error
+	CreateKnowledgeFact(context.Context, KnowledgeFactInput) (KnowledgeFact, error)
+	UpdateKnowledgeFact(context.Context, int64, KnowledgeFactUpdateInput) (KnowledgeFact, error)
+	DeprecateKnowledgeFact(context.Context, int64, int64) error
+}

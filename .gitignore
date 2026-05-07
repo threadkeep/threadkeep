@@ -1,0 +1,19 @@
+/AGENTS.md
+/threadkeep.json
+
+# Local build outputs
+/threadkeep
+/bin/
+/tmp/
+/.cache/
+
+# Campaign/runtime data
+data/
+*.db
+*.db-*
+uploads/
+entities/
+schema/.effective.yaml
+
+# Editor/OS noise
+.DS_Store
