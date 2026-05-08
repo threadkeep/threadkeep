@@ -1,6 +1,14 @@
 {
   "addr": ":8080",
   "db_path": "data/threadkeep.db",
+  "auth": {
+    "username": "admin",
+    "password": "threadkeep",
+    "cookie_secret": "change-this-cookie-secret",
+    "cookie_name": "threadkeep_session",
+    "session_ttl_hours": 168,
+    "cookie_secure": false
+  },
   "llm": {
     "base_url": "http://127.0.0.1:1234",
     "api_key": "",

@@ -26,7 +26,7 @@ func (s *SQLite) CreateRelationship(ctx context.Context, input RelationshipInput
 }
 
 func (s *SQLite) GetRelationship(ctx context.Context, id int64) (Relationship, error) {
-	relationship, err := scanRelationship(s.db.QueryRowContext(ctx, relationshipSelectSQL+` WHERE id = ?;`, id))
+	relationship, err := scanRelationship(s.db.QueryRowContext(ctx, relationshipSelectSQL+` WHERE id = ? AND campaign_id = ?;`, id, singleCampaignID))
 	if err != nil {
 		return Relationship{}, rowNotFound(fmt.Errorf("get relationship %d: %w", id, err))
 	}
@@ -35,8 +35,9 @@ func (s *SQLite) GetRelationship(ctx context.Context, id int64) (Relationship, e
 
 func (s *SQLite) ListRelationships(ctx context.Context, filter RelationshipFilter) ([]Relationship, error) {
 	query := relationshipSelectSQL
-	var clauses []string
+	clauses := []string{`campaign_id = ?`}
 	args := make([]any, 0, 4)
+	args = append(args, singleCampaignID)
 	if !filter.IncludeDeprecated {
 		clauses = append(clauses, `deprecated_at IS NULL`)
 	}
@@ -56,9 +57,7 @@ func (s *SQLite) ListRelationships(ctx context.Context, filter RelationshipFilte
 		clauses = append(clauses, `type = ?`)
 		args = append(args, filter.Type)
 	}
-	if len(clauses) > 0 {
-		query += ` WHERE ` + strings.Join(clauses, ` AND `)
-	}
+	query += ` WHERE ` + strings.Join(clauses, ` AND `)
 	query += ` ORDER BY type, id;`
 
 	rows, err := s.db.QueryContext(ctx, query, args...)
@@ -150,11 +149,11 @@ func createRelationshipTx(ctx context.Context, tx *sql.Tx, input RelationshipInp
 	now := nowString()
 	result, err := tx.ExecContext(ctx, `
 		INSERT INTO relationships (
-			from_id, to_id, type, qualifier, confidence, visibility,
+			campaign_id, from_id, to_id, type, qualifier, confidence, visibility,
 			created_at, updated_at, created_in_session_id, last_modified_in_session_id
 		)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
-	`, input.FromID, input.ToID, input.Type, string(qualifier), input.Confidence, input.Visibility, now, now, input.CreatedInSessionID, input.LastModifiedInSessionID)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+	`, singleCampaignID, input.FromID, input.ToID, input.Type, string(qualifier), input.Confidence, input.Visibility, now, now, input.CreatedInSessionID, input.LastModifiedInSessionID)
 	if err != nil {
 		return Relationship{}, fmt.Errorf("insert relationship: %w", err)
 	}
@@ -170,7 +169,7 @@ func createRelationshipTx(ctx context.Context, tx *sql.Tx, input RelationshipInp
 		return Relationship{}, fmt.Errorf("insert relationship provenance: %w", err)
 	}
 
-	relationship, err := scanRelationship(tx.QueryRowContext(ctx, relationshipSelectSQL+` WHERE id = ?;`, id))
+	relationship, err := scanRelationship(tx.QueryRowContext(ctx, relationshipSelectSQL+` WHERE id = ? AND campaign_id = ?;`, id, singleCampaignID))
 	if err != nil {
 		return Relationship{}, fmt.Errorf("read inserted relationship: %w", err)
 	}
@@ -219,8 +218,8 @@ func updateRelationshipTx(ctx context.Context, tx *sql.Tx, id int64, input Relat
 			visibility = ?,
 			updated_at = ?,
 			last_modified_in_session_id = ?
-		WHERE id = ? AND deprecated_at IS NULL;
-	`, input.FromID, input.ToID, input.Type, string(qualifier), input.Confidence, input.Visibility, now, input.ModifiedInSessionID, id)
+		WHERE id = ? AND campaign_id = ? AND deprecated_at IS NULL;
+	`, input.FromID, input.ToID, input.Type, string(qualifier), input.Confidence, input.Visibility, now, input.ModifiedInSessionID, id, singleCampaignID)
 	if err != nil {
 		return Relationship{}, fmt.Errorf("update relationship %d: %w", id, err)
 	}
@@ -239,7 +238,7 @@ func updateRelationshipTx(ctx context.Context, tx *sql.Tx, id int64, input Relat
 		return Relationship{}, fmt.Errorf("insert relationship provenance: %w", err)
 	}
 
-	relationship, err := scanRelationship(tx.QueryRowContext(ctx, relationshipSelectSQL+` WHERE id = ?;`, id))
+	relationship, err := scanRelationship(tx.QueryRowContext(ctx, relationshipSelectSQL+` WHERE id = ? AND campaign_id = ?;`, id, singleCampaignID))
 	if err != nil {
 		return Relationship{}, fmt.Errorf("read updated relationship: %w", err)
 	}
@@ -261,8 +260,8 @@ func deprecateRelationshipTx(ctx context.Context, tx *sql.Tx, id int64, sessionI
 	result, err := tx.ExecContext(ctx, `
 		UPDATE relationships
 		SET deprecated_at = ?, updated_at = ?, last_modified_in_session_id = ?
-		WHERE id = ? AND deprecated_at IS NULL;
-	`, now, now, sessionID, id)
+		WHERE id = ? AND campaign_id = ? AND deprecated_at IS NULL;
+	`, now, now, sessionID, id, singleCampaignID)
 	if err != nil {
 		return fmt.Errorf("deprecate relationship %d: %w", id, err)
 	}

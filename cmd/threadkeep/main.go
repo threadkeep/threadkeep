@@ -4,21 +4,27 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
+	authpkg "github.com/threadkeep/threadkeep/internal/auth"
 	"github.com/threadkeep/threadkeep/internal/config"
 	"github.com/threadkeep/threadkeep/internal/llm"
 	schemapkg "github.com/threadkeep/threadkeep/internal/schema"
 	"github.com/threadkeep/threadkeep/internal/seed"
 	"github.com/threadkeep/threadkeep/internal/storage"
+	"github.com/threadkeep/threadkeep/internal/web"
 )
 
 func main() {
@@ -62,7 +68,7 @@ func main() {
 		}
 	default:
 		fmt.Fprintf(os.Stderr, "unknown command %q\n", cmd)
-		fmt.Fprintln(os.Stderr, "usage: threadkeep [serve|migrate|llm-smoke|schema dump [campaign-root]|dev seed <path> [--campaign 1]]")
+		fmt.Fprintln(os.Stderr, "usage: threadkeep [serve|migrate|llm-smoke|schema dump [campaign-root]|dev seed <path> [--campaign 1]|dev stop [addr-or-port]]")
 		os.Exit(2)
 	}
 }
@@ -81,15 +87,13 @@ func serve(ctx context.Context, cfg config.Config) error {
 	if err := backend.Migrate(ctx); err != nil {
 		return err
 	}
+	authManager, err := authpkg.NewManager(cfg.Auth)
+	if err != nil {
+		return err
+	}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		fmt.Fprintln(w, "Threadkeep")
-		fmt.Fprintf(w, "db: %s\n", store.Path())
-		fmt.Fprintf(w, "llm: %s\n", cfg.LLM.BaseURL)
-		fmt.Fprintf(w, "schema: v%d (%d entity types)\n", loadedSchema.Schema.Version, len(loadedSchema.Schema.EntityTypes))
-	})
+	web.New(backend, loadedSchema.Schema, authManager).RegisterRoutes(mux)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
@@ -222,8 +226,14 @@ func schemaCommand(cfg config.Config, args []string) error {
 }
 
 func devCommand(ctx context.Context, cfg config.Config, args []string) error {
-	if len(args) == 0 || args[0] != "seed" {
-		return fmt.Errorf("usage: threadkeep dev seed <path> [--campaign 1]")
+	if len(args) == 0 {
+		return fmt.Errorf("usage: threadkeep dev [seed <path> [--campaign 1]|stop [addr-or-port]]")
+	}
+	if args[0] == "stop" {
+		return stopDevServer(cfg, args[1:])
+	}
+	if args[0] != "seed" {
+		return fmt.Errorf("usage: threadkeep dev [seed <path> [--campaign 1]|stop [addr-or-port]]")
 	}
 	path, campaignID, err := parseDevSeedArgs(args[1:])
 	if err != nil {
@@ -262,6 +272,103 @@ func devCommand(ctx context.Context, cfg config.Config, args []string) error {
 	fmt.Printf("relationships: %d\n", result.RelationshipsCreated)
 	fmt.Printf("db: %s\n", sqliteStore.Path())
 	return nil
+}
+
+func stopDevServer(cfg config.Config, args []string) error {
+	addr := cfg.Addr
+	if len(args) > 1 {
+		return fmt.Errorf("usage: threadkeep dev stop [addr-or-port]")
+	}
+	if len(args) == 1 {
+		addr = args[0]
+	}
+	port, err := listenerPort(addr)
+	if err != nil {
+		return err
+	}
+	pids, err := listenerPIDs(port)
+	if err != nil {
+		return err
+	}
+	if len(pids) == 0 {
+		fmt.Printf("no listener on port %s\n", port)
+		return nil
+	}
+	for _, pid := range pids {
+		process, err := os.FindProcess(pid)
+		if err != nil {
+			return fmt.Errorf("find process %d: %w", pid, err)
+		}
+		if err := process.Signal(syscall.SIGTERM); err != nil {
+			return fmt.Errorf("stop process %d: %w", pid, err)
+		}
+	}
+	fmt.Printf("stopped listener(s) on port %s: %s\n", port, joinInts(pids))
+	return nil
+}
+
+func listenerPort(addr string) (string, error) {
+	addr = strings.TrimSpace(addr)
+	if addr == "" {
+		return "", fmt.Errorf("server addr is required")
+	}
+	if _, err := strconv.Atoi(addr); err == nil {
+		return addr, nil
+	}
+	if strings.HasPrefix(addr, ":") {
+		port := strings.TrimPrefix(addr, ":")
+		if _, err := strconv.Atoi(port); err != nil {
+			return "", fmt.Errorf("parse port from %q: %w", addr, err)
+		}
+		return port, nil
+	}
+	_, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return "", fmt.Errorf("parse server addr %q: %w", addr, err)
+	}
+	if _, err := strconv.Atoi(port); err != nil {
+		return "", fmt.Errorf("parse port from %q: %w", addr, err)
+	}
+	return port, nil
+}
+
+func listenerPIDs(port string) ([]int, error) {
+	path, err := exec.LookPath("lsof")
+	if err != nil {
+		return nil, fmt.Errorf("lsof is required for dev stop: %w", err)
+	}
+	cmd := exec.Command(path, "-tiTCP:"+port, "-sTCP:LISTEN")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		if exitErr, ok := err.(*exec.ExitError); ok && exitErr.ExitCode() == 1 {
+			return nil, nil
+		}
+		message := strings.TrimSpace(stderr.String())
+		if message != "" {
+			return nil, fmt.Errorf("lsof port %s: %s", port, message)
+		}
+		return nil, fmt.Errorf("lsof port %s: %w", port, err)
+	}
+	fields := strings.Fields(string(out))
+	pids := make([]int, 0, len(fields))
+	for _, field := range fields {
+		pid, err := strconv.Atoi(field)
+		if err != nil {
+			return nil, fmt.Errorf("parse lsof pid %q: %w", field, err)
+		}
+		pids = append(pids, pid)
+	}
+	return pids, nil
+}
+
+func joinInts(values []int) string {
+	parts := make([]string, 0, len(values))
+	for _, value := range values {
+		parts = append(parts, strconv.Itoa(value))
+	}
+	return strings.Join(parts, ", ")
 }
 
 func parseDevSeedArgs(args []string) (string, int64, error) {

@@ -1,0 +1,667 @@
+package web
+
+templ Layout(title string, authed bool) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>{ title } - Threadkeep</title>
+			<script>
+				(function() {
+					var key = "threadkeep.theme";
+					var root = document.documentElement;
+					function systemTheme() {
+						return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+					}
+					function storedTheme() {
+						try {
+							return window.localStorage.getItem(key) || "";
+						} catch (err) {
+							return "";
+						}
+					}
+					function applyTheme(theme) {
+						if (theme !== "dark" && theme !== "light") {
+							theme = systemTheme();
+						}
+						root.setAttribute("data-theme", theme);
+						root.style.colorScheme = theme;
+						return theme;
+					}
+					function syncThemeButtons() {
+						var theme = root.getAttribute("data-theme") || applyTheme(storedTheme());
+						var next = theme === "dark" ? "Light" : "Dark";
+						document.querySelectorAll("[data-theme-toggle]").forEach(function(button) {
+							button.textContent = next;
+							button.setAttribute("aria-label", "Switch to " + next.toLowerCase() + " mode");
+							button.setAttribute("title", "Switch to " + next.toLowerCase() + " mode");
+						});
+					}
+					applyTheme(storedTheme());
+					document.addEventListener("click", function(event) {
+						var target = event.target;
+						if (!(target instanceof Element)) {
+							return;
+						}
+						var button = target.closest("[data-theme-toggle]");
+						if (!button) {
+							return;
+						}
+						event.preventDefault();
+						var next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+						try {
+							window.localStorage.setItem(key, next);
+						} catch (err) {}
+						applyTheme(next);
+						syncThemeButtons();
+					});
+					document.addEventListener("DOMContentLoaded", syncThemeButtons);
+					document.addEventListener("htmx:afterSwap", syncThemeButtons);
+				})();
+			</script>
+			<script src="/static/htmx.min.js" defer></script>
+			<style>
+				:root {
+					color-scheme: light;
+					--bg: #f6f7f4;
+					--panel: #ffffff;
+					--text: #232624;
+					--muted: #626a65;
+					--line: #d9ded8;
+					--accent: #1f7a68;
+					--accent-strong: #15594d;
+					--danger: #9f2f2f;
+					--warning: #996900;
+					--surface: #eef3f0;
+					--input: #ffffff;
+					--error-bg: #fff3f3;
+					--error-border: #d78383;
+					--error-text: #6f2020;
+					--archive-bg: #fff7e3;
+					--archive-border: #cfa451;
+					--archive-text: #624609;
+				}
+				:root[data-theme="dark"] {
+					color-scheme: dark;
+					--bg: #101410;
+					--panel: #1a201b;
+					--text: #ecefeb;
+					--muted: #a6afa8;
+					--line: #37443b;
+					--accent: #4ab39d;
+					--accent-strong: #83dac9;
+					--danger: #c75d5d;
+					--warning: #e0bd62;
+					--surface: #242c25;
+					--input: #121713;
+					--error-bg: #331a1a;
+					--error-border: #884747;
+					--error-text: #f2c6c6;
+					--archive-bg: #302712;
+					--archive-border: #92733a;
+					--archive-text: #efd898;
+				}
+				* { box-sizing: border-box; }
+				body {
+					margin: 0;
+					background: var(--bg);
+					color: var(--text);
+					font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+					font-size: 16px;
+					line-height: 1.45;
+				}
+				a { color: var(--accent-strong); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+				header {
+					border-bottom: 1px solid var(--line);
+					background: var(--panel);
+				}
+				.header-inner {
+					max-width: 1180px;
+					margin: 0 auto;
+					padding: 14px 20px;
+					display: flex;
+					align-items: center;
+					justify-content: space-between;
+					gap: 16px;
+				}
+				.brand {
+					font-weight: 700;
+					letter-spacing: 0;
+					color: var(--text);
+					text-decoration: none;
+				}
+				nav { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+				nav a { color: var(--muted); font-size: 14px; text-decoration: none; }
+				.header-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+				.theme-toggle { min-width: 62px; }
+				main {
+					max-width: 1180px;
+					margin: 0 auto;
+					padding: 24px 20px 48px;
+				}
+				.page-head {
+					display: flex;
+					align-items: flex-start;
+					justify-content: space-between;
+					gap: 16px;
+					margin-bottom: 20px;
+				}
+				h1, h2, h3 { margin: 0; letter-spacing: 0; }
+				h1 { font-size: 28px; line-height: 1.15; }
+				h2 { font-size: 18px; margin-bottom: 10px; }
+				h3 { font-size: 15px; }
+				.muted { color: var(--muted); }
+				.small { font-size: 13px; }
+				.grid {
+					display: grid;
+					grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+					gap: 18px;
+					align-items: start;
+				}
+				.panel {
+					background: var(--panel);
+					border: 1px solid var(--line);
+					border-radius: 6px;
+				}
+				.entity-group { margin-bottom: 14px; }
+				.panel-body { padding: 16px; }
+				.section-head {
+					display: flex;
+					align-items: center;
+					justify-content: space-between;
+					gap: 12px;
+					margin-bottom: 10px;
+				}
+				.table {
+					width: 100%;
+					border-collapse: collapse;
+				}
+				.table th, .table td {
+					padding: 10px 12px;
+					border-bottom: 1px solid var(--line);
+					text-align: left;
+					vertical-align: top;
+				}
+				.table th {
+					font-size: 12px;
+					text-transform: uppercase;
+					color: var(--muted);
+					font-weight: 700;
+				}
+				.table tr:last-child th, .table tr:last-child td { border-bottom: 0; }
+				.stat-grid {
+					display: grid;
+					grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+					gap: 10px;
+				}
+				.stat {
+					background: var(--surface);
+					border: 1px solid var(--line);
+					border-radius: 6px;
+					padding: 10px;
+				}
+				.stat strong { display: block; font-size: 22px; }
+				.actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+				.button, button {
+					appearance: none;
+					border: 1px solid var(--accent);
+					border-radius: 6px;
+					background: var(--accent);
+					color: #fff;
+					padding: 8px 11px;
+					font: inherit;
+					font-size: 14px;
+					line-height: 1.2;
+					text-decoration: none;
+					cursor: pointer;
+					display: inline-flex;
+					align-items: center;
+					justify-content: center;
+					min-height: 36px;
+				}
+				.button.secondary, button.secondary {
+					background: var(--panel);
+					color: var(--accent-strong);
+				}
+				.button.danger, button.danger {
+					background: var(--danger);
+					border-color: var(--danger);
+				}
+				form.inline { display: inline; }
+				.form {
+					display: grid;
+					gap: 16px;
+				}
+				.field {
+					display: grid;
+					gap: 6px;
+				}
+				.field-row {
+					display: grid;
+					grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+					gap: 14px;
+				}
+				label {
+					font-size: 13px;
+					font-weight: 700;
+					color: var(--text);
+				}
+				input[type="text"], input[type="password"], input[type="number"], input[type="date"], select, textarea {
+					width: 100%;
+					border: 1px solid var(--line);
+					border-radius: 6px;
+					background: var(--input);
+					color: var(--text);
+					font: inherit;
+					padding: 9px 10px;
+				}
+				textarea {
+					resize: vertical;
+					min-height: 92px;
+				}
+				.check {
+					display: flex;
+					gap: 8px;
+					align-items: center;
+					min-height: 40px;
+				}
+				.error {
+					border: 1px solid var(--error-border);
+					background: var(--error-bg);
+					color: var(--error-text);
+					padding: 10px 12px;
+					border-radius: 6px;
+				}
+				.badge {
+					display: inline-flex;
+					align-items: center;
+					border: 1px solid var(--line);
+					border-radius: 999px;
+					padding: 2px 8px;
+					font-size: 12px;
+					color: var(--muted);
+					background: var(--surface);
+				}
+				.section {
+					padding: 16px 0;
+					border-top: 1px solid var(--line);
+				}
+				.section:first-child { border-top: 0; padding-top: 0; }
+				.prose p { margin: 0 0 12px; }
+				.prose p:last-child { margin-bottom: 0; }
+				.prose ul { margin: 0 0 12px 20px; padding: 0; }
+				.unresolved {
+					color: var(--warning);
+					font-style: italic;
+				}
+				.empty {
+					color: var(--muted);
+					font-style: italic;
+				}
+				.archived-banner {
+					border: 1px solid var(--archive-border);
+					background: var(--archive-bg);
+					color: var(--archive-text);
+					border-radius: 6px;
+					padding: 10px 12px;
+					margin-bottom: 16px;
+				}
+				@media (max-width: 760px) {
+					.header-inner { align-items: flex-start; flex-direction: column; }
+					main { padding: 18px 14px 36px; }
+					.grid { grid-template-columns: 1fr; }
+					.page-head { flex-direction: column; }
+					.table th:nth-child(3), .table td:nth-child(3) { display: none; }
+				}
+			</style>
+		</head>
+		<body hx-boost="true" hx-target="#app-shell" hx-select="#app-shell" hx-swap="outerHTML" hx-push-url="true">
+				<div id="app-shell">
+					<header>
+						<div class="header-inner">
+							<a class="brand" href="/">Threadkeep</a>
+							<div class="header-actions">
+								<button class="secondary theme-toggle" type="button" data-theme-toggle aria-label="Switch theme">Dark</button>
+								if authed {
+									<nav>
+										<a href="/wiki">Wiki</a>
+										<a href="/entities/npc/new">New NPC</a>
+										<a href="/entities/location/new">New Location</a>
+										<a href="/entities/plot_thread/new">New Thread</a>
+										<form class="inline" method="post" action="/logout">
+											<button class="secondary" type="submit">Sign out</button>
+										</form>
+									</nav>
+								}
+							</div>
+						</div>
+					</header>
+				<main id="workspace">
+					{ children... }
+				</main>
+			</div>
+		</body>
+	</html>
+}
+
+templ OnboardingPage(data OnboardingPageData) {
+	@Layout(data.Title, true) {
+		<div class="page-head">
+			<div>
+				<h1>Create Campaign</h1>
+				<p class="muted">Set the single self-hosted campaign for this Threadkeep database.</p>
+			</div>
+		</div>
+		<div class="panel">
+			<div class="panel-body">
+				if data.Error != "" {
+					<div class="error">{ data.Error }</div>
+				}
+				<form class="form" method="post" action="/onboarding">
+					<div class="field-row">
+						<div class="field">
+							<label for="name">Campaign name</label>
+							<input id="name" name="name" type="text" value={ data.Values.Name } required/>
+						</div>
+						<div class="field">
+							<label for="system">System</label>
+							<input id="system" name="system" type="text" value={ data.Values.System } placeholder="D&D 5e"/>
+						</div>
+					</div>
+					<div class="field">
+						<label for="premise">Premise</label>
+						<textarea id="premise" name="premise" rows="4">{ data.Values.Premise }</textarea>
+					</div>
+					<div class="field">
+						<label for="pcs">PCs, one per line</label>
+						<textarea id="pcs" name="pcs" rows="5">{ data.Values.PCs }</textarea>
+					</div>
+					<div class="actions">
+						<button type="submit">Create campaign</button>
+					</div>
+				</form>
+			</div>
+		</div>
+	}
+}
+
+templ LoginPage(data LoginPageData) {
+	@Layout(data.Title, false) {
+		<div class="page-head">
+			<div>
+				<h1>Sign In</h1>
+				<p class="muted">Use the single-user credentials from your Threadkeep config.</p>
+			</div>
+		</div>
+		<div class="panel">
+			<div class="panel-body">
+				if data.Error != "" {
+					<div class="error">{ data.Error }</div>
+				}
+				<form class="form" method="post" action="/login">
+					<input type="hidden" name="next" value={ data.Next }/>
+					<div class="field">
+						<label for="username">Username</label>
+						<input id="username" name="username" type="text" value={ data.Username } autocomplete="username" required/>
+					</div>
+					<div class="field">
+						<label for="password">Password</label>
+						<input id="password" name="password" type="password" autocomplete="current-password" required/>
+					</div>
+					<div class="actions">
+						<button type="submit">Sign in</button>
+					</div>
+				</form>
+			</div>
+		</div>
+	}
+}
+
+templ WikiPage(data WikiPageData) {
+	@Layout(data.Title, true) {
+		<div class="page-head">
+			<div>
+				<h1>{ data.Campaign.Name }</h1>
+				if data.Campaign.System != "" {
+					<p class="muted">{ data.Campaign.System }</p>
+				}
+			</div>
+			<div class="actions">
+				<a class="button" href="/entities/npc/new">New NPC</a>
+				<a class="button secondary" href="/entities/location/new">New Location</a>
+				<a class="button secondary" href="/entities/plot_thread/new">New Thread</a>
+			</div>
+		</div>
+		<div class="grid">
+			<section>
+				for _, group := range data.Groups {
+					<div class="panel entity-group">
+						<div class="panel-body">
+							<div class="section-head">
+								<h2>{ group.Label }</h2>
+								<a class="button secondary" href={ templ.URL("/entities/" + group.TypeID + "/new") }>New</a>
+							</div>
+						<table class="table">
+							<thead>
+								<tr>
+									<th>Name</th>
+									<th>Status</th>
+									<th>Last touched</th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, entity := range group.Entities {
+									<tr>
+										<td><a href={ templ.URL("/entities/" + intString(entity.ID)) }>{ entity.Name }</a></td>
+										<td>{ statusLabel(entity.Status) }</td>
+										<td class="muted small">session #{ intString(entity.LastModifiedInSessionID) }</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+						</div>
+					</div>
+				}
+				if len(data.Groups) == 0 {
+					<div class="panel">
+						<div class="panel-body">
+							<p class="empty">No entities yet.</p>
+						</div>
+					</div>
+				}
+			</section>
+			<aside class="panel">
+				<div class="panel-body">
+					<h2>Entity Counts</h2>
+					<div class="stat-grid">
+						for _, count := range data.Counts {
+							<div class="stat">
+								<strong>{ intString(int64(count.Count)) }</strong>
+								<span class="small muted">{ count.Label }</span>
+							</div>
+						}
+					</div>
+				</div>
+				<div class="panel-body">
+					<h2>Create</h2>
+					<div class="actions">
+						for _, count := range data.Counts {
+							<a class="button secondary" href={ templ.URL("/entities/" + count.TypeID + "/new") }>{ count.Label }</a>
+						}
+					</div>
+				</div>
+				<div class="panel-body">
+					<h2>Recent Sessions</h2>
+					if len(data.RecentSessions) == 0 {
+						<p class="empty">No sessions yet.</p>
+					} else {
+						<table class="table">
+							<tbody>
+								for _, session := range data.RecentSessions {
+									<tr>
+										<td><a href={ templ.URL("/entities/" + intString(session.ID)) }>{ session.Name }</a></td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					}
+				</div>
+				if len(data.RetiredGroups) > 0 {
+					<div class="panel-body">
+						<h2>Retired</h2>
+						for _, group := range data.RetiredGroups {
+							<h3>{ group.Label }</h3>
+							<table class="table">
+								<tbody>
+									for _, entity := range group.Entities {
+										<tr>
+											<td><a href={ templ.URL("/entities/" + intString(entity.ID)) }>{ entity.Name }</a></td>
+										</tr>
+									}
+								</tbody>
+							</table>
+						}
+					</div>
+				}
+			</aside>
+		</div>
+	}
+}
+
+templ EntityDetailPage(data EntityDetailPageData) {
+	@Layout(data.Title, true) {
+		<div class="page-head">
+			<div>
+				<h1>{ data.Entity.Name }</h1>
+				<div class="actions">
+					<span class="badge">{ data.TypeName }</span>
+					if data.Status != "" {
+						<span class="badge">{ data.Status }</span>
+					}
+					if data.Archived {
+						<span class="badge">retired</span>
+					}
+				</div>
+			</div>
+			<div class="actions">
+				if data.CanEdit {
+					<a class="button secondary" href={ templ.URL("/entities/" + intString(data.Entity.ID) + "/edit") }>Edit</a>
+				}
+				if data.CanRetireRestore {
+					if data.Archived {
+						<form class="inline" method="post" action={ templ.URL("/entities/" + intString(data.Entity.ID) + "/restore") }>
+							<button type="submit">Restore</button>
+						</form>
+					} else {
+						<form class="inline" method="post" action={ templ.URL("/entities/" + intString(data.Entity.ID) + "/retire") }>
+							<button class="danger" type="submit">Retire</button>
+						</form>
+					}
+				}
+			</div>
+		</div>
+		if data.Archived {
+			<div class="archived-banner">This page is retired. It remains readable so campaign history and wikilinks stay intact.</div>
+		}
+		<section class="panel">
+			<div class="panel-body prose">
+				if len(data.Fields) > 0 {
+					<div class="section">
+						<h2>Fields</h2>
+						<table class="table">
+							<tbody>
+								for _, field := range data.Fields {
+									<tr>
+										<th>{ field.Label }</th>
+										<td>@templ.Raw(field.HTML)</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				}
+				for _, section := range data.Sections {
+					<div class="section">
+						<h2>{ section.Label }</h2>
+						if section.Empty {
+							<p class="empty">No content.</p>
+						} else {
+							@templ.Raw(section.HTML)
+						}
+					</div>
+				}
+			</div>
+		</section>
+	}
+}
+
+templ EntityFormPage(data EntityFormPageData) {
+	@Layout(data.Title, true) {
+		<div class="page-head">
+			<div>
+				<h1>{ data.Title }</h1>
+				<p class="muted">{ data.TypeName }</p>
+			</div>
+			<div class="actions">
+				<a class="button secondary" href={ templ.URL(data.CancelURL) }>{ data.CancelLabel }</a>
+			</div>
+		</div>
+		<div class="panel">
+			<div class="panel-body">
+				if data.Error != "" {
+					<div class="error">{ data.Error }</div>
+				}
+				<form class="form" method="post" action={ templ.URL(data.Action) }>
+					<div class="field">
+						<label for="name">Name</label>
+						<input id="name" name="name" type="text" value={ data.Name } required/>
+					</div>
+					if len(data.Fields) > 0 {
+						<div class="field-row">
+							for _, field := range data.Fields {
+								@FormFieldControl(field)
+							}
+						</div>
+					}
+					for _, section := range data.Sections {
+						<div class="field">
+							<label for={ section.FieldName }>{ section.Label }</label>
+							<textarea id={ section.FieldName } name={ section.FieldName } rows={ intString(int64(section.Rows)) } required?={ section.Required }>{ section.Value }</textarea>
+						</div>
+					}
+					<div class="actions">
+						<button type="submit">{ data.SubmitLabel }</button>
+						<a class="button secondary" href={ templ.URL(data.CancelURL) }>{ data.CancelLabel }</a>
+					</div>
+				</form>
+			</div>
+		</div>
+	}
+}
+
+templ FormFieldControl(field FormField) {
+	if field.Kind == "checkbox" {
+		<label class="check">
+			<input type="checkbox" name={ field.Name } checked?={ field.Checked }/>
+			<span>{ field.Label }</span>
+		</label>
+	} else if field.Kind == "select" {
+		<div class="field">
+			<label for={ field.Name }>{ field.Label }</label>
+			<select id={ field.Name } name={ field.Name } required?={ field.Required }>
+				for _, option := range field.Options {
+					<option value={ option.Value } selected?={ option.Value == field.Value }>{ option.Label }</option>
+				}
+				if len(field.Options) == 0 {
+					<option value={ field.Value }>{ field.Value }</option>
+				}
+			</select>
+		</div>
+	} else {
+		<div class="field">
+			<label for={ field.Name }>{ field.Label }</label>
+			<input id={ field.Name } name={ field.Name } type={ field.Kind } value={ field.Value } required?={ field.Required }/>
+		</div>
+	}
+}

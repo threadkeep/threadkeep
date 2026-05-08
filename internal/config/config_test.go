@@ -17,6 +17,15 @@ func TestDefaults(t *testing.T) {
 	if cfg.LLM.BaseURL == "" {
 		t.Fatal("default llm base url is empty")
 	}
+	if cfg.Auth.Username == "" {
+		t.Fatal("default auth username is empty")
+	}
+	if cfg.Auth.Password == "" {
+		t.Fatal("default auth password is empty")
+	}
+	if cfg.Auth.CookieSecret == "" {
+		t.Fatal("default auth cookie secret is empty")
+	}
 	if cfg.LLM.ChatModel == "" {
 		t.Fatal("default chat model is empty")
 	}
@@ -38,6 +47,13 @@ func TestLoadUsesJSONAndOnlyConfigPathEnv(t *testing.T) {
 	if err := os.WriteFile(configPath, []byte(`{
 		"addr": ":9090",
 		"db_path": "/tmp/threadkeep-config-test.db",
+		"auth": {
+			"username": "keeper",
+			"password": "secret",
+			"cookie_secret": "test-cookie-secret",
+			"cookie_name": "tk_test",
+			"session_ttl_hours": 24
+		},
 		"llm": {
 			"base_url": "http://127.0.0.1:1234",
 			"api_key": "local-key",
@@ -65,5 +81,8 @@ func TestLoadUsesJSONAndOnlyConfigPathEnv(t *testing.T) {
 	}
 	if cfg.LLM.APIKey != "local-key" || cfg.LLM.ChatModel != "chat-a" || cfg.LLM.StructuredModel != "structured-a" || cfg.LLM.EmbeddingModel != "embed-a" {
 		t.Fatalf("llm config = %#v, want json model values", cfg.LLM)
+	}
+	if cfg.Auth.Username != "keeper" || cfg.Auth.Password != "secret" || cfg.Auth.CookieSecret != "test-cookie-secret" || cfg.Auth.CookieName != "tk_test" || cfg.Auth.SessionTTLHours != 24 {
+		t.Fatalf("auth config = %#v, want json auth values", cfg.Auth)
 	}
 }

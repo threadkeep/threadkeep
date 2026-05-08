@@ -1,0 +1,803 @@
+package web
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	authpkg "github.com/threadkeep/threadkeep/internal/auth"
+	"github.com/threadkeep/threadkeep/internal/config"
+	schemapkg "github.com/threadkeep/threadkeep/internal/schema"
+	"github.com/threadkeep/threadkeep/internal/storage"
+)
+
+func TestOnboardingCreatesSingleCampaign(t *testing.T) {
+	ctx := context.Background()
+	app, store, manager := newTestApp(t, ctx)
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther || !strings.HasPrefix(rec.Header().Get("Location"), "/login") {
+		t.Fatalf("unauthenticated GET / = %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET / status = %d", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), "Create Campaign") {
+		t.Fatalf("GET / body did not contain onboarding form:\n%s", rec.Body.String())
+	}
+
+	form := url.Values{
+		"name":    {"The Veshren Inheritance"},
+		"system":  {"D&D 5e"},
+		"premise": {"A low-magic political inheritance campaign."},
+		"pcs":     {"Bjorn\nKaelin"},
+	}
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/onboarding", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("POST /onboarding status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("Location"); got != "/wiki" {
+		t.Fatalf("redirect location = %q", got)
+	}
+
+	campaign, err := store.GetCampaign(ctx)
+	if err != nil {
+		t.Fatalf("get campaign: %v", err)
+	}
+	if campaign.Name != "The Veshren Inheritance" {
+		t.Fatalf("campaign name = %q", campaign.Name)
+	}
+	pcs, err := store.ListEntities(ctx, storage.EntityFilter{Type: storage.EntityTypePC})
+	if err != nil {
+		t.Fatalf("list pcs: %v", err)
+	}
+	if len(pcs) != 2 {
+		t.Fatalf("pc count = %d, want 2", len(pcs))
+	}
+	lore, err := store.ListEntities(ctx, storage.EntityFilter{Type: storage.EntityTypeLoreConcept})
+	if err != nil {
+		t.Fatalf("list lore: %v", err)
+	}
+	if len(lore) != 1 || lore[0].Name != "Campaign Premise" {
+		t.Fatalf("premise lore = %#v", lore)
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/wiki" {
+		t.Fatalf("GET / after onboarding = %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+}
+
+func TestNPCLifecycle(t *testing.T) {
+	ctx := context.Background()
+	app, store, manager := newTestApp(t, ctx)
+	createCampaignForTest(t, ctx, store)
+
+	createForm := url.Values{
+		"name":             {"Mira Tannen"},
+		"field_status":     {"alive"},
+		"field_name_known": {"on"},
+		"section_identity": {"Apothecary in Bramwell."},
+	}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/entities/npc/new", strings.NewReader(createForm.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("create npc status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	npcs, err := store.ListEntities(ctx, storage.EntityFilter{Type: storage.EntityTypeNPC})
+	if err != nil {
+		t.Fatalf("list npcs: %v", err)
+	}
+	if len(npcs) != 1 {
+		t.Fatalf("npc count = %d, want 1", len(npcs))
+	}
+	npc := npcs[0]
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/entities/"+intString(npc.ID), nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("detail status = %d", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), "Apothecary in Bramwell.") {
+		t.Fatalf("detail body missing NPC content:\n%s", rec.Body.String())
+	}
+
+	editForm := url.Values{
+		"name":             {"Mira Tannen"},
+		"field_status":     {"missing"},
+		"field_name_known": {"on"},
+		"section_identity": {"Apothecary in Bramwell, currently missing."},
+	}
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/entities/"+intString(npc.ID), strings.NewReader(editForm.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("edit npc status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	updated, err := store.GetEntity(ctx, npc.ID)
+	if err != nil {
+		t.Fatalf("get edited npc: %v", err)
+	}
+	if updated.Status == nil || *updated.Status != "missing" {
+		t.Fatalf("updated status = %#v, want missing", updated.Status)
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/entities/"+intString(npc.ID)+"/retire", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("retire status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	live, err := store.ListEntities(ctx, storage.EntityFilter{Type: storage.EntityTypeNPC})
+	if err != nil {
+		t.Fatalf("list live npcs: %v", err)
+	}
+	if len(live) != 0 {
+		t.Fatalf("live npcs after retire = %d, want 0", len(live))
+	}
+	retired, err := store.ListEntities(ctx, storage.EntityFilter{Type: storage.EntityTypeNPC, ArchivedOnly: true})
+	if err != nil {
+		t.Fatalf("list retired npcs: %v", err)
+	}
+	if len(retired) != 1 {
+		t.Fatalf("retired npcs = %d, want 1", len(retired))
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/entities/"+intString(npc.ID)+"/restore", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("restore status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	live, err = store.ListEntities(ctx, storage.EntityFilter{Type: storage.EntityTypeNPC})
+	if err != nil {
+		t.Fatalf("list restored npcs: %v", err)
+	}
+	if len(live) != 1 {
+		t.Fatalf("live npcs after restore = %d, want 1", len(live))
+	}
+}
+
+func TestAllDefaultEntityTypesCanBeCreated(t *testing.T) {
+	ctx := context.Background()
+	app, store, manager := newTestApp(t, ctx)
+	createCampaignForTest(t, ctx, store)
+
+	cases := []struct {
+		entityType storage.EntityType
+		name       string
+		values     url.Values
+	}{
+		{
+			entityType: storage.EntityTypePC,
+			name:       "Lyra",
+			values: url.Values{
+				"name":                    {"Lyra"},
+				"field_status":            {"active"},
+				"section_identity":        {"Wizard PC."},
+				"section_knowledge_state": {"No private facts recorded."},
+			},
+		},
+		{
+			entityType: storage.EntityTypeLocation,
+			name:       "Bramwell",
+			values: url.Values{
+				"name":                {"Bramwell"},
+				"field_status":        {"intact"},
+				"field_location_type": {"city"},
+				"section_identity":    {"Capital city."},
+			},
+		},
+		{
+			entityType: storage.EntityTypeFaction,
+			name:       "The Crown",
+			values: url.Values{
+				"name":               {"The Crown"},
+				"field_status":       {"active"},
+				"field_faction_type": {"monarchy"},
+				"section_identity":   {"Royal authority."},
+				"section_goals":      {"Force a clean succession."},
+			},
+		},
+		{
+			entityType: storage.EntityTypeItem,
+			name:       "Veshren Signet",
+			values: url.Values{
+				"name":               {"Veshren Signet"},
+				"field_status":       {"in_use"},
+				"field_significance": {"high"},
+				"section_identity":   {"Seal of House Veshren."},
+			},
+		},
+		{
+			entityType: storage.EntityTypePlotThread,
+			name:       "The Inheritance",
+			values: url.Values{
+				"name":            {"The Inheritance"},
+				"field_status":    {"open"},
+				"field_priority":  {"high"},
+				"section_summary": {"Who inherits the estate."},
+			},
+		},
+		{
+			entityType: storage.EntityTypeSession,
+			name:       "01 - Arrival",
+			values: url.Values{
+				"name":                 {"01 - Arrival"},
+				"field_number":         {"1"},
+				"field_title":          {"Arrival"},
+				"section_identity":     {"Session 1."},
+				"section_summary":      {"The party arrived."},
+				"section_player_recap": {"Previously, the party arrived."},
+			},
+		},
+		{
+			entityType: storage.EntityTypeLoreConcept,
+			name:       "Twin Heirs Prophecy",
+			values: url.Values{
+				"name":             {"Twin Heirs Prophecy"},
+				"field_status":     {"established"},
+				"field_category":   {"prophecy"},
+				"section_identity": {"A prophecy about heirs."},
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/entities/"+string(tc.entityType)+"/new", strings.NewReader(tc.values.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.AddCookie(manager.LoginCookie())
+		app.ServeHTTP(rec, req)
+		if rec.Code != http.StatusSeeOther {
+			t.Fatalf("create %s status = %d, body = %s", tc.entityType, rec.Code, rec.Body.String())
+		}
+		entities, err := store.ListEntities(ctx, storage.EntityFilter{Type: tc.entityType})
+		if err != nil {
+			t.Fatalf("list %s: %v", tc.entityType, err)
+		}
+		found := false
+		for _, entity := range entities {
+			if entity.Name == tc.name {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("created %s %q not found in %#v", tc.entityType, tc.name, entities)
+		}
+	}
+}
+
+func TestSessionCreateUsesSelfProvenanceInWeb(t *testing.T) {
+	ctx := context.Background()
+	app, store, manager := newTestApp(t, ctx)
+	createCampaignForTest(t, ctx, store)
+
+	form := url.Values{
+		"name":                 {"01 - Arrival"},
+		"field_number":         {"1"},
+		"field_title":          {"Arrival"},
+		"section_identity":     {"Session 1."},
+		"section_summary":      {"The party arrived."},
+		"section_player_recap": {"Previously, the party arrived."},
+	}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/entities/session/new", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("create session status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	sessions, err := store.ListEntities(ctx, storage.EntityFilter{Type: storage.EntityTypeSession, IncludeArchived: true})
+	if err != nil {
+		t.Fatalf("list sessions: %v", err)
+	}
+	if len(sessions) != 2 {
+		t.Fatalf("sessions after create = %d, want initial campaign session plus created session", len(sessions))
+	}
+	var created storage.Entity
+	for _, session := range sessions {
+		if session.Name == "Created 01 - Arrival" {
+			t.Fatalf("web session create wrote an extra provenance session: %#v", session)
+		}
+		if session.Name == "01 - Arrival" {
+			created = session
+		}
+	}
+	if created.ID == 0 {
+		t.Fatalf("created session not found in %#v", sessions)
+	}
+	if created.CreatedInSessionID != created.ID || created.LastModifiedInSessionID != created.ID {
+		t.Fatalf("session provenance = (%d, %d), want self id %d", created.CreatedInSessionID, created.LastModifiedInSessionID, created.ID)
+	}
+}
+
+func TestNonNPCEditAndRetire(t *testing.T) {
+	ctx := context.Background()
+	app, store, manager := newTestApp(t, ctx)
+	createCampaignForTest(t, ctx, store)
+
+	createForm := url.Values{
+		"name":                {"Bramwell"},
+		"field_status":        {"intact"},
+		"field_location_type": {"city"},
+		"section_identity":    {"Capital city."},
+	}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/entities/location/new", strings.NewReader(createForm.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("create location status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	locations, err := store.ListEntities(ctx, storage.EntityFilter{Type: storage.EntityTypeLocation})
+	if err != nil {
+		t.Fatalf("list locations: %v", err)
+	}
+	location := locations[0]
+
+	editForm := url.Values{
+		"name":                {"Bramwell"},
+		"field_status":        {"damaged"},
+		"field_location_type": {"city"},
+		"section_identity":    {"Capital city, damaged by riots."},
+	}
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/entities/"+intString(location.ID), strings.NewReader(editForm.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("edit location status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	updated, err := store.GetEntity(ctx, location.ID)
+	if err != nil {
+		t.Fatalf("get location: %v", err)
+	}
+	if updated.Status == nil || *updated.Status != "damaged" {
+		t.Fatalf("location status = %#v, want damaged", updated.Status)
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/entities/"+intString(location.ID)+"/retire", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("retire location status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	retired, err := store.ListEntities(ctx, storage.EntityFilter{Type: storage.EntityTypeLocation, ArchivedOnly: true})
+	if err != nil {
+		t.Fatalf("list retired locations: %v", err)
+	}
+	if len(retired) != 1 {
+		t.Fatalf("retired locations = %d, want 1", len(retired))
+	}
+}
+
+func TestWikiUsesNaturalTypeAndRecentSessionOrdering(t *testing.T) {
+	ctx := context.Background()
+	app, store, manager := newTestApp(t, ctx)
+	initialSession := createCampaignForTest(t, ctx, store)
+
+	createEntityForTest(t, ctx, store, storage.EntityTypeNPC, "Mira Tannen", "alive")
+	createEntityForTest(t, ctx, store, storage.EntityTypePC, "Lyra", "active")
+	createEntityForTest(t, ctx, store, storage.EntityTypeLocation, "Bramwell", "intact")
+	createEntityForTest(t, ctx, store, storage.EntityTypeFaction, "The Crown", "active")
+
+	for _, name := range []string{"01 - Arrival", "02 - Meeting", "03 - Ambush"} {
+		if _, err := store.CreateEntity(ctx, storage.EntityInput{
+			Type:    storage.EntityTypeSession,
+			Name:    name,
+			Content: []byte(`{"sections":{"identity":"session"},"structured_fields":{}}`),
+		}); err != nil {
+			t.Fatalf("create session %q: %v", name, err)
+		}
+	}
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/wiki", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("wiki status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	assertAppearsInOrder(t, body, "<h2>NPC</h2>", "<h2>PC</h2>", "<h2>Location</h2>", "<h2>Faction</h2>")
+	recentIndex := strings.Index(body, "<h2>Recent Sessions</h2>")
+	if recentIndex == -1 {
+		t.Fatalf("wiki body missing recent sessions:\n%s", body)
+	}
+	assertAppearsInOrder(t, body[recentIndex:], "03 - Ambush", "02 - Meeting", "01 - Arrival", initialSession.Name)
+}
+
+func TestFormPolishLabelsAndCancelTargets(t *testing.T) {
+	ctx := context.Background()
+	app, store, manager := newTestApp(t, ctx)
+	createCampaignForTest(t, ctx, store)
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/entities/npc/new", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("new npc status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{"DM Notes", "Name Known", `href="/wiki">Back to wiki`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("new form body missing %q:\n%s", want, body)
+		}
+	}
+
+	npc := createEntityForTest(t, ctx, store, storage.EntityTypeNPC, "Mira Tannen", "in_hiding")
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/entities/"+intString(npc.ID)+"/edit", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("edit npc status = %d", rec.Code)
+	}
+	body = rec.Body.String()
+	if !strings.Contains(body, `href="/entities/`+intString(npc.ID)+`">Cancel`) {
+		t.Fatalf("edit form body missing detail cancel:\n%s", body)
+	}
+}
+
+func TestEntityDetailRendersWikilinks(t *testing.T) {
+	ctx := context.Background()
+	app, store, manager := newTestApp(t, ctx)
+	createCampaignForTest(t, ctx, store)
+
+	pell := createEntityForTest(t, ctx, store, storage.EntityTypeNPC, "Pell Tannen", "alive")
+	mira := createEntityForTestWithSections(t, ctx, store, storage.EntityTypeNPC, "Mira Tannen", "alive", map[string]string{
+		"identity": "Mira is looking for [[Pell Tannen]].",
+	})
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/entities/"+intString(mira.ID), nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("detail status = %d", rec.Code)
+	}
+	want := `href="/entities/` + intString(pell.ID) + `">Pell Tannen</a>`
+	if !strings.Contains(rec.Body.String(), want) {
+		t.Fatalf("detail body missing wikilink %q:\n%s", want, rec.Body.String())
+	}
+}
+
+func TestEntityDetailRendersFieldLinksAndFormattedDates(t *testing.T) {
+	ctx := context.Background()
+	app, store, manager := newTestApp(t, ctx)
+	createCampaignForTest(t, ctx, store)
+
+	lyra := createEntityForTest(t, ctx, store, storage.EntityTypePC, "Lyra", "active")
+	itemContent, err := marshalEntityContent(map[string]string{
+		"identity": "A ledger.",
+	}, map[string]any{
+		"current_custodian": "[[Lyra]]",
+		"significance":      "medium",
+	})
+	if err != nil {
+		t.Fatalf("marshal item content: %v", err)
+	}
+	item := createEntityWithContentForTest(t, ctx, store, storage.EntityTypeItem, "Old Harbor Ledger", "in_use", itemContent)
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/entities/"+intString(item.ID), nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("item detail status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		"Current Custodian",
+		`href="/entities/` + intString(lyra.ID) + `">Lyra</a>`,
+		"Medium",
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("item detail body missing %q:\n%s", want, body)
+		}
+	}
+
+	sessionContent, err := marshalEntityContent(map[string]string{
+		"identity":          "Session 1.",
+		"summary":           "The party arrived.",
+		"player_recap":      "Previously, the party arrived.",
+		"key_events":        "Arrival.",
+		"participants":      "Lyra",
+		"affected_entities": "Lyra",
+	}, map[string]any{
+		"number":        1,
+		"title":         "Arrival",
+		"real_date":     "2026-01-10T00:00:00Z",
+		"in_world_date": "Early autumn",
+	})
+	if err != nil {
+		t.Fatalf("marshal session content: %v", err)
+	}
+	session := createEntityWithContentForTest(t, ctx, store, storage.EntityTypeSession, "01 - Arrival", "", sessionContent)
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/entities/"+intString(session.ID), nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("session detail status = %d", rec.Code)
+	}
+	body = rec.Body.String()
+	if !strings.Contains(body, "January 10, 2026") {
+		t.Fatalf("session detail body missing formatted date:\n%s", body)
+	}
+	if strings.Contains(body, "2026-01-10T00:00:00Z") {
+		t.Fatalf("session detail body still contains raw RFC3339 date:\n%s", body)
+	}
+}
+
+func TestHTMXWorkspaceShellAndStaticAsset(t *testing.T) {
+	ctx := context.Background()
+	app, store, manager := newTestApp(t, ctx)
+	createCampaignForTest(t, ctx, store)
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/wiki", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("wiki status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		`<script src="/static/htmx.min.js" defer></script>`,
+		`hx-boost="true"`,
+		`hx-target="#app-shell"`,
+		`hx-select="#app-shell"`,
+		`<div id="app-shell">`,
+		`<main id="workspace">`,
+		`threadkeep.theme`,
+		`data-theme-toggle`,
+		`:root[data-theme="dark"]`,
+		`.table tr:last-child th, .table tr:last-child td { border-bottom: 0; }`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("wiki body missing %q:\n%s", want, body)
+		}
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/static/htmx.min.js", nil)
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("static htmx status = %d", rec.Code)
+	}
+	if !strings.Contains(rec.Header().Get("Content-Type"), "application/javascript") {
+		t.Fatalf("static htmx content-type = %q", rec.Header().Get("Content-Type"))
+	}
+	if rec.Body.Len() == 0 {
+		t.Fatal("static htmx body is empty")
+	}
+}
+
+func TestAuthHeaderVisibilityUsesSwappedShell(t *testing.T) {
+	ctx := context.Background()
+	app, store, manager := newTestApp(t, ctx)
+	createCampaignForTest(t, ctx, store)
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/login", nil)
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("login status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, `<div id="app-shell">`) {
+		t.Fatalf("login body missing app shell:\n%s", body)
+	}
+	if strings.Contains(body, `href="/wiki"`) || strings.Contains(body, "Sign out") {
+		t.Fatalf("logged-out header exposed authenticated navigation:\n%s", body)
+	}
+	if !strings.Contains(body, "data-theme-toggle") {
+		t.Fatalf("logged-out header missing theme toggle:\n%s", body)
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/wiki", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("wiki status = %d", rec.Code)
+	}
+	body = rec.Body.String()
+	for _, want := range []string{`<div id="app-shell">`, `href="/wiki"`, "Sign out"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("authenticated wiki body missing %q:\n%s", want, body)
+		}
+	}
+	if !strings.Contains(body, "data-theme-toggle") {
+		t.Fatalf("authenticated header missing theme toggle:\n%s", body)
+	}
+}
+
+func TestLoginFlow(t *testing.T) {
+	ctx := context.Background()
+	app, store, _ := newTestApp(t, ctx)
+	createCampaignForTest(t, ctx, store)
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/wiki", nil)
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("unauthenticated /wiki status = %d", rec.Code)
+	}
+	if got := rec.Header().Get("Location"); got != "/login?next=%2Fwiki" {
+		t.Fatalf("unauthenticated redirect = %q", got)
+	}
+
+	badForm := url.Values{
+		"username": {"keeper"},
+		"password": {"wrong"},
+		"next":     {"/wiki"},
+	}
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(badForm.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("bad login status = %d", rec.Code)
+	}
+
+	goodForm := url.Values{
+		"username": {"keeper"},
+		"password": {"secret"},
+		"next":     {"/wiki"},
+	}
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(goodForm.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/wiki" {
+		t.Fatalf("good login = %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	if len(rec.Result().Cookies()) == 0 {
+		t.Fatal("good login did not set a cookie")
+	}
+}
+
+func newTestApp(t *testing.T, ctx context.Context) (*http.ServeMux, storage.Backend, *authpkg.Manager) {
+	t.Helper()
+	effective, err := schemapkg.LoadDefault()
+	if err != nil {
+		t.Fatalf("load schema: %v", err)
+	}
+	store, err := storage.OpenSQLiteWithSchema(ctx, t.TempDir()+"/threadkeep.db", effective)
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := store.Close(); err != nil {
+			t.Fatalf("close sqlite: %v", err)
+		}
+	})
+	if err := store.Migrate(ctx); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	mux := http.NewServeMux()
+	manager, err := authpkg.NewManager(config.AuthConfig{
+		Username:        "keeper",
+		Password:        "secret",
+		CookieSecret:    "test-cookie-secret",
+		CookieName:      "tk_test",
+		SessionTTLHours: 24,
+	})
+	if err != nil {
+		t.Fatalf("new auth manager: %v", err)
+	}
+	New(store, effective, manager).RegisterRoutes(mux)
+	return mux, store, manager
+}
+
+func createCampaignForTest(t *testing.T, ctx context.Context, store storage.Backend) storage.Entity {
+	t.Helper()
+	if _, err := store.CreateCampaign(ctx, storage.CampaignInput{
+		Name:          "Test Campaign",
+		System:        "D&D 5e",
+		SchemaVersion: 1,
+	}); err != nil {
+		t.Fatalf("create campaign: %v", err)
+	}
+	sessions, err := store.ListEntities(ctx, storage.EntityFilter{Type: storage.EntityTypeSession, IncludeArchived: true})
+	if err != nil {
+		t.Fatalf("list initial sessions: %v", err)
+	}
+	for _, session := range sessions {
+		if session.Name == "Campaign created" {
+			return session
+		}
+	}
+	t.Fatal("campaign created session was not found")
+	return storage.Entity{}
+}
+
+func createEntityForTest(t *testing.T, ctx context.Context, store storage.Backend, entityType storage.EntityType, name string, status string) storage.Entity {
+	t.Helper()
+	return createEntityForTestWithSections(t, ctx, store, entityType, name, status, map[string]string{"identity": name})
+}
+
+func createEntityForTestWithSections(t *testing.T, ctx context.Context, store storage.Backend, entityType storage.EntityType, name string, status string, sections map[string]string) storage.Entity {
+	t.Helper()
+	content, err := marshalEntityContent(sections, nil)
+	if err != nil {
+		t.Fatalf("marshal entity content: %v", err)
+	}
+	return createEntityWithContentForTest(t, ctx, store, entityType, name, status, content)
+}
+
+func createEntityWithContentForTest(t *testing.T, ctx context.Context, store storage.Backend, entityType storage.EntityType, name string, status string, content []byte) storage.Entity {
+	t.Helper()
+	input := storage.EntityInput{
+		Type:    entityType,
+		Name:    name,
+		Content: content,
+	}
+	if entityType != storage.EntityTypeSession {
+		sessions, err := store.ListEntities(ctx, storage.EntityFilter{Type: storage.EntityTypeSession, IncludeArchived: true})
+		if err != nil {
+			t.Fatalf("list sessions: %v", err)
+		}
+		if len(sessions) == 0 {
+			t.Fatal("no sessions available for provenance")
+		}
+		input.CreatedInSessionID = sessions[0].ID
+		input.Status = &status
+	}
+	created, err := store.CreateEntity(ctx, input)
+	if err != nil {
+		t.Fatalf("create %s %q: %v", entityType, name, err)
+	}
+	return created
+}
+
+func assertAppearsInOrder(t *testing.T, body string, values ...string) {
+	t.Helper()
+	last := -1
+	for _, value := range values {
+		index := strings.Index(body, value)
+		if index == -1 {
+			t.Fatalf("body missing %q:\n%s", value, body)
+		}
+		if index < last {
+			t.Fatalf("%q appeared before previous marker in body:\n%s", value, body)
+		}
+		last = index
+	}
+}

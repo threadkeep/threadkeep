@@ -25,7 +25,7 @@ func (s *SQLite) CreateKnowledgeFact(ctx context.Context, input KnowledgeFactInp
 }
 
 func (s *SQLite) GetKnowledgeFact(ctx context.Context, id int64) (KnowledgeFact, error) {
-	fact, err := scanKnowledgeFact(s.db.QueryRowContext(ctx, knowledgeFactSelectSQL+` WHERE id = ?;`, id))
+	fact, err := scanKnowledgeFact(s.db.QueryRowContext(ctx, knowledgeFactSelectSQL+` WHERE id = ? AND campaign_id = ?;`, id, singleCampaignID))
 	if err != nil {
 		return KnowledgeFact{}, rowNotFound(fmt.Errorf("get knowledge fact %d: %w", id, err))
 	}
@@ -34,8 +34,9 @@ func (s *SQLite) GetKnowledgeFact(ctx context.Context, id int64) (KnowledgeFact,
 
 func (s *SQLite) ListKnowledgeFacts(ctx context.Context, filter KnowledgeFactFilter) ([]KnowledgeFact, error) {
 	query := knowledgeFactSelectSQL
-	var clauses []string
+	clauses := []string{`campaign_id = ?`}
 	args := make([]any, 0, 3)
+	args = append(args, singleCampaignID)
 	if !filter.IncludeDeprecated {
 		clauses = append(clauses, `deprecated_at IS NULL`)
 	}
@@ -47,9 +48,7 @@ func (s *SQLite) ListKnowledgeFacts(ctx context.Context, filter KnowledgeFactFil
 		clauses = append(clauses, `related_entity_id = ?`)
 		args = append(args, filter.RelatedEntityID)
 	}
-	if len(clauses) > 0 {
-		query += ` WHERE ` + strings.Join(clauses, ` AND `)
-	}
+	query += ` WHERE ` + strings.Join(clauses, ` AND `)
 	query += ` ORDER BY id;`
 
 	rows, err := s.db.QueryContext(ctx, query, args...)
@@ -131,11 +130,11 @@ func createKnowledgeFactTx(ctx context.Context, tx *sql.Tx, input KnowledgeFactI
 	now := nowString()
 	result, err := tx.ExecContext(ctx, `
 		INSERT INTO knowledge_facts (
-			holder_id, related_entity_id, fact, evidence_strength, shared_with_party,
+			campaign_id, holder_id, related_entity_id, fact, evidence_strength, shared_with_party,
 			confidence, created_at, updated_at, created_in_session_id, last_modified_in_session_id
 		)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
-	`, input.HolderID, nullableInt(input.RelatedEntityID), input.Fact, input.EvidenceStrength, boolInt(input.SharedWithParty), input.Confidence, now, now, input.CreatedInSessionID, input.LastModifiedInSessionID)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+	`, singleCampaignID, input.HolderID, nullableInt(input.RelatedEntityID), input.Fact, input.EvidenceStrength, boolInt(input.SharedWithParty), input.Confidence, now, now, input.CreatedInSessionID, input.LastModifiedInSessionID)
 	if err != nil {
 		return KnowledgeFact{}, fmt.Errorf("insert knowledge fact: %w", err)
 	}
@@ -144,7 +143,7 @@ func createKnowledgeFactTx(ctx context.Context, tx *sql.Tx, input KnowledgeFactI
 		return KnowledgeFact{}, fmt.Errorf("read knowledge fact id: %w", err)
 	}
 
-	fact, err := scanKnowledgeFact(tx.QueryRowContext(ctx, knowledgeFactSelectSQL+` WHERE id = ?;`, id))
+	fact, err := scanKnowledgeFact(tx.QueryRowContext(ctx, knowledgeFactSelectSQL+` WHERE id = ? AND campaign_id = ?;`, id, singleCampaignID))
 	if err != nil {
 		return KnowledgeFact{}, fmt.Errorf("read inserted knowledge fact: %w", err)
 	}
@@ -183,8 +182,8 @@ func updateKnowledgeFactTx(ctx context.Context, tx *sql.Tx, id int64, input Know
 			confidence = ?,
 			updated_at = ?,
 			last_modified_in_session_id = ?
-		WHERE id = ? AND deprecated_at IS NULL;
-	`, input.HolderID, nullableInt(input.RelatedEntityID), input.Fact, input.EvidenceStrength, boolInt(input.SharedWithParty), input.Confidence, now, input.ModifiedInSessionID, id)
+		WHERE id = ? AND campaign_id = ? AND deprecated_at IS NULL;
+	`, input.HolderID, nullableInt(input.RelatedEntityID), input.Fact, input.EvidenceStrength, boolInt(input.SharedWithParty), input.Confidence, now, input.ModifiedInSessionID, id, singleCampaignID)
 	if err != nil {
 		return KnowledgeFact{}, fmt.Errorf("update knowledge fact %d: %w", id, err)
 	}
@@ -196,7 +195,7 @@ func updateKnowledgeFactTx(ctx context.Context, tx *sql.Tx, id int64, input Know
 		return KnowledgeFact{}, ErrNotFound
 	}
 
-	fact, err := scanKnowledgeFact(tx.QueryRowContext(ctx, knowledgeFactSelectSQL+` WHERE id = ?;`, id))
+	fact, err := scanKnowledgeFact(tx.QueryRowContext(ctx, knowledgeFactSelectSQL+` WHERE id = ? AND campaign_id = ?;`, id, singleCampaignID))
 	if err != nil {
 		return KnowledgeFact{}, fmt.Errorf("read updated knowledge fact: %w", err)
 	}
@@ -218,8 +217,8 @@ func deprecateKnowledgeFactTx(ctx context.Context, tx *sql.Tx, id int64, session
 	result, err := tx.ExecContext(ctx, `
 		UPDATE knowledge_facts
 		SET deprecated_at = ?, updated_at = ?, last_modified_in_session_id = ?
-		WHERE id = ? AND deprecated_at IS NULL;
-	`, now, now, sessionID, id)
+		WHERE id = ? AND campaign_id = ? AND deprecated_at IS NULL;
+	`, now, now, sessionID, id, singleCampaignID)
 	if err != nil {
 		return fmt.Errorf("deprecate knowledge fact %d: %w", id, err)
 	}

@@ -21,6 +21,9 @@ Local configuration defaults to:
 
 - `addr=:8080`
 - `db_path=data/threadkeep.db`
+- `auth.username=admin`
+- `auth.password=threadkeep`
+- `auth.cookie_secret=threadkeep-dev-cookie-secret-change-me`
 - `llm.base_url=http://127.0.0.1:1234`
 - placeholder local chat, structured, and embedding model names
 
@@ -28,13 +31,21 @@ You can copy `threadkeep.example.json` to `threadkeep.json` and edit it. Set
 `THREADKEEP_CONFIG` only if you want to load a config file from a different
 path.
 
+For any non-local install, change the default auth password and cookie secret
+before exposing the server.
+
 Useful local targets:
 
 ```sh
 make test
 make lint
+make stop
 make llm-smoke
 ```
+
+`make stop` stops the process listening on the configured server port. It uses
+`threadkeep.json` or `THREADKEEP_CONFIG` like the server does. To stop a
+different port directly, run `make stop ADDR=8081`.
 
 `make llm-smoke` checks the OpenAI-compatible `/v1/models`,
 `/v1/chat/completions`, and `/v1/embeddings` endpoints when LM Studio or a

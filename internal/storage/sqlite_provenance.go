@@ -8,26 +8,25 @@ import (
 
 func (s *SQLite) ListClaimProvenance(ctx context.Context, filter ClaimProvenanceFilter) ([]ClaimProvenance, error) {
 	query := `
-SELECT id, entity_id, section_id, claim_path, claim_hash, session_id, event_type, occurred_at
-FROM claim_provenance`
-	var clauses []string
-	var args []any
+SELECT cp.id, cp.entity_id, cp.section_id, cp.claim_path, cp.claim_hash, cp.session_id, cp.event_type, cp.occurred_at
+FROM claim_provenance cp
+JOIN entities e ON e.id = cp.entity_id`
+	clauses := []string{`e.campaign_id = ?`}
+	args := []any{singleCampaignID}
 	if filter.EntityID != 0 {
-		clauses = append(clauses, `entity_id = ?`)
+		clauses = append(clauses, `cp.entity_id = ?`)
 		args = append(args, filter.EntityID)
 	}
 	if filter.SessionID != 0 {
-		clauses = append(clauses, `session_id = ?`)
+		clauses = append(clauses, `cp.session_id = ?`)
 		args = append(args, filter.SessionID)
 	}
 	if filter.EventType != "" {
-		clauses = append(clauses, `event_type = ?`)
+		clauses = append(clauses, `cp.event_type = ?`)
 		args = append(args, filter.EventType)
 	}
-	if len(clauses) > 0 {
-		query += ` WHERE ` + strings.Join(clauses, ` AND `)
-	}
-	query += ` ORDER BY occurred_at, id;`
+	query += ` WHERE ` + strings.Join(clauses, ` AND `)
+	query += ` ORDER BY cp.occurred_at, cp.id;`
 
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -68,26 +67,25 @@ FROM claim_provenance`
 
 func (s *SQLite) ListRelationshipProvenance(ctx context.Context, filter RelationshipProvenanceFilter) ([]RelationshipProvenance, error) {
 	query := `
-SELECT id, relationship_id, session_id, event_type, occurred_at
-FROM relationship_provenance`
-	var clauses []string
-	var args []any
+SELECT rp.id, rp.relationship_id, rp.session_id, rp.event_type, rp.occurred_at
+FROM relationship_provenance rp
+JOIN relationships r ON r.id = rp.relationship_id`
+	clauses := []string{`r.campaign_id = ?`}
+	args := []any{singleCampaignID}
 	if filter.RelationshipID != 0 {
-		clauses = append(clauses, `relationship_id = ?`)
+		clauses = append(clauses, `rp.relationship_id = ?`)
 		args = append(args, filter.RelationshipID)
 	}
 	if filter.SessionID != 0 {
-		clauses = append(clauses, `session_id = ?`)
+		clauses = append(clauses, `rp.session_id = ?`)
 		args = append(args, filter.SessionID)
 	}
 	if filter.EventType != "" {
-		clauses = append(clauses, `event_type = ?`)
+		clauses = append(clauses, `rp.event_type = ?`)
 		args = append(args, filter.EventType)
 	}
-	if len(clauses) > 0 {
-		query += ` WHERE ` + strings.Join(clauses, ` AND `)
-	}
-	query += ` ORDER BY occurred_at, id;`
+	query += ` WHERE ` + strings.Join(clauses, ` AND `)
+	query += ` ORDER BY rp.occurred_at, rp.id;`
 
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -119,26 +117,25 @@ FROM relationship_provenance`
 
 func (s *SQLite) ListEntityLifecycle(ctx context.Context, filter EntityLifecycleFilter) ([]EntityLifecycleEvent, error) {
 	query := `
-SELECT id, entity_id, session_id, event_type, occurred_at
-FROM entity_lifecycle`
-	var clauses []string
-	var args []any
+SELECT el.id, el.entity_id, el.session_id, el.event_type, el.occurred_at
+FROM entity_lifecycle el
+JOIN entities e ON e.id = el.entity_id`
+	clauses := []string{`e.campaign_id = ?`}
+	args := []any{singleCampaignID}
 	if filter.EntityID != 0 {
-		clauses = append(clauses, `entity_id = ?`)
+		clauses = append(clauses, `el.entity_id = ?`)
 		args = append(args, filter.EntityID)
 	}
 	if filter.SessionID != 0 {
-		clauses = append(clauses, `session_id = ?`)
+		clauses = append(clauses, `el.session_id = ?`)
 		args = append(args, filter.SessionID)
 	}
 	if filter.EventType != "" {
-		clauses = append(clauses, `event_type = ?`)
+		clauses = append(clauses, `el.event_type = ?`)
 		args = append(args, filter.EventType)
 	}
-	if len(clauses) > 0 {
-		query += ` WHERE ` + strings.Join(clauses, ` AND `)
-	}
-	query += ` ORDER BY occurred_at, id;`
+	query += ` WHERE ` + strings.Join(clauses, ` AND `)
+	query += ` ORDER BY el.occurred_at, el.id;`
 
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {

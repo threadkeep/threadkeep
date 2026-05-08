@@ -145,6 +145,18 @@ CREATE INDEX IF NOT EXISTS idx_entity_lifecycle_session_id ON entity_lifecycle(s
 CREATE INDEX IF NOT EXISTS idx_entity_lifecycle_entity_session ON entity_lifecycle(entity_id, session_id);
 `,
 	},
+	{
+		version: "004_single_campaign_scope",
+		sql: `
+ALTER TABLE entities ADD COLUMN campaign_id INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE relationships ADD COLUMN campaign_id INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE knowledge_facts ADD COLUMN campaign_id INTEGER NOT NULL DEFAULT 1;
+
+CREATE INDEX IF NOT EXISTS idx_entities_campaign_id ON entities(campaign_id);
+CREATE INDEX IF NOT EXISTS idx_relationships_campaign_id ON relationships(campaign_id);
+CREATE INDEX IF NOT EXISTS idx_knowledge_facts_campaign_id ON knowledge_facts(campaign_id);
+`,
+	},
 }
 
 func (s *SQLite) migrate(ctx context.Context) error {

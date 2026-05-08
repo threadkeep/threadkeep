@@ -10,9 +10,19 @@ import (
 const defaultConfigPath = "threadkeep.json"
 
 type Config struct {
-	Addr   string    `json:"addr"`
-	DBPath string    `json:"db_path"`
-	LLM    LLMConfig `json:"llm"`
+	Addr   string     `json:"addr"`
+	DBPath string     `json:"db_path"`
+	Auth   AuthConfig `json:"auth"`
+	LLM    LLMConfig  `json:"llm"`
+}
+
+type AuthConfig struct {
+	Username        string `json:"username"`
+	Password        string `json:"password"`
+	CookieSecret    string `json:"cookie_secret"`
+	CookieName      string `json:"cookie_name"`
+	SessionTTLHours int    `json:"session_ttl_hours"`
+	CookieSecure    bool   `json:"cookie_secure"`
 }
 
 type LLMConfig struct {
@@ -47,6 +57,13 @@ func Defaults() Config {
 	return Config{
 		Addr:   ":8080",
 		DBPath: "data/threadkeep.db",
+		Auth: AuthConfig{
+			Username:        "admin",
+			Password:        "threadkeep",
+			CookieSecret:    "threadkeep-dev-cookie-secret-change-me",
+			CookieName:      "threadkeep_session",
+			SessionTTLHours: 168,
+		},
 		LLM: LLMConfig{
 			BaseURL:         "http://127.0.0.1:1234",
 			ChatModel:       "local-chat-model",
