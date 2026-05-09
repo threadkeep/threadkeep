@@ -61,8 +61,9 @@ func TestCreateCampaignSeedsInitialManualSession(t *testing.T) {
 	ctx, store := openMigratedSQLite(t)
 
 	campaign, err := store.CreateCampaign(ctx, CampaignInput{
-		Name:   "The Veshren Inheritance",
-		System: "D&D 5e",
+		Name:    "The Veshren Inheritance",
+		System:  "D&D 5e",
+		Premise: "A low-magic inheritance campaign.",
 	})
 	if err != nil {
 		t.Fatalf("create campaign: %v", err)
@@ -72,6 +73,21 @@ func TestCreateCampaignSeedsInitialManualSession(t *testing.T) {
 	}
 	if campaign.SchemaVersion != 1 {
 		t.Fatalf("schema version = %d, want 1", campaign.SchemaVersion)
+	}
+	if campaign.Premise != "A low-magic inheritance campaign." {
+		t.Fatalf("campaign premise = %q", campaign.Premise)
+	}
+
+	updated, err := store.UpdateCampaign(ctx, CampaignUpdateInput{
+		Name:    "The Veshren Inheritance Revised",
+		System:  "Pathfinder 2e",
+		Premise: "A revised campaign.",
+	})
+	if err != nil {
+		t.Fatalf("update campaign: %v", err)
+	}
+	if updated.Name != "The Veshren Inheritance Revised" || updated.System != "Pathfinder 2e" || updated.Premise != "A revised campaign." {
+		t.Fatalf("updated campaign = %#v", updated)
 	}
 
 	sessions, err := store.ListEntities(ctx, EntityFilter{Type: EntityTypeSession})

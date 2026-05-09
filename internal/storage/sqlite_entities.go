@@ -31,9 +31,26 @@ func (s *SQLite) GetCampaign(ctx context.Context) (Campaign, error) {
 	return getCampaignTx(ctx, s.db)
 }
 
+func (s *SQLite) UpdateCampaign(ctx context.Context, input CampaignUpdateInput) (Campaign, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Campaign{}, fmt.Errorf("begin update campaign: %w", err)
+	}
+	defer tx.Rollback()
+
+	campaign, err := updateCampaignTx(ctx, tx, input)
+	if err != nil {
+		return Campaign{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Campaign{}, fmt.Errorf("commit update campaign: %w", err)
+	}
+	return campaign, nil
+}
+
 func getCampaignTx(ctx context.Context, q queryer) (Campaign, error) {
 	campaign, err := scanCampaign(q.QueryRowContext(ctx, `
-		SELECT id, name, system, schema_version, created_at
+		SELECT id, name, system, premise, schema_version, created_at
 		FROM campaign
 		WHERE id = ?;
 	`, singleCampaignID))
@@ -180,9 +197,9 @@ func createCampaignTx(ctx context.Context, tx *sql.Tx, effective schemaForValida
 
 	createdAt := nowString()
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO campaign (id, name, system, schema_version, created_at)
-		VALUES (1, ?, ?, ?, ?);
-	`, input.Name, input.System, input.SchemaVersion, createdAt); err != nil {
+		INSERT INTO campaign (id, name, system, premise, schema_version, created_at)
+		VALUES (1, ?, ?, ?, ?, ?);
+	`, input.Name, input.System, input.Premise, input.SchemaVersion, createdAt); err != nil {
 		return Campaign{}, fmt.Errorf("insert campaign: %w", err)
 	}
 
@@ -200,12 +217,38 @@ func createCampaignTx(ctx context.Context, tx *sql.Tx, effective schemaForValida
 	}
 
 	campaign, err := scanCampaign(tx.QueryRowContext(ctx, `
-		SELECT id, name, system, schema_version, created_at
+		SELECT id, name, system, premise, schema_version, created_at
 		FROM campaign
 		WHERE id = 1;
 	`))
 	if err != nil {
 		return Campaign{}, fmt.Errorf("read inserted campaign: %w", err)
+	}
+	return campaign, nil
+}
+
+func updateCampaignTx(ctx context.Context, tx *sql.Tx, input CampaignUpdateInput) (Campaign, error) {
+	if strings.TrimSpace(input.Name) == "" {
+		return Campaign{}, fmt.Errorf("campaign name is required")
+	}
+	result, err := tx.ExecContext(ctx, `
+		UPDATE campaign
+		SET name = ?, system = ?, premise = ?
+		WHERE id = ?;
+	`, input.Name, input.System, input.Premise, singleCampaignID)
+	if err != nil {
+		return Campaign{}, fmt.Errorf("update campaign: %w", err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return Campaign{}, fmt.Errorf("campaign rows affected: %w", err)
+	}
+	if affected == 0 {
+		return Campaign{}, ErrNotFound
+	}
+	campaign, err := getCampaignTx(ctx, tx)
+	if err != nil {
+		return Campaign{}, err
 	}
 	return campaign, nil
 }
@@ -437,9 +480,13 @@ FROM entities`
 
 func scanCampaign(row scanner) (Campaign, error) {
 	var campaign Campaign
+	var premise sql.NullString
 	var createdAt string
-	if err := row.Scan(&campaign.ID, &campaign.Name, &campaign.System, &campaign.SchemaVersion, &createdAt); err != nil {
+	if err := row.Scan(&campaign.ID, &campaign.Name, &campaign.System, &premise, &campaign.SchemaVersion, &createdAt); err != nil {
 		return Campaign{}, err
+	}
+	if premise.Valid {
+		campaign.Premise = premise.String
 	}
 	parsed, err := parseTime(createdAt)
 	if err != nil {

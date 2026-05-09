@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	schemapkg "github.com/threadkeep/threadkeep/internal/schema"
 	"github.com/threadkeep/threadkeep/internal/storage"
@@ -382,7 +383,7 @@ func (a *App) renderEntityFormError(w http.ResponseWriter, r *http.Request, camp
 		a.serverError(w, loadErr)
 		return
 	}
-	data.PageData = PageData{Title: title}
+	data.PageData = a.pageData(title)
 	data.Error = userFacingError(err)
 	data.IsNew = entity == nil
 	data.Name = strings.TrimSpace(r.FormValue("name"))
@@ -403,6 +404,9 @@ func (a *App) entityGroups(entities []storage.Entity) []EntityGroup {
 	groups := make([]EntityGroup, 0)
 	for _, id := range a.entityTypeIDs() {
 		entityType := storage.EntityType(id)
+		if entityType == storage.EntityTypeSession {
+			continue
+		}
 		filtered := filterEntities(entities, entityType)
 		if len(filtered) == 0 {
 			continue
@@ -432,6 +436,9 @@ func (a *App) allRetiredGroups(ctx context.Context) ([]EntityGroup, error) {
 func (a *App) entityCounts(entities []storage.Entity) []EntityTypeCount {
 	countsByType := make(map[storage.EntityType]int)
 	for _, entity := range entities {
+		if entity.Type == storage.EntityTypeSession && !isNumberedSession(entity) {
+			continue
+		}
 		countsByType[entity.Type]++
 	}
 	ids := a.entityTypeIDs()
@@ -446,6 +453,25 @@ func (a *App) entityCounts(entities []storage.Entity) []EntityTypeCount {
 		})
 	}
 	return counts
+}
+
+func (a *App) pageData(title string) PageData {
+	return PageData{
+		Title:       title,
+		CreateLinks: a.createLinks(),
+	}
+}
+
+func (a *App) createLinks() []CreateLink {
+	ids := a.entityTypeIDs()
+	links := make([]CreateLink, 0, len(ids))
+	for _, id := range ids {
+		links = append(links, CreateLink{
+			TypeID: id,
+			Label:  a.entityTypeName(storage.EntityType(id)),
+		})
+	}
+	return links
 }
 
 func (a *App) entityTypeIDs() []string {
@@ -493,18 +519,240 @@ func filterEntities(entities []storage.Entity, entityType storage.EntityType) []
 	return filtered
 }
 
+func indexEntitiesByType(entities []storage.Entity, entityType storage.EntityType, archived bool) []storage.Entity {
+	filtered := make([]storage.Entity, 0)
+	for _, entity := range entities {
+		if entity.Type != entityType {
+			continue
+		}
+		if entity.Type == storage.EntityTypeSession && !isNumberedSession(entity) {
+			continue
+		}
+		if archived != (entity.ArchivedAt != nil) {
+			continue
+		}
+		filtered = append(filtered, entity)
+	}
+	return filtered
+}
+
+func pluralEntityTypeName(label string) string {
+	switch label {
+	case "NPC":
+		return "NPCs"
+	case "PC":
+		return "PCs"
+	}
+	if strings.HasSuffix(label, "s") {
+		return label
+	}
+	if strings.HasSuffix(label, "y") && len(label) > 1 {
+		beforeY := strings.ToLower(label[len(label)-2 : len(label)-1])
+		if !strings.ContainsAny(beforeY, "aeiou") {
+			return label[:len(label)-1] + "ies"
+		}
+	}
+	return label + "s"
+}
+
+func entityCountLabel(count int, singular string, plural string) string {
+	if count == 1 {
+		return "1 " + singular
+	}
+	return strconv.Itoa(count) + " " + plural
+}
+
 func recentSessions(entities []storage.Entity, limit int) []storage.Entity {
 	sessions := filterEntities(entities, storage.EntityTypeSession)
-	sort.SliceStable(sessions, func(i, j int) bool {
-		if sessions[i].CreatedAt.Equal(sessions[j].CreatedAt) {
-			return sessions[i].ID > sessions[j].ID
+	numbered := sessions[:0]
+	for _, session := range sessions {
+		if isNumberedSession(session) {
+			numbered = append(numbered, session)
 		}
-		return sessions[i].CreatedAt.After(sessions[j].CreatedAt)
-	})
+	}
+	sessions = numbered
+	sortEntitiesForIndex(storage.EntityTypeSession, sessions)
 	if limit > 0 && len(sessions) > limit {
 		sessions = sessions[:limit]
 	}
 	return sessions
+}
+
+func isNumberedSession(entity storage.Entity) bool {
+	if entity.Type != storage.EntityTypeSession {
+		return false
+	}
+	_, ok := sessionNumber(entity)
+	return ok
+}
+
+type entityActivity struct {
+	event    string
+	occurred time.Time
+	priority int
+}
+
+func (a *App) latestEntityActivity(ctx context.Context, entities []storage.Entity) (map[int64]entityActivity, error) {
+	byID := make(map[int64]storage.Entity, len(entities))
+	for _, entity := range entities {
+		byID[entity.ID] = entity
+	}
+	latest := make(map[int64]entityActivity)
+
+	lifecycle, err := a.store.ListEntityLifecycle(ctx, storage.EntityLifecycleFilter{})
+	if err != nil {
+		return nil, err
+	}
+	for _, event := range lifecycle {
+		if _, ok := byID[event.EntityID]; !ok {
+			continue
+		}
+		record := entityActivity{
+			event:    lifecycleActivityLabel(event.EventType),
+			occurred: event.OccurredAt,
+			priority: 2,
+		}
+		setLatestActivity(latest, event.EntityID, record)
+	}
+
+	claims, err := a.store.ListClaimProvenance(ctx, storage.ClaimProvenanceFilter{})
+	if err != nil {
+		return nil, err
+	}
+	for _, claim := range claims {
+		if _, ok := byID[claim.EntityID]; !ok {
+			continue
+		}
+		record := entityActivity{
+			event:    claimActivityLabel(claim.EventType),
+			occurred: claim.OccurredAt,
+			priority: 1,
+		}
+		setLatestActivity(latest, claim.EntityID, record)
+	}
+
+	return latest, nil
+}
+
+func setLatestActivity(latest map[int64]entityActivity, entityID int64, candidate entityActivity) {
+	current, ok := latest[entityID]
+	if !ok ||
+		candidate.occurred.After(current.occurred) ||
+		(candidate.occurred.Equal(current.occurred) && candidate.priority > current.priority) {
+		latest[entityID] = candidate
+	}
+}
+
+func lifecycleActivityLabel(event storage.EntityLifecycleEventType) string {
+	switch event {
+	case storage.EntityLifecycleCreated:
+		return "added"
+	case storage.EntityLifecycleArchived:
+		return "retired"
+	case storage.EntityLifecycleRestored:
+		return "restored"
+	default:
+		return "changed"
+	}
+}
+
+func claimActivityLabel(event storage.ProvenanceEventType) string {
+	switch event {
+	case storage.ProvenanceDeprecated, storage.ProvenanceEstablished, storage.ProvenanceModified:
+		return "updated"
+	default:
+		return "changed"
+	}
+}
+
+func activePlotThreads(entities []storage.Entity, latest map[int64]entityActivity, limit int) []storage.Entity {
+	threads := make([]storage.Entity, 0)
+	for _, entity := range entities {
+		if entity.Type != storage.EntityTypePlotThread {
+			continue
+		}
+		switch strings.ToLower(statusString(entity.Status)) {
+		case "open", "advancing":
+			threads = append(threads, entity)
+		}
+	}
+	sort.SliceStable(threads, func(i, j int) bool {
+		left := entityActivityTime(threads[i], latest)
+		right := entityActivityTime(threads[j], latest)
+		if left.Equal(right) {
+			return threads[i].Name < threads[j].Name
+		}
+		return left.After(right)
+	})
+	if limit > 0 && len(threads) > limit {
+		threads = threads[:limit]
+	}
+	return threads
+}
+
+func recentActivityItems(entities []storage.Entity, latest map[int64]entityActivity, limit int) []ActivityItem {
+	items := make([]ActivityItem, 0, len(entities))
+	for _, entity := range entities {
+		if entity.Type == storage.EntityTypeSession {
+			continue
+		}
+		activity, ok := latest[entity.ID]
+		if !ok {
+			continue
+		}
+		items = append(items, ActivityItem{
+			Entity:    entity,
+			Event:     activity.event,
+			Timestamp: relativeTime(activity.occurred),
+			Occurred:  activity.occurred,
+		})
+	}
+	sort.SliceStable(items, func(i, j int) bool {
+		if items[i].Occurred.Equal(items[j].Occurred) {
+			return items[i].Entity.Name < items[j].Entity.Name
+		}
+		return items[i].Occurred.After(items[j].Occurred)
+	})
+	if limit > 0 && len(items) > limit {
+		items = items[:limit]
+	}
+	return items
+}
+
+func entityActivityTime(entity storage.Entity, latest map[int64]entityActivity) time.Time {
+	if activity, ok := latest[entity.ID]; ok {
+		return activity.occurred
+	}
+	return entity.UpdatedAt
+}
+
+func relativeTime(occurred time.Time) string {
+	if occurred.IsZero() {
+		return ""
+	}
+	duration := time.Since(occurred)
+	if duration < time.Minute {
+		return "just now"
+	}
+	if duration < time.Hour {
+		minutes := int(duration.Minutes())
+		if minutes == 1 {
+			return "1m ago"
+		}
+		return strconv.Itoa(minutes) + "m ago"
+	}
+	if duration < 24*time.Hour {
+		hours := int(duration.Hours())
+		if hours == 1 {
+			return "1h ago"
+		}
+		return strconv.Itoa(hours) + "h ago"
+	}
+	days := int(duration.Hours() / 24)
+	if days == 1 {
+		return "1d ago"
+	}
+	return strconv.Itoa(days) + "d ago"
 }
 
 func (a *App) entityTypeName(entityType storage.EntityType) string {

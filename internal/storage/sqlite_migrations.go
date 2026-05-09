@@ -157,6 +157,12 @@ CREATE INDEX IF NOT EXISTS idx_relationships_campaign_id ON relationships(campai
 CREATE INDEX IF NOT EXISTS idx_knowledge_facts_campaign_id ON knowledge_facts(campaign_id);
 `,
 	},
+	{
+		version: "005_campaign_premise",
+		sql: `
+ALTER TABLE campaign ADD COLUMN premise TEXT;
+`,
+	},
 }
 
 func (s *SQLite) migrate(ctx context.Context) error {

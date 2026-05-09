@@ -12,6 +12,7 @@ type Backend interface {
 	WithTx(context.Context, func(Tx) error) error
 	CreateCampaign(context.Context, CampaignInput) (Campaign, error)
 	GetCampaign(context.Context) (Campaign, error)
+	UpdateCampaign(context.Context, CampaignUpdateInput) (Campaign, error)
 	CreateEntity(context.Context, EntityInput) (Entity, error)
 	GetEntity(context.Context, int64) (Entity, error)
 	ListEntities(context.Context, EntityFilter) ([]Entity, error)
@@ -36,6 +37,7 @@ type Backend interface {
 type Tx interface {
 	CreateCampaign(context.Context, CampaignInput) (Campaign, error)
 	GetCampaign(context.Context) (Campaign, error)
+	UpdateCampaign(context.Context, CampaignUpdateInput) (Campaign, error)
 	CreateEntity(context.Context, EntityInput) (Entity, error)
 	GetEntity(context.Context, int64) (Entity, error)
 	ListEntities(context.Context, EntityFilter) ([]Entity, error)

@@ -82,6 +82,9 @@ Knows Mira can be trusted.
 	if campaign.Name != "Test Campaign" {
 		t.Fatalf("campaign name = %q", campaign.Name)
 	}
+	if campaign.Premise != "A focused seed fixture." {
+		t.Fatalf("campaign premise = %q", campaign.Premise)
+	}
 	entities, err := store.ListEntities(ctx, storage.EntityFilter{IncludeArchived: true})
 	if err != nil {
 		t.Fatalf("list entities: %v", err)

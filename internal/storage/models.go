@@ -103,6 +103,7 @@ type Campaign struct {
 	ID            int64
 	Name          string
 	System        string
+	Premise       string
 	SchemaVersion int
 	CreatedAt     time.Time
 }
@@ -110,7 +111,14 @@ type Campaign struct {
 type CampaignInput struct {
 	Name          string
 	System        string
+	Premise       string
 	SchemaVersion int
+}
+
+type CampaignUpdateInput struct {
+	Name    string
+	System  string
+	Premise string
 }
 
 type Entity struct {

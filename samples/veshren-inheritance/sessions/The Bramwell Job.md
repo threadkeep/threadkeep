@@ -1,12 +1,11 @@
 ---
 type: session
 number: 17
-title: The Bramwell Job
 real_date: 2026-05-05
 in_world_date: Night before the new moon
 ---
 
-# 17 - The Bramwell Job
+# The Bramwell Job
 
 The party returned to [[The Crooked Mast]] after the events at
 [[Aldwyn Estate]].

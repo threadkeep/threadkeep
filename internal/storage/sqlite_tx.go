@@ -37,6 +37,10 @@ func (t *SQLiteTx) GetCampaign(ctx context.Context) (Campaign, error) {
 	return getCampaignTx(ctx, t.tx)
 }
 
+func (t *SQLiteTx) UpdateCampaign(ctx context.Context, input CampaignUpdateInput) (Campaign, error) {
+	return updateCampaignTx(ctx, t.tx, input)
+}
+
 func (t *SQLiteTx) CreateEntity(ctx context.Context, input EntityInput) (Entity, error) {
 	return createEntityTx(ctx, t.tx, t.schema, input)
 }

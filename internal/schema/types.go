@@ -74,6 +74,7 @@ type ToneConfig struct {
 type EntityType struct {
 	DisplayName          string                  `yaml:"display_name,omitempty"`
 	FolderAliases        []string                `yaml:"folder_aliases,omitempty"`
+	IndexColumns         []string                `yaml:"index_columns,omitempty"`
 	Sections             []string                `yaml:"sections"`
 	RequiredSections     []string                `yaml:"required_sections,omitempty"`
 	StructuredFields     []StructuredField       `yaml:"structured_fields,omitempty"`

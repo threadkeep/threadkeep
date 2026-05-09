@@ -134,6 +134,7 @@ func prepareSeedSession(ctx context.Context, tx storage.Tx, parsed parsedCampaig
 		if _, err := tx.CreateCampaign(ctx, storage.CampaignInput{
 			Name:          parsed.Metadata.Name,
 			System:        parsed.Metadata.System,
+			Premise:       parsed.Metadata.Premise,
 			SchemaVersion: parsed.Metadata.SchemaVersion,
 		}); err != nil {
 			return storage.Entity{}, nil, false, err

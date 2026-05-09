@@ -1,12 +1,12 @@
 package web
 
-templ Layout(title string, authed bool) {
+templ Layout(data PageData, authed bool) {
 	<!DOCTYPE html>
 	<html lang="en">
 		<head>
 			<meta charset="utf-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
-			<title>{ title } - Threadkeep</title>
+			<title>{ data.Title } - Threadkeep</title>
 			<script>
 				(function() {
 					var key = "threadkeep.theme";
@@ -61,260 +61,733 @@ templ Layout(title string, authed bool) {
 				})();
 			</script>
 			<script src="/static/htmx.min.js" defer></script>
-			<style>
-				:root {
-					color-scheme: light;
-					--bg: #f6f7f4;
-					--panel: #ffffff;
-					--text: #232624;
-					--muted: #626a65;
-					--line: #d9ded8;
-					--accent: #1f7a68;
-					--accent-strong: #15594d;
-					--danger: #9f2f2f;
-					--warning: #996900;
-					--surface: #eef3f0;
-					--input: #ffffff;
-					--error-bg: #fff3f3;
-					--error-border: #d78383;
-					--error-text: #6f2020;
-					--archive-bg: #fff7e3;
-					--archive-border: #cfa451;
-					--archive-text: #624609;
-				}
-				:root[data-theme="dark"] {
-					color-scheme: dark;
-					--bg: #101410;
-					--panel: #1a201b;
-					--text: #ecefeb;
-					--muted: #a6afa8;
-					--line: #37443b;
-					--accent: #4ab39d;
-					--accent-strong: #83dac9;
-					--danger: #c75d5d;
-					--warning: #e0bd62;
-					--surface: #242c25;
-					--input: #121713;
-					--error-bg: #331a1a;
-					--error-border: #884747;
-					--error-text: #f2c6c6;
-					--archive-bg: #302712;
-					--archive-border: #92733a;
-					--archive-text: #efd898;
-				}
-				* { box-sizing: border-box; }
-				body {
-					margin: 0;
-					background: var(--bg);
-					color: var(--text);
-					font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-					font-size: 16px;
-					line-height: 1.45;
-				}
-				a { color: var(--accent-strong); text-decoration-thickness: 1px; text-underline-offset: 2px; }
-				header {
-					border-bottom: 1px solid var(--line);
-					background: var(--panel);
-				}
-				.header-inner {
-					max-width: 1180px;
-					margin: 0 auto;
-					padding: 14px 20px;
-					display: flex;
-					align-items: center;
-					justify-content: space-between;
-					gap: 16px;
-				}
-				.brand {
-					font-weight: 700;
-					letter-spacing: 0;
-					color: var(--text);
-					text-decoration: none;
-				}
-				nav { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-				nav a { color: var(--muted); font-size: 14px; text-decoration: none; }
-				.header-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
-				.theme-toggle { min-width: 62px; }
-				main {
-					max-width: 1180px;
-					margin: 0 auto;
-					padding: 24px 20px 48px;
-				}
-				.page-head {
-					display: flex;
-					align-items: flex-start;
-					justify-content: space-between;
-					gap: 16px;
-					margin-bottom: 20px;
-				}
-				h1, h2, h3 { margin: 0; letter-spacing: 0; }
-				h1 { font-size: 28px; line-height: 1.15; }
-				h2 { font-size: 18px; margin-bottom: 10px; }
-				h3 { font-size: 15px; }
-				.muted { color: var(--muted); }
-				.small { font-size: 13px; }
-				.grid {
-					display: grid;
-					grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
-					gap: 18px;
-					align-items: start;
-				}
-				.panel {
-					background: var(--panel);
-					border: 1px solid var(--line);
-					border-radius: 6px;
-				}
-				.entity-group { margin-bottom: 14px; }
-				.panel-body { padding: 16px; }
-				.section-head {
-					display: flex;
-					align-items: center;
-					justify-content: space-between;
-					gap: 12px;
-					margin-bottom: 10px;
-				}
-				.table {
-					width: 100%;
-					border-collapse: collapse;
-				}
-				.table th, .table td {
-					padding: 10px 12px;
-					border-bottom: 1px solid var(--line);
-					text-align: left;
-					vertical-align: top;
-				}
-				.table th {
-					font-size: 12px;
-					text-transform: uppercase;
-					color: var(--muted);
-					font-weight: 700;
-				}
-				.table tr:last-child th, .table tr:last-child td { border-bottom: 0; }
-				.stat-grid {
-					display: grid;
-					grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-					gap: 10px;
-				}
-				.stat {
-					background: var(--surface);
-					border: 1px solid var(--line);
-					border-radius: 6px;
-					padding: 10px;
-				}
-				.stat strong { display: block; font-size: 22px; }
-				.actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-				.button, button {
-					appearance: none;
-					border: 1px solid var(--accent);
-					border-radius: 6px;
-					background: var(--accent);
-					color: #fff;
-					padding: 8px 11px;
-					font: inherit;
-					font-size: 14px;
-					line-height: 1.2;
-					text-decoration: none;
-					cursor: pointer;
-					display: inline-flex;
-					align-items: center;
-					justify-content: center;
-					min-height: 36px;
-				}
-				.button.secondary, button.secondary {
-					background: var(--panel);
-					color: var(--accent-strong);
-				}
-				.button.danger, button.danger {
-					background: var(--danger);
-					border-color: var(--danger);
-				}
-				form.inline { display: inline; }
-				.form {
-					display: grid;
-					gap: 16px;
-				}
-				.field {
-					display: grid;
-					gap: 6px;
-				}
-				.field-row {
-					display: grid;
-					grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-					gap: 14px;
-				}
-				label {
-					font-size: 13px;
-					font-weight: 700;
-					color: var(--text);
-				}
-				input[type="text"], input[type="password"], input[type="number"], input[type="date"], select, textarea {
-					width: 100%;
-					border: 1px solid var(--line);
-					border-radius: 6px;
-					background: var(--input);
-					color: var(--text);
-					font: inherit;
-					padding: 9px 10px;
-				}
-				textarea {
-					resize: vertical;
-					min-height: 92px;
-				}
-				.check {
-					display: flex;
-					gap: 8px;
-					align-items: center;
-					min-height: 40px;
-				}
-				.error {
-					border: 1px solid var(--error-border);
-					background: var(--error-bg);
-					color: var(--error-text);
-					padding: 10px 12px;
-					border-radius: 6px;
-				}
-				.badge {
-					display: inline-flex;
-					align-items: center;
-					border: 1px solid var(--line);
-					border-radius: 999px;
-					padding: 2px 8px;
-					font-size: 12px;
-					color: var(--muted);
-					background: var(--surface);
-				}
-				.section {
-					padding: 16px 0;
-					border-top: 1px solid var(--line);
-				}
-				.section:first-child { border-top: 0; padding-top: 0; }
-				.prose p { margin: 0 0 12px; }
-				.prose p:last-child { margin-bottom: 0; }
-				.prose ul { margin: 0 0 12px 20px; padding: 0; }
-				.unresolved {
-					color: var(--warning);
-					font-style: italic;
-				}
-				.empty {
-					color: var(--muted);
-					font-style: italic;
-				}
-				.archived-banner {
-					border: 1px solid var(--archive-border);
-					background: var(--archive-bg);
-					color: var(--archive-text);
-					border-radius: 6px;
-					padding: 10px 12px;
-					margin-bottom: 16px;
-				}
-				@media (max-width: 760px) {
-					.header-inner { align-items: flex-start; flex-direction: column; }
-					main { padding: 18px 14px 36px; }
-					.grid { grid-template-columns: 1fr; }
-					.page-head { flex-direction: column; }
-					.table th:nth-child(3), .table td:nth-child(3) { display: none; }
-				}
-			</style>
+				<style>
+					:root {
+						color-scheme: light;
+						--font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+						--font-serif: "Source Serif 4", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+						--font-mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+						--space-1: 4px;
+						--space-2: 8px;
+						--space-3: 12px;
+						--space-4: 16px;
+						--space-5: 24px;
+						--space-6: 32px;
+						--space-7: 48px;
+						--radius: 6px;
+						--content-wide: 1180px;
+						--content-prose: 720px;
+						--bg: #f5f0e6;
+						--panel: #fbf6ec;
+						--surface: #f0e8d9;
+						--surface-subtle: #f8f2e8;
+						--input: #fffaf1;
+						--text: #2a2520;
+						--muted: #7a7164;
+						--line: #d9d0bf;
+						--line-strong: #c7bba6;
+						--accent: #476f61;
+						--accent-strong: #3f6658;
+						--accent-soft: #e2ece6;
+						--accent-line: #89a99b;
+						--accent-ink: #fbf6ec;
+						--link: #3f6658;
+						--link-underline: #89a99b;
+						--link-hover-bg: #e2ece6;
+						--focus: #476f61;
+						--danger: #8a4c44;
+						--danger-ink: #fbf6ec;
+						--warning: #8f6930;
+						--error-bg: #f4e2dd;
+						--error-border: #b9857a;
+						--error-text: #66342d;
+						--archive-bg: #eee1c7;
+						--archive-border: #b8965a;
+						--archive-text: #5d4721;
+						--shadow-card: 0 1px 2px rgb(42 37 32 / 0.08);
+						--secondary-bg: #f8f2e8;
+						--secondary-border: #b9ad98;
+					}
+					:root[data-theme="dark"] {
+						color-scheme: dark;
+						--bg: #1a1816;
+						--panel: #23201c;
+						--surface: #2a2621;
+						--surface-subtle: #201d19;
+						--input: #1f1c18;
+						--text: #e8e2d6;
+						--muted: #9a9182;
+						--line: #34302a;
+						--line-strong: #494137;
+						--accent: #7fa896;
+						--accent-strong: #a7c8ba;
+						--accent-soft: #263932;
+						--accent-line: #5f8777;
+						--accent-ink: #151311;
+						--link: #a7c8ba;
+						--link-underline: #5f8777;
+						--link-hover-bg: #263932;
+						--focus: #7fa896;
+						--danger: #b06b62;
+						--danger-ink: #1a1816;
+						--warning: #b8965a;
+						--error-bg: #321f1b;
+						--error-border: #8b5b52;
+						--error-text: #f0d1ca;
+						--archive-bg: #2f2718;
+						--archive-border: #8f7445;
+						--archive-text: #dfc891;
+						--shadow-card: none;
+						--secondary-bg: transparent;
+						--secondary-border: var(--line-strong);
+					}
+					* { box-sizing: border-box; }
+					body {
+						margin: 0;
+						background: var(--bg);
+						color: var(--text);
+						font-family: var(--font-sans);
+						font-size: 16px;
+						line-height: 1.45;
+						text-rendering: optimizeLegibility;
+					}
+					a {
+						color: var(--link);
+						text-decoration-color: var(--link-underline);
+						text-decoration-thickness: 1px;
+						text-underline-offset: 3px;
+						transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, text-decoration-color 150ms ease;
+					}
+					a:hover {
+						background: var(--link-hover-bg);
+						text-decoration-color: var(--accent-strong);
+					}
+					::selection {
+						background: var(--accent-soft);
+						color: var(--text);
+					}
+					header {
+						border-bottom: 1px solid var(--line);
+						background: var(--panel);
+					}
+					.header-inner {
+						max-width: var(--content-wide);
+						margin: 0 auto;
+						padding: var(--space-4) var(--space-5);
+						display: flex;
+						align-items: center;
+						justify-content: space-between;
+						gap: var(--space-4);
+					}
+					.brand {
+						font-family: var(--font-serif);
+						font-size: 20px;
+						font-weight: 700;
+						letter-spacing: 0;
+						color: var(--text);
+						text-decoration: none;
+					}
+					.brand:hover { background: transparent; color: var(--text); }
+					nav { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; }
+					nav a, .new-menu summary {
+						color: var(--muted);
+						font-size: 14px;
+						text-decoration: none;
+						border-left: 2px solid transparent;
+						padding-left: var(--space-2);
+					}
+					nav a:hover, .new-menu summary:hover {
+						background: var(--accent-soft);
+						border-left-color: var(--accent-line);
+						color: var(--text);
+					}
+					.new-menu {
+						position: relative;
+					}
+					.new-menu summary {
+						cursor: pointer;
+						display: inline-flex;
+						align-items: center;
+						list-style: none;
+						min-height: 28px;
+					}
+					.new-menu summary::-webkit-details-marker {
+						display: none;
+					}
+					.new-menu[open] summary {
+						background: var(--accent-soft);
+						border-left-color: var(--accent-line);
+						color: var(--text);
+					}
+					.new-menu-items {
+						position: absolute;
+						right: 0;
+						top: calc(100% + var(--space-2));
+						z-index: 10;
+						min-width: 190px;
+						padding: var(--space-2);
+						background: var(--panel);
+						border: 1px solid var(--line);
+						border-radius: var(--radius);
+						box-shadow: var(--shadow-card);
+					}
+					.new-menu-items a {
+						display: block;
+						padding: var(--space-2) var(--space-3);
+						color: var(--text);
+						border-left-color: transparent;
+					}
+					.header-actions { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+					.theme-toggle { min-width: 64px; }
+					main {
+						max-width: var(--content-wide);
+						margin: 0 auto;
+						padding: var(--space-6) var(--space-5) var(--space-7);
+					}
+					.page-head {
+						display: flex;
+						align-items: flex-start;
+						justify-content: space-between;
+						gap: var(--space-5);
+						margin-bottom: var(--space-5);
+					}
+					.campaign-head {
+						margin-bottom: var(--space-3);
+					}
+					h1, h2, h3 {
+						margin: 0;
+						letter-spacing: 0;
+						font-family: var(--font-serif);
+						color: var(--text);
+					}
+					h1 { font-size: 32px; line-height: 1.15; font-weight: 700; }
+					h2 { font-size: 21px; line-height: 1.25; font-weight: 600; margin-bottom: var(--space-3); }
+					h3 { font-size: 16px; line-height: 1.3; font-weight: 600; }
+					p { margin-top: 0; }
+					.muted { color: var(--muted); }
+					.small { font-size: 13px; }
+					.grid {
+						display: grid;
+						grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+						gap: var(--space-5);
+						align-items: start;
+					}
+					.panel {
+						background: var(--panel);
+						border: 1px solid var(--line);
+						border-radius: var(--radius);
+						box-shadow: var(--shadow-card);
+					}
+					.entity-group { margin-bottom: var(--space-4); }
+					.panel-body { padding: var(--space-5); }
+					.entity-group .panel-body { padding: var(--space-6); }
+					.entity-group h2 { font-size: 22px; }
+					.home-card { margin-bottom: 0; }
+					aside.panel .panel-body + .panel-body { border-top: 1px solid var(--line); }
+					.section-head {
+						display: flex;
+						align-items: center;
+						justify-content: space-between;
+						gap: var(--space-3);
+						margin-bottom: var(--space-3);
+					}
+					.section-head h2 {
+						margin-bottom: 0;
+					}
+					.table {
+						width: 100%;
+						border-collapse: collapse;
+						font-size: 15px;
+					}
+					.table th, .table td {
+						padding: var(--space-3) var(--space-3);
+						border-bottom: 1px solid var(--line);
+						text-align: left;
+						vertical-align: top;
+						height: 44px;
+					}
+					.table th {
+						font-size: 12px;
+						text-transform: uppercase;
+						color: var(--muted);
+						font-weight: 700;
+						letter-spacing: 0;
+					}
+					.table tr:last-child th, .table tr:last-child td { border-bottom: 0; }
+					.entity-index-page {
+						max-width: var(--content-wide);
+						margin: 0 auto;
+					}
+					.index-count {
+						margin: var(--space-2) 0 0;
+						color: var(--muted);
+					}
+					.index-table-wrap {
+						overflow-x: auto;
+					}
+					.index-table th:first-child, .index-table td:first-child {
+						padding-left: 0;
+					}
+					.index-table th:last-child, .index-table td:last-child {
+						padding-right: 0;
+					}
+					.index-table tbody tr:hover td {
+						background: var(--surface-subtle);
+					}
+					.index-cell-muted {
+						color: var(--muted);
+						font-size: 14px;
+					}
+					.count-list {
+						display: grid;
+						gap: var(--space-1);
+						margin: 0;
+					}
+					.count-row {
+						display: flex;
+						align-items: baseline;
+						justify-content: space-between;
+						gap: var(--space-4);
+						min-height: 32px;
+						line-height: 1.55;
+					}
+					.count-row dt {
+						color: var(--muted);
+						font-size: 14px;
+					}
+					.count-row dd {
+						margin: 0;
+						color: var(--text);
+						font-family: var(--font-serif);
+						font-size: 18px;
+						font-weight: 600;
+						line-height: 1.2;
+						text-align: right;
+						min-width: 2ch;
+					}
+					.browse-list {
+						display: grid;
+						gap: var(--space-1);
+					}
+					.browse-row {
+						display: flex;
+						align-items: baseline;
+						justify-content: space-between;
+						gap: var(--space-4);
+						min-height: 32px;
+						line-height: 1.55;
+					}
+					.browse-list a {
+						border-left: 0;
+						color: var(--link);
+						font-size: 14px;
+						padding-left: 0;
+						text-decoration: underline;
+						text-decoration-color: var(--link-underline);
+						justify-self: start;
+					}
+					.browse-list a:hover {
+						background: var(--link-hover-bg);
+						border-left-color: transparent;
+						color: var(--link);
+						text-decoration-color: var(--accent-strong);
+					}
+					.browse-row span {
+						color: var(--muted);
+						font-size: 13px;
+						line-height: 1.4;
+						text-align: right;
+						min-width: 2ch;
+					}
+					.home-document {
+						display: grid;
+						gap: var(--space-6);
+					}
+					.campaign-summary {
+						margin-bottom: var(--space-6);
+					}
+					.campaign-summary .prose {
+						max-width: none;
+					}
+					.home-list {
+						display: grid;
+						gap: var(--space-3);
+						margin: 0;
+					}
+					.home-list-row {
+						display: grid;
+						grid-template-columns: minmax(0, 1fr) auto;
+						gap: var(--space-4);
+						align-items: baseline;
+					}
+					.home-list-row a {
+						font-family: var(--font-serif);
+						font-size: 17px;
+						color: var(--text);
+						justify-self: start;
+					}
+					.home-list-row .meta {
+						color: var(--muted);
+						font-size: 13px;
+						text-align: right;
+					}
+					.home-grid-row {
+						display: flex;
+						align-items: baseline;
+						gap: var(--space-4);
+					}
+					.home-grid-cell {
+						flex: 0 0 auto;
+						min-width: 0;
+					}
+					.home-grid-cell-name {
+						flex: 1 1 auto;
+					}
+					.home-grid-cell-number {
+						min-width: 2ch;
+						font-family: var(--font-serif);
+					}
+					.home-grid-cell a {
+						font-family: var(--font-serif);
+						font-size: 17px;
+						color: var(--text);
+					}
+					.section-link {
+						display: inline-block;
+						margin-top: var(--space-4);
+						font-size: 14px;
+					}
+					.activity-list {
+						display: grid;
+						gap: var(--space-3);
+						margin: 0;
+					}
+					.activity-item {
+						display: grid;
+						gap: 2px;
+					}
+					.activity-item a {
+						color: var(--text);
+						font-family: var(--font-serif);
+						font-size: 15px;
+						justify-self: start;
+					}
+					.activity-item span {
+						color: var(--muted);
+						font-size: 13px;
+					}
+					.actions { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
+					.button, button {
+						appearance: none;
+						border: 1px solid var(--line);
+						border-radius: 4px;
+						background: var(--accent);
+						color: var(--accent-ink);
+						padding: 5px 9px;
+						font-family: var(--font-serif);
+						font-size: 15px;
+						font-weight: 600;
+						line-height: 1.15;
+						text-decoration: none;
+						cursor: pointer;
+						display: inline-flex;
+						align-items: center;
+						justify-content: center;
+						min-height: 30px;
+						transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+					}
+					.button:hover, button:hover {
+						background: var(--accent-strong);
+						border-color: var(--line);
+						color: var(--accent-ink);
+					}
+					.button.secondary, button.secondary {
+						background: var(--secondary-bg);
+						border-color: var(--line);
+						color: var(--text);
+					}
+					.button.secondary:hover, button.secondary:hover {
+						background: var(--accent-soft);
+						border-color: var(--line);
+						color: var(--text);
+					}
+					.button.danger, button.danger {
+						background: var(--danger);
+						border-color: var(--line);
+						color: var(--danger-ink);
+					}
+					.button.danger:hover, button.danger:hover { background: var(--danger); border-color: var(--line); color: var(--danger-ink); }
+					a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+						outline: 2px solid var(--focus);
+						outline-offset: 2px;
+					}
+					form.inline { display: inline; }
+					.form {
+						display: grid;
+						gap: var(--space-5);
+					}
+					.field {
+						display: grid;
+						gap: var(--space-2);
+					}
+					.field-row {
+						display: grid;
+						grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+						gap: var(--space-4);
+					}
+					label {
+						font-size: 13px;
+						font-weight: 700;
+						color: var(--text);
+					}
+					input[type="text"], input[type="password"], input[type="number"], input[type="date"], select, textarea {
+						width: 100%;
+						border: 0;
+						border-bottom: 1px solid var(--line-strong);
+						border-radius: 0;
+						background: transparent;
+						color: var(--text);
+						font-family: var(--font-sans);
+						font-size: 16px;
+						line-height: 1.4;
+						padding: 5px 0 6px;
+						transition: background-color 150ms ease, border-color 150ms ease;
+					}
+					input[type="text"]:hover, input[type="password"]:hover, input[type="number"]:hover, input[type="date"]:hover, select:hover, textarea:hover {
+						background: var(--surface-subtle);
+						border-bottom-color: var(--accent-line);
+					}
+					input[type="text"]:focus, input[type="password"]:focus, input[type="number"]:focus, input[type="date"]:focus, select:focus, textarea:focus {
+						border-bottom-color: var(--accent);
+					}
+					input::placeholder, textarea::placeholder {
+						color: var(--muted);
+						opacity: 0.72;
+					}
+					.select-control {
+						position: relative;
+						display: block;
+					}
+					.select-control select {
+						appearance: none;
+						-webkit-appearance: none;
+						cursor: pointer;
+						padding-right: var(--space-6);
+					}
+					.select-control select::-ms-expand {
+						display: none;
+					}
+					.select-chevron {
+						position: absolute;
+						right: 2px;
+						top: 50%;
+						color: var(--muted);
+						font-size: 14px;
+						line-height: 1;
+						pointer-events: none;
+						transform: translateY(-50%);
+					}
+					.select-control:hover .select-chevron, .select-control select:focus + .select-chevron {
+						color: var(--accent-strong);
+					}
+					textarea {
+						font-family: var(--font-serif);
+						line-height: 1.6;
+						resize: vertical;
+						min-height: 4.8em;
+					}
+					input[type="checkbox"] { accent-color: var(--accent); }
+					.check {
+						display: flex;
+						gap: var(--space-2);
+						align-items: center;
+						min-height: 40px;
+					}
+					.error {
+						border: 1px solid var(--error-border);
+						background: var(--error-bg);
+						color: var(--error-text);
+						padding: var(--space-3);
+						border-radius: var(--radius);
+					}
+					.status-text {
+						color: var(--text);
+						font-family: var(--font-sans);
+						font-size: 14px;
+					}
+					.status-muted { color: var(--muted); }
+					.status-uncertain, .status-hidden {
+						color: var(--muted);
+						font-style: italic;
+					}
+					.retired-link {
+						color: var(--muted);
+						font-style: italic;
+						text-decoration-color: var(--line-strong);
+					}
+					.entity-detail, .entity-form-page {
+						max-width: var(--content-prose);
+						margin: 0 auto;
+					}
+					.entity-detail .page-head, .entity-form-page .page-head {
+						margin-bottom: var(--space-6);
+					}
+					.entity-kicker {
+						margin: var(--space-2) 0 0;
+						color: var(--muted);
+						font-family: var(--font-sans);
+						font-size: 12px;
+						font-weight: 700;
+						line-height: 1.4;
+						text-transform: uppercase;
+					}
+					.entity-kicker a {
+						color: inherit;
+						text-decoration-color: var(--line-strong);
+					}
+					.entity-kicker a:hover {
+						background: var(--link-hover-bg);
+						color: var(--text);
+						text-decoration-color: var(--accent-strong);
+					}
+					.entity-kicker span::before { content: " / "; }
+					.section {
+						padding: var(--space-6) 0;
+						border-top: 1px solid var(--line);
+					}
+					.section:first-child { border-top: 0; padding-top: 0; }
+					.entity-document {
+						font-family: var(--font-serif);
+						font-size: 17px;
+						line-height: 1.65;
+					}
+					.prose {
+						font-family: var(--font-serif);
+						font-size: 17px;
+						line-height: 1.65;
+					}
+					.prose h2 {
+						font-size: 22px;
+					}
+					.prose p { margin: 0 0 var(--space-4); }
+					.prose p:last-child { margin-bottom: 0; }
+					.prose ul { margin: 0 0 var(--space-4) 22px; padding: 0; }
+					.prose a {
+						color: inherit;
+						text-decoration-color: var(--link-underline);
+					}
+					.prose a:hover {
+						background: var(--link-hover-bg);
+						text-decoration-color: var(--accent-strong);
+					}
+					.fields-section {
+						padding-bottom: var(--space-7);
+						border-bottom: 1px solid var(--line-strong);
+					}
+					.fields-section + .section {
+						border-top: 0;
+						padding-top: var(--space-6);
+					}
+					.field-list {
+						display: grid;
+						gap: var(--space-2);
+						margin: 0;
+						font-family: var(--font-sans);
+						font-size: 16px;
+						line-height: 1.5;
+					}
+					.field-list-row {
+						display: grid;
+						grid-template-columns: minmax(120px, 0.45fr) minmax(0, 1fr);
+						gap: var(--space-5);
+						align-items: baseline;
+					}
+					.field-list-row dt {
+						color: var(--muted);
+						font-size: 14px;
+						font-weight: 600;
+					}
+					.field-list-row dd {
+						margin: 0;
+						color: var(--text);
+						font-size: 16px;
+						font-weight: 400;
+					}
+					.document-form {
+						gap: 0;
+					}
+					.document-form .section {
+						border-top: 0;
+						padding: var(--space-5) 0;
+					}
+					.document-form .section:first-child {
+						padding-top: 0;
+					}
+					.document-form .field + .field {
+						margin-top: var(--space-6);
+					}
+					.edit-field-list {
+						display: grid;
+						gap: var(--space-3);
+						margin: var(--space-5) 0 0;
+						font-family: var(--font-sans);
+					}
+					.edit-field-row {
+						display: grid;
+						grid-template-columns: minmax(120px, 0.45fr) minmax(0, 1fr);
+						gap: var(--space-5);
+						align-items: baseline;
+					}
+					.edit-field-row dt {
+						color: var(--muted);
+						font-size: 12px;
+						font-weight: 600;
+					}
+					.edit-field-row dd {
+						margin: 0;
+					}
+					.edit-field-row .check {
+						min-height: auto;
+						padding-top: 4px;
+					}
+					.form-section-label {
+						display: block;
+						font-family: var(--font-serif);
+						font-size: 22px;
+						font-weight: 600;
+						line-height: 1.25;
+						margin-bottom: var(--space-3);
+					}
+					.unresolved {
+						color: var(--warning);
+						font-style: italic;
+					}
+					.empty {
+						color: var(--muted);
+						font-style: italic;
+					}
+					.archived-banner {
+						border: 1px solid var(--archive-border);
+						background: var(--archive-bg);
+						color: var(--archive-text);
+						border-radius: var(--radius);
+						padding: var(--space-3);
+						margin-bottom: var(--space-5);
+					}
+					@media (max-width: 760px) {
+						.header-inner { align-items: flex-start; flex-direction: column; }
+						main { padding: var(--space-5) var(--space-4) var(--space-7); }
+						.grid { grid-template-columns: 1fr; }
+						.page-head { flex-direction: column; }
+						h1 { font-size: 28px; }
+						.new-menu-items {
+							position: static;
+							margin-top: var(--space-2);
+							min-width: min(220px, 100vw - 48px);
+						}
+						.table:not(.index-table) th:nth-child(3), .table:not(.index-table) td:nth-child(3) { display: none; }
+					}
+				</style>
 		</head>
 		<body hx-boost="true" hx-target="#app-shell" hx-select="#app-shell" hx-swap="outerHTML" hx-push-url="true">
 				<div id="app-shell">
@@ -326,9 +799,16 @@ templ Layout(title string, authed bool) {
 								if authed {
 									<nav>
 										<a href="/wiki">Wiki</a>
-										<a href="/entities/npc/new">New NPC</a>
-										<a href="/entities/location/new">New Location</a>
-										<a href="/entities/plot_thread/new">New Thread</a>
+										if len(data.CreateLinks) > 0 {
+											<details class="new-menu">
+												<summary>New...</summary>
+												<div class="new-menu-items">
+													for _, link := range data.CreateLinks {
+														<a href={ templ.URL("/entities/" + link.TypeID + "/new") }>{ link.Label }</a>
+													}
+												</div>
+											</details>
+										}
 										<form class="inline" method="post" action="/logout">
 											<button class="secondary" type="submit">Sign out</button>
 										</form>
@@ -346,7 +826,7 @@ templ Layout(title string, authed bool) {
 }
 
 templ OnboardingPage(data OnboardingPageData) {
-	@Layout(data.Title, true) {
+	@Layout(data.PageData, true) {
 		<div class="page-head">
 			<div>
 				<h1>Create Campaign</h1>
@@ -387,7 +867,7 @@ templ OnboardingPage(data OnboardingPageData) {
 }
 
 templ LoginPage(data LoginPageData) {
-	@Layout(data.Title, false) {
+	@Layout(data.PageData, false) {
 		<div class="page-head">
 			<div>
 				<h1>Sign In</h1>
@@ -419,8 +899,8 @@ templ LoginPage(data LoginPageData) {
 }
 
 templ WikiPage(data WikiPageData) {
-	@Layout(data.Title, true) {
-		<div class="page-head">
+	@Layout(data.PageData, true) {
+		<div class="page-head campaign-head">
 			<div>
 				<h1>{ data.Campaign.Name }</h1>
 				if data.Campaign.System != "" {
@@ -428,240 +908,322 @@ templ WikiPage(data WikiPageData) {
 				}
 			</div>
 			<div class="actions">
-				<a class="button" href="/entities/npc/new">New NPC</a>
-				<a class="button secondary" href="/entities/location/new">New Location</a>
-				<a class="button secondary" href="/entities/plot_thread/new">New Thread</a>
+				<a class="button secondary" href="/campaign/edit">Edit Campaign</a>
 			</div>
 		</div>
+		if data.PremiseHTML != "" {
+			<div class="campaign-summary">
+				<div class="prose">
+					@templ.Raw(data.PremiseHTML)
+				</div>
+			</div>
+		}
 		<div class="grid">
-			<section>
-				for _, group := range data.Groups {
-					<div class="panel entity-group">
-						<div class="panel-body">
-							<div class="section-head">
-								<h2>{ group.Label }</h2>
-								<a class="button secondary" href={ templ.URL("/entities/" + group.TypeID + "/new") }>New</a>
-							</div>
-						<table class="table">
-							<thead>
-								<tr>
-									<th>Name</th>
-									<th>Status</th>
-									<th>Last touched</th>
-								</tr>
-							</thead>
-							<tbody>
-								for _, entity := range group.Entities {
-									<tr>
-										<td><a href={ templ.URL("/entities/" + intString(entity.ID)) }>{ entity.Name }</a></td>
-										<td>{ statusLabel(entity.Status) }</td>
-										<td class="muted small">session #{ intString(entity.LastModifiedInSessionID) }</td>
-									</tr>
-								}
-							</tbody>
-						</table>
-						</div>
+			<section class="home-document">
+				<div class="panel entity-group home-card">
+					<div class="panel-body">
+					<div class="section-head">
+						<h2>Active Threads</h2>
+						<a class="button secondary" href="/entities/plot_thread/new">New</a>
 					</div>
-				}
-				if len(data.Groups) == 0 {
-					<div class="panel">
-						<div class="panel-body">
-							<p class="empty">No entities yet.</p>
-						</div>
-					</div>
-				}
-			</section>
-			<aside class="panel">
-				<div class="panel-body">
-					<h2>Entity Counts</h2>
-					<div class="stat-grid">
-						for _, count := range data.Counts {
-							<div class="stat">
-								<strong>{ intString(int64(count.Count)) }</strong>
-								<span class="small muted">{ count.Label }</span>
-							</div>
-						}
+					if len(data.ActiveThreads) == 0 {
+						<p class="empty">No active threads.</p>
+					} else {
+						@HomeIndexRows(data.ActiveThreads)
+					}
+						<a class="section-link" href="/entities/plot_thread">See all threads →</a>
 					</div>
 				</div>
-				<div class="panel-body">
-					<h2>Create</h2>
-					<div class="actions">
-						for _, count := range data.Counts {
-							<a class="button secondary" href={ templ.URL("/entities/" + count.TypeID + "/new") }>{ count.Label }</a>
-						}
+				<div class="panel entity-group home-card">
+					<div class="panel-body">
+					<div class="section-head">
+						<h2>Recent Sessions</h2>
+						<a class="button secondary" href="/entities/session/new">New</a>
 					</div>
-				</div>
-				<div class="panel-body">
-					<h2>Recent Sessions</h2>
 					if len(data.RecentSessions) == 0 {
 						<p class="empty">No sessions yet.</p>
 					} else {
-						<table class="table">
-							<tbody>
-								for _, session := range data.RecentSessions {
-									<tr>
-										<td><a href={ templ.URL("/entities/" + intString(session.ID)) }>{ session.Name }</a></td>
-									</tr>
-								}
-							</tbody>
-						</table>
+						@HomeIndexRows(data.RecentSessions)
+					}
+						<a class="section-link" href="/entities/session">See all sessions →</a>
+					</div>
+				</div>
+			</section>
+			<aside class="panel">
+				<div class="panel-body">
+					<h2>Browse</h2>
+					<nav class="browse-list" aria-label="Browse entity types">
+						for _, count := range data.Counts {
+							<div class="browse-row">
+								<a href={ templ.URL("/entities/" + count.TypeID) }>{ count.Label }</a>
+								<span>{ intString(int64(count.Count)) }</span>
+							</div>
+						}
+					</nav>
+				</div>
+				<div class="panel-body">
+					<h2>Recent Activity</h2>
+					if len(data.RecentActivity) == 0 {
+						<p class="empty">No activity yet.</p>
+					} else {
+						<div class="activity-list">
+							for _, activity := range data.RecentActivity {
+								<div class="activity-item">
+									<a href={ templ.URL("/entities/" + intString(activity.Entity.ID)) }>{ activity.Entity.Name }</a>
+									<span>{ activity.Event } { activity.Timestamp }</span>
+								</div>
+							}
+						</div>
 					}
 				</div>
-				if len(data.RetiredGroups) > 0 {
-					<div class="panel-body">
-						<h2>Retired</h2>
-						for _, group := range data.RetiredGroups {
-							<h3>{ group.Label }</h3>
-							<table class="table">
-								<tbody>
-									for _, entity := range group.Entities {
-										<tr>
-											<td><a href={ templ.URL("/entities/" + intString(entity.ID)) }>{ entity.Name }</a></td>
-										</tr>
-									}
-								</tbody>
-							</table>
-						}
-					</div>
-				}
 			</aside>
 		</div>
 	}
 }
 
-templ EntityDetailPage(data EntityDetailPageData) {
-	@Layout(data.Title, true) {
-		<div class="page-head">
-			<div>
-				<h1>{ data.Entity.Name }</h1>
+templ CampaignFormPage(data CampaignFormPageData) {
+	@Layout(data.PageData, true) {
+		<article class="entity-form-page">
+			<div class="page-head">
+				<div>
+					<h1>Edit Campaign</h1>
+					<p class="entity-kicker">campaign</p>
+				</div>
 				<div class="actions">
-					<span class="badge">{ data.TypeName }</span>
-					if data.Status != "" {
-						<span class="badge">{ data.Status }</span>
+					<a class="button secondary" href="/wiki">Cancel</a>
+				</div>
+			</div>
+			<form class="form document-form" method="post" action="/campaign">
+				if data.Error != "" {
+					<div class="error">{ data.Error }</div>
+				}
+				<div class="section">
+					<div class="field">
+						<label for="name">Name</label>
+						<input id="name" name="name" type="text" value={ data.Values.Name } required/>
+					</div>
+					<div class="field">
+						<label for="system">System</label>
+						<input id="system" name="system" type="text" value={ data.Values.System }/>
+					</div>
+				</div>
+				<div class="section">
+					<label class="form-section-label" for="premise">Premise</label>
+					<textarea id="premise" name="premise" rows={ intString(int64(textareaRows(data.Values.Premise))) } placeholder="Add campaign premise...">{ data.Values.Premise }</textarea>
+				</div>
+				<div class="actions section">
+					<button type="submit">Save Campaign</button>
+					<a class="button secondary" href="/wiki">Cancel</a>
+				</div>
+			</form>
+		</article>
+	}
+}
+
+templ HomeIndexRows(rows []IndexRow) {
+	<div class="home-list">
+		for _, row := range rows {
+			<div class="home-grid-row">
+				for _, cell := range row.Cells {
+					<span class={ homeIndexCellClass(cell) }>@templ.Raw(cell.HTML)</span>
+				}
+			</div>
+		}
+	</div>
+}
+
+templ EntityIndexPage(data EntityIndexPageData) {
+	@Layout(data.PageData, true) {
+		<article class="entity-index-page">
+			<div class="page-head">
+				<div>
+					<h1>{ data.PluralName }</h1>
+					<p class="index-count">{ data.CountLabel }</p>
+				</div>
+				<div class="actions">
+					<a class="button secondary" href={ templ.URL("/entities/" + data.TypeID + "/new") }>New</a>
+				</div>
+			</div>
+			if len(data.Rows) == 0 {
+				<p class="empty">No entries yet.</p>
+			} else {
+				@EntityIndexTable(data.Columns, data.Rows)
+			}
+			if len(data.Retired) > 0 {
+				<div class="section">
+					<h2>Retired</h2>
+					@EntityIndexTable(data.Columns, data.Retired)
+				</div>
+			}
+		</article>
+	}
+}
+
+templ EntityIndexTable(columns []IndexColumn, rows []IndexRow) {
+	<div class="index-table-wrap">
+		<table class="table index-table">
+			<thead>
+				<tr>
+					for _, column := range columns {
+						<th>{ column.Label }</th>
 					}
-					if data.Archived {
-						<span class="badge">retired</span>
+				</tr>
+			</thead>
+			<tbody>
+				for _, row := range rows {
+					<tr>
+						for _, cell := range row.Cells {
+							<td>
+								if cell.Muted {
+									<span class="index-cell-muted">@templ.Raw(cell.HTML)</span>
+								} else {
+									@templ.Raw(cell.HTML)
+								}
+							</td>
+						}
+					</tr>
+				}
+			</tbody>
+		</table>
+	</div>
+}
+
+templ EntityDetailPage(data EntityDetailPageData) {
+	@Layout(data.PageData, true) {
+		<article class="entity-detail">
+			<div class="page-head">
+				<div>
+					<h1>{ data.Entity.Name }</h1>
+					<p class="entity-kicker">
+						<a href={ templ.URL("/entities/" + data.Type) }>{ data.TypeName }</a>
+						if data.Archived {
+							<span>retired</span>
+						}
+					</p>
+				</div>
+				<div class="actions">
+					if data.CanEdit {
+						<a class="button secondary" href={ templ.URL("/entities/" + intString(data.Entity.ID) + "/edit") }>Edit</a>
+					}
+					if data.CanRetireRestore {
+						if data.Archived {
+							<form class="inline" method="post" action={ templ.URL("/entities/" + intString(data.Entity.ID) + "/restore") }>
+								<button type="submit">Restore</button>
+							</form>
+						} else {
+							<form class="inline" method="post" action={ templ.URL("/entities/" + intString(data.Entity.ID) + "/retire") }>
+								<button class="danger" type="submit">Retire</button>
+							</form>
+						}
 					}
 				</div>
 			</div>
-			<div class="actions">
-				if data.CanEdit {
-					<a class="button secondary" href={ templ.URL("/entities/" + intString(data.Entity.ID) + "/edit") }>Edit</a>
-				}
-				if data.CanRetireRestore {
-					if data.Archived {
-						<form class="inline" method="post" action={ templ.URL("/entities/" + intString(data.Entity.ID) + "/restore") }>
-							<button type="submit">Restore</button>
-						</form>
-					} else {
-						<form class="inline" method="post" action={ templ.URL("/entities/" + intString(data.Entity.ID) + "/retire") }>
-							<button class="danger" type="submit">Retire</button>
-						</form>
-					}
-				}
-			</div>
-		</div>
-		if data.Archived {
-			<div class="archived-banner">This page is retired. It remains readable so campaign history and wikilinks stay intact.</div>
-		}
-		<section class="panel">
-			<div class="panel-body prose">
+			if data.Archived {
+				<div class="archived-banner">This page is retired. It remains readable so campaign history and wikilinks stay intact.</div>
+			}
+			<div class="entity-document prose">
 				if len(data.Fields) > 0 {
-					<div class="section">
-						<h2>Fields</h2>
-						<table class="table">
-							<tbody>
-								for _, field := range data.Fields {
-									<tr>
-										<th>{ field.Label }</th>
-										<td>@templ.Raw(field.HTML)</td>
-									</tr>
-								}
-							</tbody>
-						</table>
+					<div class="section fields-section">
+						<dl class="field-list">
+							for _, field := range data.Fields {
+								<div class="field-list-row">
+									<dt>{ field.Label }</dt>
+									<dd>@templ.Raw(field.HTML)</dd>
+								</div>
+							}
+						</dl>
 					</div>
 				}
 				for _, section := range data.Sections {
-					<div class="section">
-						<h2>{ section.Label }</h2>
-						if section.Empty {
-							<p class="empty">No content.</p>
-						} else {
+					if !section.Empty {
+						<div class="section">
+							<h2>{ section.Label }</h2>
 							@templ.Raw(section.HTML)
-						}
-					</div>
+						</div>
+					}
 				}
 			</div>
-		</section>
+		</article>
 	}
 }
 
 templ EntityFormPage(data EntityFormPageData) {
-	@Layout(data.Title, true) {
-		<div class="page-head">
-			<div>
-				<h1>{ data.Title }</h1>
-				<p class="muted">{ data.TypeName }</p>
+	@Layout(data.PageData, true) {
+		<article class="entity-form-page">
+			<div class="page-head">
+				<div>
+					<h1>{ data.Title }</h1>
+					<p class="entity-kicker">{ data.TypeName }</p>
+				</div>
+				<div class="actions">
+					<a class="button secondary" href={ templ.URL(data.CancelURL) }>{ data.CancelLabel }</a>
+				</div>
 			</div>
-			<div class="actions">
-				<a class="button secondary" href={ templ.URL(data.CancelURL) }>{ data.CancelLabel }</a>
-			</div>
-		</div>
-		<div class="panel">
-			<div class="panel-body">
+			<form class="form document-form" method="post" action={ templ.URL(data.Action) }>
 				if data.Error != "" {
 					<div class="error">{ data.Error }</div>
 				}
-				<form class="form" method="post" action={ templ.URL(data.Action) }>
+				<div class="section">
 					<div class="field">
 						<label for="name">Name</label>
 						<input id="name" name="name" type="text" value={ data.Name } required/>
 					</div>
 					if len(data.Fields) > 0 {
-						<div class="field-row">
+						<dl class="edit-field-list">
 							for _, field := range data.Fields {
 								@FormFieldControl(field)
 							}
-						</div>
+						</dl>
 					}
-					for _, section := range data.Sections {
-						<div class="field">
-							<label for={ section.FieldName }>{ section.Label }</label>
-							<textarea id={ section.FieldName } name={ section.FieldName } rows={ intString(int64(section.Rows)) } required?={ section.Required }>{ section.Value }</textarea>
-						</div>
-					}
-					<div class="actions">
-						<button type="submit">{ data.SubmitLabel }</button>
-						<a class="button secondary" href={ templ.URL(data.CancelURL) }>{ data.CancelLabel }</a>
+				</div>
+				for _, section := range data.Sections {
+					<div class="section">
+						<label class="form-section-label" for={ section.FieldName }>{ section.Label }</label>
+						<textarea id={ section.FieldName } name={ section.FieldName } rows={ intString(int64(section.Rows)) } placeholder={ section.Placeholder } required?={ section.Required }>{ section.Value }</textarea>
 					</div>
-				</form>
-			</div>
-		</div>
+				}
+					<div class="actions section">
+					<button type="submit">{ data.SubmitLabel }</button>
+					<a class="button secondary" href={ templ.URL(data.CancelURL) }>{ data.CancelLabel }</a>
+				</div>
+			</form>
+		</article>
 	}
 }
 
 templ FormFieldControl(field FormField) {
 	if field.Kind == "checkbox" {
-		<label class="check">
-			<input type="checkbox" name={ field.Name } checked?={ field.Checked }/>
-			<span>{ field.Label }</span>
-		</label>
+		<div class="edit-field-row">
+			<dt><label for={ field.Name }>{ field.Label }</label></dt>
+			<dd>
+				<label class="check">
+					<input id={ field.Name } type="checkbox" name={ field.Name } checked?={ field.Checked }/>
+				</label>
+			</dd>
+		</div>
 	} else if field.Kind == "select" {
-		<div class="field">
-			<label for={ field.Name }>{ field.Label }</label>
-			<select id={ field.Name } name={ field.Name } required?={ field.Required }>
-				for _, option := range field.Options {
-					<option value={ option.Value } selected?={ option.Value == field.Value }>{ option.Label }</option>
-				}
-				if len(field.Options) == 0 {
-					<option value={ field.Value }>{ field.Value }</option>
-				}
-			</select>
+		<div class="edit-field-row">
+			<dt><label for={ field.Name }>{ field.Label }</label></dt>
+			<dd>
+				<span class="select-control">
+					<select id={ field.Name } name={ field.Name } required?={ field.Required }>
+						for _, option := range field.Options {
+							<option value={ option.Value } selected?={ option.Value == field.Value }>{ option.Label }</option>
+						}
+						if len(field.Options) == 0 {
+							<option value={ field.Value }>{ field.Value }</option>
+						}
+					</select>
+					<span class="select-chevron" aria-hidden="true">▾</span>
+				</span>
+			</dd>
 		</div>
 	} else {
-		<div class="field">
-			<label for={ field.Name }>{ field.Label }</label>
-			<input id={ field.Name } name={ field.Name } type={ field.Kind } value={ field.Value } required?={ field.Required }/>
+		<div class="edit-field-row">
+			<dt><label for={ field.Name }>{ field.Label }</label></dt>
+			<dd>
+				<input id={ field.Name } name={ field.Name } type={ field.Kind } value={ field.Value } required?={ field.Required }/>
+			</dd>
 		</div>
 	}
 }

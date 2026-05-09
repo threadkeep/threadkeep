@@ -18,6 +18,12 @@ func TestLoadDefaultSchema(t *testing.T) {
 	if len(effective.EntityTypes) != 8 {
 		t.Fatalf("entity types = %d, want 8", len(effective.EntityTypes))
 	}
+	if got := strings.Join(effective.EntityTypes["npc"].IndexColumns, ","); got != "name,status,current_location,last_touched" {
+		t.Fatalf("npc index columns = %q", got)
+	}
+	if got := strings.Join(effective.EntityTypes["session"].IndexColumns, ","); got != "number,name,date" {
+		t.Fatalf("session index columns = %q", got)
+	}
 	if err := effective.ValidateEntityStatus("npc", strPtr("alive")); err != nil {
 		t.Fatalf("validate npc status: %v", err)
 	}
@@ -56,6 +62,7 @@ linking:
 entity_types:
   npc:
     add_sections: [noble_titles]
+    index_columns: [name, noble_title, status]
     add_fields:
       - name: noble_title
         type: string
@@ -63,6 +70,7 @@ entity_types:
     - name: deity
       display_name: Deity
       folder_aliases: [deities]
+      index_columns: [name, status, domains]
       sections: [identity, domains, worshippers, history, dm_notes]
       required_sections: [identity]
       status_vocabulary: deity.status
@@ -109,6 +117,12 @@ tone:
 	}
 	if !contains(loaded.Schema.EntityTypes["npc"].Sections, "noble_titles") {
 		t.Fatalf("npc sections = %#v, want noble_titles", loaded.Schema.EntityTypes["npc"].Sections)
+	}
+	if got := strings.Join(loaded.Schema.EntityTypes["npc"].IndexColumns, ","); got != "name,noble_title,status" {
+		t.Fatalf("custom npc index columns = %q", got)
+	}
+	if got := strings.Join(loaded.Schema.EntityTypes["deity"].IndexColumns, ","); got != "name,status,domains" {
+		t.Fatalf("custom deity index columns = %q", got)
 	}
 	if containsRule(loaded.Schema.ContinuityRules, "implicit_entity_long_referenced") {
 		t.Fatal("disabled continuity rule still present")

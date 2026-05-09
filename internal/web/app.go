@@ -35,6 +35,8 @@ func (a *App) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /", a.withAuth(a.handleHome))
 	mux.HandleFunc("POST /onboarding", a.withAuth(a.handleCreateCampaign))
 	mux.HandleFunc("GET /wiki", a.withAuth(a.handleWiki))
+	mux.HandleFunc("GET /campaign/edit", a.withAuth(a.handleEditCampaign))
+	mux.HandleFunc("POST /campaign", a.withAuth(a.handleUpdateCampaign))
 	mux.HandleFunc("GET /entities/{type}/new", a.withAuth(a.handleNewEntity))
 	mux.HandleFunc("POST /entities/{type}/new", a.withAuth(a.handleCreateEntity))
 	mux.HandleFunc("GET /entities/{id}", a.withAuth(a.handleEntityDetail))
@@ -143,6 +145,7 @@ func (a *App) handleCreateCampaign(w http.ResponseWriter, r *http.Request) {
 		if _, err := tx.CreateCampaign(r.Context(), storage.CampaignInput{
 			Name:          values.Name,
 			System:        values.System,
+			Premise:       values.Premise,
 			SchemaVersion: a.schema.Version,
 		}); err != nil {
 			return err
@@ -153,11 +156,6 @@ func (a *App) handleCreateCampaign(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, pcName := range pcNames {
 			if err := createInitialPC(r.Context(), tx, session.ID, pcName); err != nil {
-				return err
-			}
-		}
-		if values.Premise != "" {
-			if err := createPremiseEntity(r.Context(), tx, session.ID, values.Premise); err != nil {
 				return err
 			}
 		}
@@ -184,20 +182,75 @@ func (a *App) handleWiki(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, err)
 		return
 	}
-	retiredGroups, err := a.allRetiredGroups(r.Context())
+	latestActivity, err := a.latestEntityActivity(r.Context(), entities)
 	if err != nil {
 		a.serverError(w, err)
 		return
 	}
+	activeThreads := activePlotThreads(entities, latestActivity, 7)
+	threadColumns := a.indexColumnsFor(storage.EntityTypePlotThread)
+	sessionColumns := a.indexColumnsFor(storage.EntityTypeSession)
 	data := WikiPageData{
-		PageData:      PageData{Title: campaign.Name},
-		Campaign:      campaign,
-		Counts:        a.entityCounts(entities),
-		Groups:        a.entityGroups(entities),
-		RetiredGroups: retiredGroups,
+		PageData:       a.pageData(campaign.Name),
+		Campaign:       campaign,
+		PremiseHTML:    renderMarkdown(campaign.Premise, newLinkIndex(entities)),
+		Counts:         a.entityCounts(entities),
+		ActiveThreads:  a.indexRowsFor(storage.EntityTypePlotThread, threadColumns, activeThreads, entities),
+		RecentSessions: a.indexRowsFor(storage.EntityTypeSession, sessionColumns, recentSessions(entities, 5), entities),
+		RecentActivity: recentActivityItems(entities, latestActivity, 5),
 	}
-	data.RecentSessions = recentSessions(entities, 5)
 	a.render(w, r, WikiPage(data))
+}
+
+func (a *App) handleEditCampaign(w http.ResponseWriter, r *http.Request) {
+	campaign, ok := a.requireCampaign(w, r)
+	if !ok {
+		return
+	}
+	a.render(w, r, CampaignFormPage(CampaignFormPageData{
+		PageData: a.pageData("Edit Campaign"),
+		Values: CampaignFormValues{
+			Name:    campaign.Name,
+			System:  campaign.System,
+			Premise: campaign.Premise,
+		},
+	}))
+}
+
+func (a *App) handleUpdateCampaign(w http.ResponseWriter, r *http.Request) {
+	if _, ok := a.requireCampaign(w, r); !ok {
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		a.badRequest(w, err)
+		return
+	}
+	values := CampaignFormValues{
+		Name:    strings.TrimSpace(r.FormValue("name")),
+		System:  strings.TrimSpace(r.FormValue("system")),
+		Premise: strings.TrimSpace(r.FormValue("premise")),
+	}
+	if values.Name == "" {
+		a.render(w, r, CampaignFormPage(CampaignFormPageData{
+			PageData: a.pageData("Edit Campaign"),
+			Values:   values,
+			Error:    "Campaign name is required.",
+		}))
+		return
+	}
+	if _, err := a.store.UpdateCampaign(r.Context(), storage.CampaignUpdateInput{
+		Name:    values.Name,
+		System:  values.System,
+		Premise: values.Premise,
+	}); err != nil {
+		a.render(w, r, CampaignFormPage(CampaignFormPageData{
+			PageData: a.pageData("Edit Campaign"),
+			Values:   values,
+			Error:    userFacingError(err),
+		}))
+		return
+	}
+	http.Redirect(w, r, "/wiki", http.StatusSeeOther)
 }
 
 func (a *App) handleNewEntity(w http.ResponseWriter, r *http.Request) {
@@ -214,7 +267,7 @@ func (a *App) handleNewEntity(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, err)
 		return
 	}
-	data.PageData = PageData{Title: "New " + a.entityTypeName(entityType)}
+	data.PageData = a.pageData("New " + a.entityTypeName(entityType))
 	data.IsNew = true
 	a.render(w, r, EntityFormPage(data))
 }
@@ -271,6 +324,10 @@ func (a *App) handleCreateEntity(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleEntityDetail(w http.ResponseWriter, r *http.Request) {
+	if _, err := strconv.ParseInt(r.PathValue("id"), 10, 64); err != nil {
+		a.handleEntityTypeIndex(w, r)
+		return
+	}
 	campaign, ok := a.requireCampaign(w, r)
 	if !ok {
 		return
@@ -286,12 +343,11 @@ func (a *App) handleEntityDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	def := a.schema.EntityTypes[string(entity.Type)]
 	data := EntityDetailPageData{
-		PageData:         PageData{Title: entity.Name},
+		PageData:         a.pageData(entity.Name),
 		Campaign:         campaign,
 		Entity:           entity,
 		Type:             string(entity.Type),
 		TypeName:         a.entityTypeName(entity.Type),
-		Status:           statusLabel(entity.Status),
 		Fields:           fieldViews(def, entity, allEntities),
 		Sections:         sectionViews(def, entity, allEntities),
 		Archived:         entity.ArchivedAt != nil,
@@ -299,6 +355,39 @@ func (a *App) handleEntityDetail(w http.ResponseWriter, r *http.Request) {
 		CanRetireRestore: entity.Type != storage.EntityTypeSession,
 	}
 	a.render(w, r, EntityDetailPage(data))
+}
+
+func (a *App) handleEntityTypeIndex(w http.ResponseWriter, r *http.Request) {
+	campaign, ok := a.requireCampaign(w, r)
+	if !ok {
+		return
+	}
+	entityType, ok := a.entityTypeFromID(r.PathValue("id"))
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	allEntities, err := a.store.ListEntities(r.Context(), storage.EntityFilter{IncludeArchived: true})
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
+	entities := indexEntitiesByType(allEntities, entityType, false)
+	retired := indexEntitiesByType(allEntities, entityType, true)
+	label := a.entityTypeName(entityType)
+	plural := pluralEntityTypeName(label)
+	columns := a.indexColumnsFor(entityType)
+	a.render(w, r, EntityIndexPage(EntityIndexPageData{
+		PageData:   a.pageData(plural),
+		Campaign:   campaign,
+		TypeID:     string(entityType),
+		TypeName:   label,
+		PluralName: plural,
+		CountLabel: entityCountLabel(len(entities), label, plural),
+		Columns:    columns,
+		Rows:       a.indexRowsFor(entityType, columns, entities, allEntities),
+		Retired:    a.indexRowsFor(entityType, columns, retired, allEntities),
+	}))
 }
 
 func (a *App) handleEditEntity(w http.ResponseWriter, r *http.Request) {
@@ -315,7 +404,7 @@ func (a *App) handleEditEntity(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, err)
 		return
 	}
-	data.PageData = PageData{Title: "Edit " + entity.Name}
+	data.PageData = a.pageData("Edit " + entity.Name)
 	a.render(w, r, EntityFormPage(data))
 }
 
@@ -436,9 +525,17 @@ func (a *App) loadEntityFromPath(w http.ResponseWriter, r *http.Request) (storag
 }
 
 func (a *App) entityTypeFromPath(w http.ResponseWriter, r *http.Request) (storage.EntityType, bool) {
-	entityType := storage.EntityType(strings.TrimSpace(r.PathValue("type")))
-	if _, ok := a.schema.EntityTypes[string(entityType)]; !ok || entityType == "" {
+	entityType, ok := a.entityTypeFromID(r.PathValue("type"))
+	if !ok {
 		http.NotFound(w, r)
+		return "", false
+	}
+	return entityType, true
+}
+
+func (a *App) entityTypeFromID(id string) (storage.EntityType, bool) {
+	entityType := storage.EntityType(strings.TrimSpace(id))
+	if _, ok := a.schema.EntityTypes[string(entityType)]; !ok || entityType == "" {
 		return "", false
 	}
 	return entityType, true
@@ -550,27 +647,6 @@ func createInitialPC(ctx context.Context, tx storage.Tx, sessionID int64, name s
 	_, err = tx.CreateEntity(ctx, storage.EntityInput{
 		Type:               storage.EntityTypePC,
 		Name:               name,
-		Status:             &status,
-		Content:            content,
-		CreatedInSessionID: sessionID,
-	})
-	return err
-}
-
-func createPremiseEntity(ctx context.Context, tx storage.Tx, sessionID int64, premise string) error {
-	status := "established"
-	content, err := marshalEntityContent(map[string]string{
-		"identity":    "Campaign Premise",
-		"description": premise,
-	}, map[string]any{
-		"category": "history",
-	})
-	if err != nil {
-		return err
-	}
-	_, err = tx.CreateEntity(ctx, storage.EntityInput{
-		Type:               storage.EntityTypeLoreConcept,
-		Name:               "Campaign Premise",
 		Status:             &status,
 		Content:            content,
 		CreatedInSessionID: sessionID,

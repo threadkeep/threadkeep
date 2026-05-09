@@ -15,7 +15,13 @@ import (
 )
 
 type PageData struct {
-	Title string
+	Title       string
+	CreateLinks []CreateLink
+}
+
+type CreateLink struct {
+	TypeID string
+	Label  string
 }
 
 type OnboardingPageData struct {
@@ -38,13 +44,54 @@ type OnboardingValues struct {
 	PCs     string
 }
 
+type CampaignFormPageData struct {
+	PageData
+	Values CampaignFormValues
+	Error  string
+}
+
+type CampaignFormValues struct {
+	Name    string
+	System  string
+	Premise string
+}
+
 type WikiPageData struct {
 	PageData
 	Campaign       storage.Campaign
+	PremiseHTML    string
 	Counts         []EntityTypeCount
-	Groups         []EntityGroup
-	RetiredGroups  []EntityGroup
-	RecentSessions []storage.Entity
+	ActiveThreads  []IndexRow
+	RecentSessions []IndexRow
+	RecentActivity []ActivityItem
+}
+
+type EntityIndexPageData struct {
+	PageData
+	Campaign   storage.Campaign
+	TypeID     string
+	TypeName   string
+	PluralName string
+	CountLabel string
+	Columns    []IndexColumn
+	Rows       []IndexRow
+	Retired    []IndexRow
+}
+
+type IndexColumn struct {
+	ID    string
+	Label string
+}
+
+type IndexRow struct {
+	Entity storage.Entity
+	Cells  []IndexCell
+}
+
+type IndexCell struct {
+	ID    string
+	HTML  string
+	Muted bool
 }
 
 type EntityTypeCount struct {
@@ -61,13 +108,19 @@ type EntityGroup struct {
 	Entities []storage.Entity
 }
 
+type ActivityItem struct {
+	Entity    storage.Entity
+	Event     string
+	Timestamp string
+	Occurred  time.Time
+}
+
 type EntityDetailPageData struct {
 	PageData
 	Campaign         storage.Campaign
 	Entity           storage.Entity
 	Type             string
 	TypeName         string
-	Status           string
 	Fields           []FieldView
 	Sections         []SectionView
 	Archived         bool
@@ -124,12 +177,13 @@ type FormOption struct {
 }
 
 type FormSection struct {
-	ID        string
-	Label     string
-	FieldName string
-	Value     string
-	Required  bool
-	Rows      int
+	ID          string
+	Label       string
+	FieldName   string
+	Value       string
+	Placeholder string
+	Required    bool
+	Rows        int
 }
 
 type entityContent struct {
@@ -223,20 +277,57 @@ func formSections(def schemapkg.EntityType, entity *storage.Entity) []FormSectio
 	sections := make([]FormSection, 0, len(def.Sections))
 	for _, id := range def.Sections {
 		value := sectionText(values[id])
-		rows := 4
-		if len(value) > 260 {
-			rows = 7
-		}
 		sections = append(sections, FormSection{
-			ID:        id,
-			Label:     displayLabel(id),
-			FieldName: "section_" + id,
-			Value:     value,
-			Required:  required[id],
-			Rows:      rows,
+			ID:          id,
+			Label:       displayLabel(id),
+			FieldName:   "section_" + id,
+			Value:       value,
+			Placeholder: sectionPlaceholder(displayLabel(id)),
+			Required:    required[id],
+			Rows:        textareaRows(value),
 		})
 	}
 	return sections
+}
+
+func sectionPlaceholder(label string) string {
+	words := strings.Fields(label)
+	for i, word := range words {
+		if word == strings.ToUpper(word) {
+			continue
+		}
+		words[i] = strings.ToLower(word[:1]) + word[1:]
+	}
+	label = strings.Join(words, " ")
+	switch strings.ToLower(label) {
+	case "affected entities", "dm notes", "key events", "knowledge state", "participants", "player recap", "relationships", "session history", "summary", "voice notes":
+		return "Add " + label + "..."
+	default:
+		return "Add " + label + " details..."
+	}
+}
+
+func textareaRows(value string) int {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 5
+	}
+	rows := 0
+	for _, line := range strings.Split(value, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			rows++
+			continue
+		}
+		rows += (len(line) + 71) / 72
+	}
+	if rows < 3 {
+		return 3
+	}
+	if rows > 16 {
+		return 16
+	}
+	return rows
 }
 
 func fieldViews(def schemapkg.EntityType, entity storage.Entity, allEntities []storage.Entity) []FieldView {
@@ -294,6 +385,311 @@ func fieldViews(def schemapkg.EntityType, entity storage.Entity, allEntities []s
 		})
 	}
 	return views
+}
+
+func (a *App) indexColumnsFor(entityType storage.EntityType) []IndexColumn {
+	def := a.schema.EntityTypes[string(entityType)]
+	ids := cleanColumnIDs(def.IndexColumns)
+	if len(ids) == 0 {
+		if _, ok := a.schema.StatusVocabularyForEntity(string(entityType)); ok {
+			ids = []string{"name", "status", "last_touched"}
+		} else {
+			ids = []string{"name", "last_touched"}
+		}
+	}
+	if entityType != storage.EntityTypeSession {
+		ids = ensureLeadingNameColumn(ids)
+	}
+	columns := make([]IndexColumn, 0, len(ids))
+	for _, id := range ids {
+		columns = append(columns, IndexColumn{
+			ID:    id,
+			Label: indexColumnLabel(id),
+		})
+	}
+	return columns
+}
+
+func cleanColumnIDs(values []string) []string {
+	seen := make(map[string]bool, len(values))
+	ids := make([]string, 0, len(values))
+	for _, value := range values {
+		value = strings.TrimSpace(value)
+		if value == "" || seen[value] {
+			continue
+		}
+		seen[value] = true
+		ids = append(ids, value)
+	}
+	return ids
+}
+
+func ensureLeadingNameColumn(ids []string) []string {
+	out := []string{"name"}
+	for _, id := range ids {
+		if id != "name" {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+func indexColumnLabel(id string) string {
+	switch id {
+	case "current_location":
+		return "Current Location"
+	case "current_custodian":
+		return "Current Custodian"
+	case "current_allegiance":
+		return "Current Allegiance"
+	case "last_touched":
+		return "Last touched"
+	case "number":
+		return "Number"
+	case "date":
+		return "Date"
+	case "parent":
+		return "Parent"
+	case "player":
+		return "Player"
+	case "priority":
+		return "Priority"
+	case "category":
+		return "Category"
+	case "status":
+		return "Status"
+	case "stance":
+		return "Stance"
+	default:
+		return displayLabel(id)
+	}
+}
+
+func (a *App) indexRowsFor(entityType storage.EntityType, columns []IndexColumn, entities []storage.Entity, allEntities []storage.Entity) []IndexRow {
+	sortEntitiesForIndex(entityType, entities)
+	byID := make(map[int64]storage.Entity, len(allEntities))
+	for _, entity := range allEntities {
+		byID[entity.ID] = entity
+	}
+	linkIndex := newLinkIndex(allEntities)
+	rows := make([]IndexRow, 0, len(entities))
+	for _, entity := range entities {
+		content := parseEntityContent(entity.Content)
+		row := IndexRow{
+			Entity: entity,
+			Cells:  make([]IndexCell, 0, len(columns)),
+		}
+		for _, column := range columns {
+			row.Cells = append(row.Cells, indexCellFor(column.ID, entity, content, byID, linkIndex))
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+func sortEntitiesForIndex(entityType storage.EntityType, entities []storage.Entity) {
+	sort.SliceStable(entities, func(i, j int) bool {
+		left := entities[i]
+		right := entities[j]
+		switch entityType {
+		case storage.EntityTypePlotThread:
+			leftStatus := plotThreadStatusSort(statusString(left.Status))
+			rightStatus := plotThreadStatusSort(statusString(right.Status))
+			if leftStatus != rightStatus {
+				return leftStatus < rightStatus
+			}
+			if left.LastModifiedInSessionID != right.LastModifiedInSessionID {
+				return left.LastModifiedInSessionID > right.LastModifiedInSessionID
+			}
+		case storage.EntityTypeSession:
+			leftNumber, leftOK := sessionNumber(left)
+			rightNumber, rightOK := sessionNumber(right)
+			if leftOK && rightOK && leftNumber != rightNumber {
+				return leftNumber > rightNumber
+			}
+			if leftOK != rightOK {
+				return leftOK
+			}
+			if !left.CreatedAt.Equal(right.CreatedAt) {
+				return left.CreatedAt.After(right.CreatedAt)
+			}
+		}
+		return strings.ToLower(left.Name) < strings.ToLower(right.Name)
+	})
+}
+
+func plotThreadStatusSort(status string) int {
+	switch strings.ToLower(strings.TrimSpace(status)) {
+	case "advancing":
+		return 0
+	case "open":
+		return 1
+	case "dormant":
+		return 2
+	case "resolved":
+		return 3
+	default:
+		return 4
+	}
+}
+
+func indexCellFor(columnID string, entity storage.Entity, content entityContent, entities map[int64]storage.Entity, links map[string]storage.Entity) IndexCell {
+	var cell IndexCell
+	switch columnID {
+	case "name":
+		cell = indexHTMLCell(entityLinkHTML(entity), false)
+	case "status":
+		value := statusLabel(entity.Status)
+		if value == "" {
+			value = displayLabel(structuredValue(content, "status"))
+		}
+		cell = indexTextCell(value, true)
+	case "current_location":
+		if entity.CurrentLocationID != nil {
+			cell = indexHTMLCell(entityRefHTML(*entity.CurrentLocationID, entities), false)
+			break
+		}
+		cell = indexRefTextCell(structuredValue(content, "current_location"), links)
+	case "parent":
+		if entity.ParentID != nil {
+			cell = indexHTMLCell(entityRefHTML(*entity.ParentID, entities), false)
+			break
+		}
+		value := structuredValue(content, "parent_location")
+		if value == "" {
+			value = structuredValue(content, "parent")
+		}
+		cell = indexRefTextCell(value, links)
+	case "current_custodian", "current_allegiance":
+		cell = indexRefTextCell(structuredValue(content, columnID), links)
+	case "stance":
+		value := structuredValue(content, "stance_toward_party")
+		if value == "" {
+			value = structuredValue(content, "stance")
+		}
+		cell = indexTextCell(displayLabel(value), true)
+	case "priority", "category":
+		cell = indexTextCell(displayLabel(structuredValue(content, columnID)), true)
+	case "player":
+		cell = indexTextCell(structuredValue(content, columnID), true)
+	case "number":
+		if _, label, ok := sessionNumberParts(content, entity.Content); ok {
+			cell = indexTextCell(label, false)
+			break
+		}
+		cell = emptyIndexCell()
+	case "date":
+		cell = indexTextCell(sessionIndexDate(content), true)
+	case "last_touched":
+		cell = lastTouchedCell(entity, entities)
+	default:
+		cell = indexTextCell(structuredValue(content, columnID), true)
+	}
+	cell.ID = columnID
+	return cell
+}
+
+func indexTextCell(value string, muted bool) IndexCell {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return emptyIndexCell()
+	}
+	return IndexCell{HTML: html.EscapeString(value), Muted: muted}
+}
+
+func indexHTMLCell(value string, muted bool) IndexCell {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return emptyIndexCell()
+	}
+	return IndexCell{HTML: value, Muted: muted}
+}
+
+func indexRefTextCell(value string, links map[string]storage.Entity) IndexCell {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return emptyIndexCell()
+	}
+	return indexHTMLCell(renderRefFieldInline(value, links), false)
+}
+
+func emptyIndexCell() IndexCell {
+	return IndexCell{HTML: "&mdash;", Muted: true}
+}
+
+func homeIndexCellClass(cell IndexCell) string {
+	classes := []string{"home-grid-cell", "home-grid-cell-" + cssToken(cell.ID)}
+	if cell.Muted {
+		classes = append(classes, "index-cell-muted")
+	}
+	return strings.Join(classes, " ")
+}
+
+func cssToken(value string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(value) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+			continue
+		}
+		if b.Len() > 0 {
+			b.WriteByte('-')
+		}
+	}
+	return strings.Trim(b.String(), "-")
+}
+
+func entityLinkHTML(entity storage.Entity) string {
+	return `<a href="/entities/` + strconv.FormatInt(entity.ID, 10) + `">` + html.EscapeString(entity.Name) + `</a>`
+}
+
+func structuredValue(content entityContent, field string) string {
+	return formValue(content.StructuredFields[field])
+}
+
+func sessionIndexDate(content entityContent) string {
+	if value := formatDateValue(structuredValue(content, "real_date")); value != "" {
+		return value
+	}
+	return structuredValue(content, "in_world_date")
+}
+
+func lastTouchedCell(entity storage.Entity, entities map[int64]storage.Entity) IndexCell {
+	session, ok := entities[entity.LastModifiedInSessionID]
+	if !ok || session.Type != storage.EntityTypeSession {
+		return indexTextCell("manual", true)
+	}
+	if _, label, ok := sessionNumberParts(parseEntityContent(session.Content), session.Content); ok {
+		return indexHTMLCell(`<a href="/entities/`+strconv.FormatInt(session.ID, 10)+`">session #`+html.EscapeString(label)+`</a>`, false)
+	}
+	if session.Name == "Campaign created" {
+		return indexTextCell("Campaign created", true)
+	}
+	return indexTextCell("manual", true)
+}
+
+func sessionNumber(entity storage.Entity) (int, bool) {
+	number, _, ok := sessionNumberParts(parseEntityContent(entity.Content), entity.Content)
+	return number, ok
+}
+
+func sessionNumberParts(content entityContent, raw json.RawMessage) (int, string, bool) {
+	value := structuredValue(content, "number")
+	if value == "" && len(raw) > 0 {
+		var topLevel map[string]any
+		if err := json.Unmarshal(raw, &topLevel); err == nil {
+			value = formValue(topLevel["number"])
+		}
+	}
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0, "", false
+	}
+	number, err := strconv.Atoi(value)
+	if err != nil {
+		return 0, value, true
+	}
+	return number, strconv.Itoa(number), true
 }
 
 func entityRefLabel(id int64, entities map[int64]storage.Entity) string {
@@ -501,6 +897,19 @@ func statusString(status *string) string {
 
 func statusLabel(status *string) string {
 	return displayLabel(statusString(status))
+}
+
+func statusToneClass(status *string) string {
+	switch strings.ToLower(statusString(status)) {
+	case "dead", "destroyed", "resolved", "closed":
+		return "status-text status-muted"
+	case "missing", "unknown", "dormant":
+		return "status-text status-uncertain"
+	case "hidden":
+		return "status-text status-hidden"
+	default:
+		return "status-text"
+	}
 }
 
 func intString(value int64) string {

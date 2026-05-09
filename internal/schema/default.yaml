@@ -24,6 +24,7 @@ entity_types:
   npc:
     display_name: NPC
     folder_aliases: [npcs]
+    index_columns: [name, status, current_location, last_touched]
     sections: [identity, appearance, voice_notes, current_state, relationships, session_history, knowledge_state, dm_notes]
     required_sections: [identity]
     status_vocabulary: npc.status
@@ -42,6 +43,7 @@ entity_types:
   pc:
     display_name: PC
     folder_aliases: [pcs]
+    index_columns: [name, status, player]
     sections: [identity, knowledge_state, relationships, character_notes, session_history]
     required_sections: [identity, knowledge_state]
     status_vocabulary: pc.status
@@ -56,6 +58,7 @@ entity_types:
   location:
     display_name: Location
     folder_aliases: [locations]
+    index_columns: [name, status, parent]
     sections: [identity, description, current_state, history, relationships, dm_notes]
     required_sections: [identity]
     status_vocabulary: location.status
@@ -70,6 +73,7 @@ entity_types:
   faction:
     display_name: Faction
     folder_aliases: [factions]
+    index_columns: [name, status, stance]
     sections: [identity, goals, structure, relationships, history, dm_notes]
     required_sections: [identity, goals]
     status_vocabulary: faction.status
@@ -84,6 +88,7 @@ entity_types:
   item:
     display_name: Item
     folder_aliases: [items]
+    index_columns: [name, current_custodian, status]
     sections: [identity, properties, custodial_history, history, dm_notes]
     required_sections: [identity]
     status_vocabulary: item.status
@@ -98,6 +103,7 @@ entity_types:
   plot_thread:
     display_name: Plot Thread
     folder_aliases: [plot_threads]
+    index_columns: [name, status, priority]
     sections: [summary, stakes, events, open_questions, involved_entities, dm_notes]
     required_sections: [summary]
     status_vocabulary: plot_thread.status
@@ -110,13 +116,12 @@ entity_types:
   session:
     display_name: Session
     folder_aliases: [sessions]
+    index_columns: [number, name, date]
     sections: [identity, summary, player_recap, participants, key_events, unresolved, affected_entities]
     required_sections: [identity, summary, player_recap]
     structured_fields:
       - name: number
         type: integer
-      - name: title
-        type: string
       - name: real_date
         type: date
       - name: in_world_date
@@ -125,6 +130,7 @@ entity_types:
   lore_concept:
     display_name: Lore Concept
     folder_aliases: [lore]
+    index_columns: [name, category, status]
     sections: [identity, description, established_via, related_entities, dm_notes, player_facing]
     required_sections: [identity]
     status_vocabulary: lore_concept.status

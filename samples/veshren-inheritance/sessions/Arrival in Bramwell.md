@@ -1,12 +1,11 @@
 ---
 type: session
 number: 1
-title: Arrival in Bramwell
 real_date: 2026-01-10
 in_world_date: Early autumn
 ---
 
-# 01 - Arrival in Bramwell
+# Arrival in Bramwell
 
 The campaign opened with the party entering [[Bramwell]] and hearing the first
 rumors about [[House Veshren]].

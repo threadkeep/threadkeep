@@ -61,6 +61,9 @@ func TestOnboardingCreatesSingleCampaign(t *testing.T) {
 	if campaign.Name != "The Veshren Inheritance" {
 		t.Fatalf("campaign name = %q", campaign.Name)
 	}
+	if campaign.Premise != "A low-magic political inheritance campaign." {
+		t.Fatalf("campaign premise = %q", campaign.Premise)
+	}
 	pcs, err := store.ListEntities(ctx, storage.EntityFilter{Type: storage.EntityTypePC})
 	if err != nil {
 		t.Fatalf("list pcs: %v", err)
@@ -72,8 +75,40 @@ func TestOnboardingCreatesSingleCampaign(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list lore: %v", err)
 	}
-	if len(lore) != 1 || lore[0].Name != "Campaign Premise" {
-		t.Fatalf("premise lore = %#v", lore)
+	if len(lore) != 0 {
+		t.Fatalf("premise should not create lore entity: %#v", lore)
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/wiki", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /wiki status = %d", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), "A low-magic political inheritance campaign.") {
+		t.Fatalf("wiki body missing campaign premise:\n%s", rec.Body.String())
+	}
+
+	editForm := url.Values{
+		"name":    {"The Veshren Inheritance Revised"},
+		"system":  {"Pathfinder 2e"},
+		"premise": {"A revised campaign about [[Bjorn]]."},
+	}
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/campaign", strings.NewReader(editForm.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("POST /campaign status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	campaign, err = store.GetCampaign(ctx)
+	if err != nil {
+		t.Fatalf("get updated campaign: %v", err)
+	}
+	if campaign.Name != "The Veshren Inheritance Revised" || campaign.System != "Pathfinder 2e" || campaign.Premise != "A revised campaign about [[Bjorn]]." {
+		t.Fatalf("updated campaign = %#v", campaign)
 	}
 
 	rec = httptest.NewRecorder()
@@ -247,11 +282,10 @@ func TestAllDefaultEntityTypesCanBeCreated(t *testing.T) {
 		},
 		{
 			entityType: storage.EntityTypeSession,
-			name:       "01 - Arrival",
+			name:       "Arrival",
 			values: url.Values{
-				"name":                 {"01 - Arrival"},
+				"name":                 {"Arrival"},
 				"field_number":         {"1"},
-				"field_title":          {"Arrival"},
 				"section_identity":     {"Session 1."},
 				"section_summary":      {"The party arrived."},
 				"section_player_recap": {"Previously, the party arrived."},
@@ -300,9 +334,8 @@ func TestSessionCreateUsesSelfProvenanceInWeb(t *testing.T) {
 	createCampaignForTest(t, ctx, store)
 
 	form := url.Values{
-		"name":                 {"01 - Arrival"},
+		"name":                 {"Arrival"},
 		"field_number":         {"1"},
-		"field_title":          {"Arrival"},
 		"section_identity":     {"Session 1."},
 		"section_summary":      {"The party arrived."},
 		"section_player_recap": {"Previously, the party arrived."},
@@ -325,10 +358,10 @@ func TestSessionCreateUsesSelfProvenanceInWeb(t *testing.T) {
 	}
 	var created storage.Entity
 	for _, session := range sessions {
-		if session.Name == "Created 01 - Arrival" {
+		if session.Name == "Created Arrival" {
 			t.Fatalf("web session create wrote an extra provenance session: %#v", session)
 		}
-		if session.Name == "01 - Arrival" {
+		if session.Name == "Arrival" {
 			created = session
 		}
 	}
@@ -413,14 +446,23 @@ func TestWikiUsesNaturalTypeAndRecentSessionOrdering(t *testing.T) {
 	createEntityForTest(t, ctx, store, storage.EntityTypeLocation, "Bramwell", "intact")
 	createEntityForTest(t, ctx, store, storage.EntityTypeFaction, "The Crown", "active")
 
-	for _, name := range []string{"01 - Arrival", "02 - Meeting", "03 - Ambush"} {
-		if _, err := store.CreateEntity(ctx, storage.EntityInput{
-			Type:    storage.EntityTypeSession,
-			Name:    name,
-			Content: []byte(`{"sections":{"identity":"session"},"structured_fields":{}}`),
-		}); err != nil {
-			t.Fatalf("create session %q: %v", name, err)
-		}
+	createSessionForTest(t, ctx, store, "Arrival", 1, "2026-01-10")
+	createSessionForTest(t, ctx, store, "Meeting", 2, "2026-01-17")
+	createSessionForTest(t, ctx, store, "Ambush", 3, "2026-01-24")
+
+	threadStatus := "advancing"
+	threadContent, err := marshalEntityContent(map[string]string{"summary": "The thread advances."}, map[string]any{"priority": "high"})
+	if err != nil {
+		t.Fatalf("marshal thread content: %v", err)
+	}
+	if _, err := store.CreateEntity(ctx, storage.EntityInput{
+		Type:               storage.EntityTypePlotThread,
+		Name:               "The Inheritance",
+		Status:             &threadStatus,
+		Content:            threadContent,
+		CreatedInSessionID: initialSession.ID,
+	}); err != nil {
+		t.Fatalf("create thread: %v", err)
 	}
 
 	rec := httptest.NewRecorder()
@@ -431,12 +473,152 @@ func TestWikiUsesNaturalTypeAndRecentSessionOrdering(t *testing.T) {
 		t.Fatalf("wiki status = %d", rec.Code)
 	}
 	body := rec.Body.String()
-	assertAppearsInOrder(t, body, "<h2>NPC</h2>", "<h2>PC</h2>", "<h2>Location</h2>", "<h2>Faction</h2>")
+	assertAppearsInOrder(t, body,
+		`href="/entities/npc">NPC</a>`,
+		`href="/entities/pc">PC</a>`,
+		`href="/entities/location">Location</a>`,
+		`href="/entities/faction">Faction</a>`,
+	)
+	if strings.Contains(body, "<h2>NPC</h2>") || strings.Contains(body, "<h2>PC</h2>") {
+		t.Fatalf("wiki body still contains old per-type home cards:\n%s", body)
+	}
+	if !strings.Contains(body, "<h2>Browse</h2>") || !strings.Contains(body, "<h2>Active Threads</h2>") || !strings.Contains(body, "<h2>Recent Activity</h2>") {
+		t.Fatalf("wiki body missing home sections:\n%s", body)
+	}
 	recentIndex := strings.Index(body, "<h2>Recent Sessions</h2>")
 	if recentIndex == -1 {
 		t.Fatalf("wiki body missing recent sessions:\n%s", body)
 	}
-	assertAppearsInOrder(t, body[recentIndex:], "03 - Ambush", "02 - Meeting", "01 - Arrival", initialSession.Name)
+	if !strings.Contains(body[recentIndex:], `href="/entities/session/new">New</a>`) {
+		t.Fatalf("recent sessions missing new-session action:\n%s", body)
+	}
+	assertAppearsInOrder(t, body[recentIndex:], "Ambush", "Meeting", "Arrival")
+	if strings.Contains(body[recentIndex:], initialSession.Name) {
+		t.Fatalf("recent sessions should hide manual sessions:\n%s", body)
+	}
+	activeIndex := strings.Index(body, "<h2>Active Threads</h2>")
+	if activeIndex == -1 {
+		t.Fatalf("wiki body missing active threads:\n%s", body)
+	}
+	for _, want := range []string{"The Inheritance", "Advancing", "High"} {
+		if !strings.Contains(body[activeIndex:recentIndex], want) {
+			t.Fatalf("active threads missing %q:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body[activeIndex:recentIndex], "High Priority") {
+		t.Fatalf("active threads should not append priority label:\n%s", body)
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/entities/npc", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("npc index status = %d", rec.Code)
+	}
+	body = rec.Body.String()
+	for _, want := range []string{"<h1>NPCs</h1>", "1 NPC", "Mira Tannen", "Current Location", "Last touched", "Campaign created"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("npc index body missing %q:\n%s", want, body)
+		}
+	}
+}
+
+func TestEntityIndexUsesSchemaColumnsAndSorts(t *testing.T) {
+	ctx := context.Background()
+	app, store, manager := newTestApp(t, ctx)
+	initialSession := createCampaignForTest(t, ctx, store)
+
+	docks := createEntityForTest(t, ctx, store, storage.EntityTypeLocation, "Bramwell Docks", "intact")
+	status := "alive"
+	npcContent, err := marshalEntityContent(map[string]string{"identity": "Mira Tannen"}, nil)
+	if err != nil {
+		t.Fatalf("marshal npc content: %v", err)
+	}
+	npc, err := store.CreateEntity(ctx, storage.EntityInput{
+		Type:               storage.EntityTypeNPC,
+		Name:               "Mira Tannen",
+		Status:             &status,
+		CurrentLocationID:  &docks.ID,
+		Content:            npcContent,
+		CreatedInSessionID: initialSession.ID,
+	})
+	if err != nil {
+		t.Fatalf("create npc: %v", err)
+	}
+
+	for _, session := range []struct {
+		name string
+		num  int
+		date string
+	}{
+		{name: "Arrival in Bramwell", num: 1, date: "2026-01-10"},
+		{name: "The Bramwell Job", num: 17, date: "2026-05-05"},
+	} {
+		content, err := marshalEntityContent(map[string]string{
+			"identity":     session.name,
+			"summary":      session.name,
+			"player_recap": session.name,
+		}, map[string]any{
+			"number":    session.num,
+			"real_date": session.date,
+		})
+		if err != nil {
+			t.Fatalf("marshal session content: %v", err)
+		}
+		if _, err := store.CreateEntity(ctx, storage.EntityInput{
+			Type:    storage.EntityTypeSession,
+			Name:    session.name,
+			Content: content,
+		}); err != nil {
+			t.Fatalf("create session %q: %v", session.name, err)
+		}
+	}
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/entities/npc", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("npc index status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	assertAppearsInOrder(t, body, "Name", "Status", "Current Location", "Last touched")
+	for _, want := range []string{
+		"<h1>NPCs</h1>",
+		"1 NPC",
+		`href="/entities/` + intString(npc.ID) + `">Mira Tannen</a>`,
+		`href="/entities/` + intString(docks.ID) + `">Bramwell Docks</a>`,
+		"Campaign created",
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("npc index body missing %q:\n%s", want, body)
+		}
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/entities/session", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("session index status = %d", rec.Code)
+	}
+	body = rec.Body.String()
+	assertAppearsInOrder(t, body, "Number", "Name", "Date")
+	assertAppearsInOrder(t, body, "The Bramwell Job", "Arrival in Bramwell")
+	if strings.Contains(body, "Campaign created") {
+		t.Fatalf("session index should hide manual sessions:\n%s", body)
+	}
+	for _, want := range []string{
+		"<h1>Sessions</h1>",
+		"2 Sessions",
+		"May 5, 2026",
+		"January 10, 2026",
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("session index body missing %q:\n%s", want, body)
+		}
+	}
 }
 
 func TestFormPolishLabelsAndCancelTargets(t *testing.T) {
@@ -470,6 +652,22 @@ func TestFormPolishLabelsAndCancelTargets(t *testing.T) {
 	if !strings.Contains(body, `href="/entities/`+intString(npc.ID)+`">Cancel`) {
 		t.Fatalf("edit form body missing detail cancel:\n%s", body)
 	}
+	for _, want := range []string{
+		`<dl class="edit-field-list">`,
+		`<div class="edit-field-row">`,
+		`<dt><label for="field_status">Status</label></dt>`,
+		`<span class="select-control">`,
+		`<span class="select-chevron" aria-hidden="true">▾</span>`,
+		`textarea id="section_identity" name="section_identity" rows="3"`,
+		`placeholder="Add appearance details..."`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("edit form body missing %q:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, `<div class="field-row">`) {
+		t.Fatalf("edit form still uses asymmetric structured field grid:\n%s", body)
+	}
 }
 
 func TestEntityDetailRendersWikilinks(t *testing.T) {
@@ -492,6 +690,25 @@ func TestEntityDetailRendersWikilinks(t *testing.T) {
 	want := `href="/entities/` + intString(pell.ID) + `">Pell Tannen</a>`
 	if !strings.Contains(rec.Body.String(), want) {
 		t.Fatalf("detail body missing wikilink %q:\n%s", want, rec.Body.String())
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		`<article class="entity-detail">`,
+		`<p class="entity-kicker">`,
+		`href="/entities/npc">NPC</a>`,
+		`class="entity-document prose"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("detail body missing document styling %q:\n%s", want, body)
+		}
+	}
+	for _, unwanted := range []string{
+		`class="badge">NPC`,
+		`<p class="empty">No content.</p>`,
+	} {
+		if strings.Contains(body, unwanted) {
+			t.Fatalf("detail body contains unwanted styling %q:\n%s", unwanted, body)
+		}
 	}
 }
 
@@ -524,10 +741,18 @@ func TestEntityDetailRendersFieldLinksAndFormattedDates(t *testing.T) {
 		"Current Custodian",
 		`href="/entities/` + intString(lyra.ID) + `">Lyra</a>`,
 		"Medium",
+		`class="section fields-section"`,
+		`<dl class="field-list">`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("item detail body missing %q:\n%s", want, body)
 		}
+	}
+	if strings.Contains(body, `field-table`) {
+		t.Fatalf("item detail body still contains table-styled fields:\n%s", body)
+	}
+	if strings.Contains(body, `<h2>Fields</h2>`) {
+		t.Fatalf("item detail body still contains fields heading:\n%s", body)
 	}
 
 	sessionContent, err := marshalEntityContent(map[string]string{
@@ -539,14 +764,13 @@ func TestEntityDetailRendersFieldLinksAndFormattedDates(t *testing.T) {
 		"affected_entities": "Lyra",
 	}, map[string]any{
 		"number":        1,
-		"title":         "Arrival",
 		"real_date":     "2026-01-10T00:00:00Z",
 		"in_world_date": "Early autumn",
 	})
 	if err != nil {
 		t.Fatalf("marshal session content: %v", err)
 	}
-	session := createEntityWithContentForTest(t, ctx, store, storage.EntityTypeSession, "01 - Arrival", "", sessionContent)
+	session := createEntityWithContentForTest(t, ctx, store, storage.EntityTypeSession, "Arrival", "", sessionContent)
 
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/entities/"+intString(session.ID), nil)
@@ -586,12 +810,30 @@ func TestHTMXWorkspaceShellAndStaticAsset(t *testing.T) {
 		`<main id="workspace">`,
 		`threadkeep.theme`,
 		`data-theme-toggle`,
+		`<details class="new-menu">`,
+		`<summary>New...</summary>`,
+		`href="/entities/lore_concept/new"`,
+		`<h2>Browse</h2>`,
+		`<nav class="browse-list"`,
+		`<div class="browse-row">`,
+		`href="/entities/npc">NPC</a>`,
+		`<h2>Active Threads</h2>`,
+		`<h2>Recent Activity</h2>`,
 		`:root[data-theme="dark"]`,
 		`.table tr:last-child th, .table tr:last-child td { border-bottom: 0; }`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("wiki body missing %q:\n%s", want, body)
 		}
+	}
+	if strings.Contains(body, `<h2>Create</h2>`) {
+		t.Fatalf("wiki body still contains create sidebar:\n%s", body)
+	}
+	if strings.Contains(body, `<h2>Entity Counts</h2>`) {
+		t.Fatalf("wiki body still contains old entity counts heading:\n%s", body)
+	}
+	if strings.Contains(body, `class="stat-grid"`) || strings.Contains(body, `class="stat"`) {
+		t.Fatalf("wiki body still contains count tiles:\n%s", body)
 	}
 
 	rec = httptest.NewRecorder()
@@ -783,6 +1025,30 @@ func createEntityWithContentForTest(t *testing.T, ctx context.Context, store sto
 	created, err := store.CreateEntity(ctx, input)
 	if err != nil {
 		t.Fatalf("create %s %q: %v", entityType, name, err)
+	}
+	return created
+}
+
+func createSessionForTest(t *testing.T, ctx context.Context, store storage.Backend, name string, number int, realDate string) storage.Entity {
+	t.Helper()
+	content, err := marshalEntityContent(map[string]string{
+		"identity":     name,
+		"summary":      name,
+		"player_recap": name,
+	}, map[string]any{
+		"number":    number,
+		"real_date": realDate,
+	})
+	if err != nil {
+		t.Fatalf("marshal session content: %v", err)
+	}
+	created, err := store.CreateEntity(ctx, storage.EntityInput{
+		Type:    storage.EntityTypeSession,
+		Name:    name,
+		Content: content,
+	})
+	if err != nil {
+		t.Fatalf("create session %q: %v", name, err)
 	}
 	return created
 }
