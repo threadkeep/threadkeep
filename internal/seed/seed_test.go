@@ -1,8 +1,12 @@
 package seed
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"image"
+	"image/color"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +14,7 @@ import (
 
 	schemapkg "github.com/threadkeep/threadkeep/internal/schema"
 	"github.com/threadkeep/threadkeep/internal/storage"
+	"github.com/threadkeep/threadkeep/internal/uploadstore"
 )
 
 func TestSeedCreatesCampaignEntitiesAndRelationships(t *testing.T) {
@@ -202,6 +207,107 @@ func writeSeedTree(t *testing.T, files map[string]string) string {
 		}
 	}
 	return root
+}
+
+func TestSeedAttachesPrimaryImageReferences(t *testing.T) {
+	ctx, store, effective := openSeedStore(t)
+	root := writeSeedTree(t, map[string]string{
+		"campaign.yaml": `
+name: Image Campaign
+system: D&D 5e
+premise: Seed with images.
+primary_image: ./uploads/banner.png
+`,
+		"npcs/Mira Tannen.md": `
+---
+status: alive
+primary_image: ../uploads/mira.png
+---
+
+# Mira Tannen
+
+The apothecary.
+`,
+	})
+	writeTestPNG(t, filepath.Join(root, "uploads", "banner.png"), 64, 64)
+	writeTestPNG(t, filepath.Join(root, "uploads", "mira.png"), 64, 64)
+
+	uploads := uploadstore.New(filepath.Join(t.TempDir(), "uploads"))
+	result, err := Seed(ctx, store, effective, root, Options{Uploads: uploads})
+	if err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	if result.ImagesAttached != 1 {
+		t.Fatalf("ImagesAttached = %d, want 1", result.ImagesAttached)
+	}
+	campaign, err := store.GetCampaign(ctx)
+	if err != nil {
+		t.Fatalf("get campaign: %v", err)
+	}
+	if campaign.ImageHash == "" {
+		t.Fatal("campaign image hash not set")
+	}
+	if _, err := os.Stat(filepath.Join(uploads.Dir(), campaign.ImageHash+".jpg")); err != nil {
+		t.Fatalf("banner display missing: %v", err)
+	}
+
+	entities, err := store.ListEntities(ctx, storage.EntityFilter{Type: storage.EntityTypeNPC})
+	if err != nil {
+		t.Fatalf("list npcs: %v", err)
+	}
+	mira := findEntity(t, entities, "Mira Tannen")
+	attachment, err := store.GetEntityImage(ctx, mira.ID)
+	if err != nil {
+		t.Fatalf("get mira image: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(uploads.Dir(), attachment.Hash+".jpg")); err != nil {
+		t.Fatalf("mira display missing: %v", err)
+	}
+}
+
+func TestSeedRejectsImageWhenUploadsStoreMissing(t *testing.T) {
+	ctx, store, effective := openSeedStore(t)
+	root := writeSeedTree(t, map[string]string{
+		"campaign.yaml": `
+name: No Uploads
+`,
+		"npcs/Mira Tannen.md": `
+---
+status: alive
+primary_image: ../uploads/mira.png
+---
+
+# Mira Tannen
+
+Apothecary.
+`,
+	})
+	writeTestPNG(t, filepath.Join(root, "uploads", "mira.png"), 32, 32)
+
+	_, err := Seed(ctx, store, effective, root, Options{})
+	if err == nil {
+		t.Fatal("expected error when seed references images without an uploads store")
+	}
+}
+
+func writeTestPNG(t *testing.T, path string, width int, height int) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("mkdir %s: %v", path, err)
+	}
+	img := image.NewRGBA(image.Rect(0, 0, width, height))
+	for y := range height {
+		for x := range width {
+			img.SetRGBA(x, y, color.RGBA{R: uint8(x), G: uint8(y), B: 128, A: 255})
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatalf("encode png: %v", err)
+	}
+	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
+		t.Fatalf("write png: %v", err)
+	}
 }
 
 func findEntity(t *testing.T, entities []storage.Entity, name string) storage.Entity {

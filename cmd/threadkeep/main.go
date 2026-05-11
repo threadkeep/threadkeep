@@ -24,6 +24,7 @@ import (
 	schemapkg "github.com/threadkeep/threadkeep/internal/schema"
 	"github.com/threadkeep/threadkeep/internal/seed"
 	"github.com/threadkeep/threadkeep/internal/storage"
+	"github.com/threadkeep/threadkeep/internal/uploadstore"
 	"github.com/threadkeep/threadkeep/internal/web"
 )
 
@@ -92,8 +93,10 @@ func serve(ctx context.Context, cfg config.Config) error {
 		return err
 	}
 
+	uploads := uploadstore.New(filepath.Join(campaignRoot(cfg), "uploads"))
+
 	mux := http.NewServeMux()
-	web.New(backend, loadedSchema.Schema, authManager).RegisterRoutes(mux)
+	web.New(backend, loadedSchema.Schema, authManager, uploads).RegisterRoutes(mux)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
@@ -256,7 +259,8 @@ func devCommand(ctx context.Context, cfg config.Config, args []string) error {
 	if err := store.Migrate(ctx); err != nil {
 		return err
 	}
-	result, err := seed.Seed(ctx, store, loadedSchema.Schema, path, seed.Options{CampaignID: campaignID})
+	uploads := uploadstore.New(filepath.Join(campaignRoot(cfg), "uploads"))
+	result, err := seed.Seed(ctx, store, loadedSchema.Schema, path, seed.Options{CampaignID: campaignID, Uploads: uploads})
 	if err != nil {
 		return err
 	}
@@ -270,6 +274,9 @@ func devCommand(ctx context.Context, cfg config.Config, args []string) error {
 	}
 	fmt.Printf("entities: %d\n", result.EntitiesCreated)
 	fmt.Printf("relationships: %d\n", result.RelationshipsCreated)
+	if result.ImagesAttached > 0 {
+		fmt.Printf("images: %d\n", result.ImagesAttached)
+	}
 	fmt.Printf("db: %s\n", sqliteStore.Path())
 	return nil
 }

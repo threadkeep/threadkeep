@@ -41,7 +41,11 @@ make test
 make lint
 make stop
 make llm-smoke
+make templ
+make templ-watch
 ```
+
+`make templ` regenerates `internal/web/views_templ.go` from `internal/web/views.templ`. Run it after editing any `.templ` file. `make templ-watch` runs the generator in watch mode for iterative UI work. Both invoke the pinned `templ` version via `go run` so no separate install is required.
 
 `make stop` stops the process listening on the configured server port. It uses
 `threadkeep.json` or `THREADKEEP_CONFIG` like the server does. To stop a

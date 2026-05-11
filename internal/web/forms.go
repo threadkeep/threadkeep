@@ -25,7 +25,7 @@ type entityFormInput struct {
 }
 
 func (a *App) parseEntityForm(r *http.Request, entityType storage.EntityType, existing *storage.Entity) (entityFormInput, error) {
-	if err := r.ParseForm(); err != nil {
+	if err := parseEntityMultipartForm(r); err != nil {
 		return entityFormInput{}, err
 	}
 	def, ok := a.schema.EntityTypes[string(entityType)]
@@ -147,8 +147,6 @@ func (a *App) entityFormData(ctx context.Context, campaign storage.Campaign, ent
 		Campaign:    campaign,
 		Action:      action,
 		SubmitLabel: submitLabel,
-		CancelURL:   "/wiki",
-		CancelLabel: "Back to wiki",
 		Type:        entityType,
 		TypeID:      string(entityType),
 		TypeName:    a.entityTypeName(entityType),
@@ -160,6 +158,7 @@ func (a *App) entityFormData(ctx context.Context, campaign storage.Campaign, ent
 		data.Name = entity.Name
 		data.CancelURL = "/entities/" + strconv.FormatInt(entity.ID, 10)
 		data.CancelLabel = "Cancel"
+		data.ImageURL = displayImageURL(a.entityImageHash(ctx, entity.ID))
 	}
 	return data, nil
 }

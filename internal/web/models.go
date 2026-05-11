@@ -46,8 +46,9 @@ type OnboardingValues struct {
 
 type CampaignFormPageData struct {
 	PageData
-	Values CampaignFormValues
-	Error  string
+	Values   CampaignFormValues
+	ImageURL string
+	Error    string
 }
 
 type CampaignFormValues struct {
@@ -58,12 +59,15 @@ type CampaignFormValues struct {
 
 type WikiPageData struct {
 	PageData
-	Campaign       storage.Campaign
-	PremiseHTML    string
-	Counts         []EntityTypeCount
-	ActiveThreads  []IndexRow
-	RecentSessions []IndexRow
-	RecentActivity []ActivityItem
+	Campaign             storage.Campaign
+	PremiseHTML          string
+	BannerURL            string
+	Counts               []EntityTypeCount
+	ActiveThreadColumns  []IndexColumn
+	ActiveThreads        []IndexRow
+	RecentSessionColumns []IndexColumn
+	RecentSessions       []IndexRow
+	RecentActivity       []ActivityItem
 }
 
 type EntityIndexPageData struct {
@@ -84,8 +88,9 @@ type IndexColumn struct {
 }
 
 type IndexRow struct {
-	Entity storage.Entity
-	Cells  []IndexCell
+	Entity   storage.Entity
+	Cells    []IndexCell
+	ThumbURL string
 }
 
 type IndexCell struct {
@@ -123,6 +128,7 @@ type EntityDetailPageData struct {
 	TypeName         string
 	Fields           []FieldView
 	Sections         []SectionView
+	ImageURL         string
 	Archived         bool
 	CanEdit          bool
 	CanRetireRestore bool
@@ -155,6 +161,7 @@ type EntityFormPageData struct {
 	Name        string
 	Fields      []FormField
 	Sections    []FormSection
+	ImageURL    string
 	Error       string
 	IsNew       bool
 }
@@ -465,7 +472,7 @@ func indexColumnLabel(id string) string {
 	}
 }
 
-func (a *App) indexRowsFor(entityType storage.EntityType, columns []IndexColumn, entities []storage.Entity, allEntities []storage.Entity) []IndexRow {
+func (a *App) indexRowsFor(entityType storage.EntityType, columns []IndexColumn, entities []storage.Entity, allEntities []storage.Entity, images map[int64]string) []IndexRow {
 	sortEntitiesForIndex(entityType, entities)
 	byID := make(map[int64]storage.Entity, len(allEntities))
 	for _, entity := range allEntities {
@@ -476,8 +483,9 @@ func (a *App) indexRowsFor(entityType storage.EntityType, columns []IndexColumn,
 	for _, entity := range entities {
 		content := parseEntityContent(entity.Content)
 		row := IndexRow{
-			Entity: entity,
-			Cells:  make([]IndexCell, 0, len(columns)),
+			Entity:   entity,
+			Cells:    make([]IndexCell, 0, len(columns)),
+			ThumbURL: thumbURL(images[entity.ID]),
 		}
 		for _, column := range columns {
 			row.Cells = append(row.Cells, indexCellFor(column.ID, entity, content, byID, linkIndex))
@@ -485,6 +493,20 @@ func (a *App) indexRowsFor(entityType storage.EntityType, columns []IndexColumn,
 		rows = append(rows, row)
 	}
 	return rows
+}
+
+func displayImageURL(hash string) string {
+	if hash == "" {
+		return ""
+	}
+	return "/uploads/" + hash + ".jpg"
+}
+
+func thumbURL(hash string) string {
+	if hash == "" {
+		return ""
+	}
+	return "/uploads/" + hash + "-thumb.jpg"
 }
 
 func sortEntitiesForIndex(entityType storage.EntityType, entities []storage.Entity) {
@@ -618,7 +640,7 @@ func emptyIndexCell() IndexCell {
 }
 
 func homeIndexCellClass(cell IndexCell) string {
-	classes := []string{"home-grid-cell", "home-grid-cell-" + cssToken(cell.ID)}
+	classes := []string{"home-index-cell", "home-index-cell-" + cssToken(cell.ID)}
 	if cell.Muted {
 		classes = append(classes, "index-cell-muted")
 	}

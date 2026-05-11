@@ -50,7 +50,7 @@ func (s *SQLite) UpdateCampaign(ctx context.Context, input CampaignUpdateInput) 
 
 func getCampaignTx(ctx context.Context, q queryer) (Campaign, error) {
 	campaign, err := scanCampaign(q.QueryRowContext(ctx, `
-		SELECT id, name, system, premise, schema_version, created_at
+		SELECT id, name, system, premise, schema_version, image_hash, created_at
 		FROM campaign
 		WHERE id = ?;
 	`, singleCampaignID))
@@ -217,7 +217,7 @@ func createCampaignTx(ctx context.Context, tx *sql.Tx, effective schemaForValida
 	}
 
 	campaign, err := scanCampaign(tx.QueryRowContext(ctx, `
-		SELECT id, name, system, premise, schema_version, created_at
+		SELECT id, name, system, premise, schema_version, image_hash, created_at
 		FROM campaign
 		WHERE id = 1;
 	`))
@@ -481,12 +481,16 @@ FROM entities`
 func scanCampaign(row scanner) (Campaign, error) {
 	var campaign Campaign
 	var premise sql.NullString
+	var imageHash sql.NullString
 	var createdAt string
-	if err := row.Scan(&campaign.ID, &campaign.Name, &campaign.System, &premise, &campaign.SchemaVersion, &createdAt); err != nil {
+	if err := row.Scan(&campaign.ID, &campaign.Name, &campaign.System, &premise, &campaign.SchemaVersion, &imageHash, &createdAt); err != nil {
 		return Campaign{}, err
 	}
 	if premise.Valid {
 		campaign.Premise = premise.String
+	}
+	if imageHash.Valid {
+		campaign.ImageHash = imageHash.String
 	}
 	parsed, err := parseTime(createdAt)
 	if err != nil {

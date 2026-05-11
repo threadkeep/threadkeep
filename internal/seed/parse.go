@@ -33,6 +33,7 @@ type entityFrontmatter struct {
 	CurrentLocation string                    `yaml:"current_location"`
 	ParentLocation  string                    `yaml:"parent_location"`
 	Parent          string                    `yaml:"parent"`
+	PrimaryImage    string                    `yaml:"primary_image"`
 	Relationships   []relationshipFrontmatter `yaml:"relationships"`
 }
 
@@ -44,6 +45,13 @@ func parseDirectory(root string, effective schemapkg.Schema, requireCampaign boo
 			return parsedCampaign{}, err
 		}
 		campaign.Metadata = metadata
+		if metadata.PrimaryImage != "" {
+			banner, err := resolveImageSource(filepath.Join(root, "campaign.yaml"), metadata.PrimaryImage)
+			if err != nil {
+				return parsedCampaign{}, fmt.Errorf("campaign.yaml primary_image: %w", err)
+			}
+			campaign.BannerSource = banner
+		}
 	}
 
 	aliases := folderAliases(effective)
@@ -171,6 +179,14 @@ func parseEntityFile(root string, path string, effective schemapkg.Schema, alias
 		links = append(links, extractWikilinksFromValue(value)...)
 	}
 
+	var imageSource string
+	if fm.PrimaryImage != "" {
+		imageSource, err = resolveImageSource(path, fm.PrimaryImage)
+		if err != nil {
+			return parsedEntity{}, nil, fmt.Errorf("primary_image: %w", err)
+		}
+	}
+
 	return parsedEntity{
 		Path:                path,
 		Type:                entityType,
@@ -183,7 +199,27 @@ func parseEntityFile(root string, path string, effective schemapkg.Schema, alias
 		StructuredFields:    structuredFields,
 		Relationships:       relationships,
 		Wikilinks:           uniqueStrings(links),
+		PrimaryImageSource:  imageSource,
 	}, warnings, nil
+}
+
+func resolveImageSource(referencingFile string, value string) (string, error) {
+	cleaned := strings.TrimSpace(value)
+	if cleaned == "" {
+		return "", nil
+	}
+	if filepath.IsAbs(cleaned) {
+		return "", fmt.Errorf("absolute paths are not allowed; use a path relative to the entity file")
+	}
+	resolved := filepath.Clean(filepath.Join(filepath.Dir(referencingFile), cleaned))
+	info, err := os.Stat(resolved)
+	if err != nil {
+		return "", fmt.Errorf("read %q: %w", value, err)
+	}
+	if info.IsDir() {
+		return "", fmt.Errorf("%q is a directory", value)
+	}
+	return resolved, nil
 }
 
 func splitFrontmatter(data []byte) ([]byte, []byte, error) {
@@ -298,7 +334,7 @@ func structuredFields(raw map[string]any) map[string]any {
 	out := make(map[string]any)
 	for key, value := range raw {
 		switch key {
-		case "type", "name", "status", "name_known", "current_location", "parent_location", "parent", "relationships":
+		case "type", "name", "status", "name_known", "current_location", "parent_location", "parent", "primary_image", "relationships":
 			continue
 		default:
 			out[key] = value

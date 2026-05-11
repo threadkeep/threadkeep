@@ -32,6 +32,12 @@ type Backend interface {
 	ListClaimProvenance(context.Context, ClaimProvenanceFilter) ([]ClaimProvenance, error)
 	ListRelationshipProvenance(context.Context, RelationshipProvenanceFilter) ([]RelationshipProvenance, error)
 	ListEntityLifecycle(context.Context, EntityLifecycleFilter) ([]EntityLifecycleEvent, error)
+	AttachEntityImage(context.Context, int64, int64, AttachmentInput) (Attachment, string, error)
+	GetEntityImage(context.Context, int64) (Attachment, error)
+	ListAttachments(context.Context, AttachmentFilter) ([]Attachment, error)
+	RemoveEntityImage(context.Context, int64, int64) (string, error)
+	SetCampaignImage(context.Context, string) (string, error)
+	IsHashReferenced(context.Context, string) (bool, error)
 }
 
 type Tx interface {
@@ -50,4 +56,9 @@ type Tx interface {
 	CreateKnowledgeFact(context.Context, KnowledgeFactInput) (KnowledgeFact, error)
 	UpdateKnowledgeFact(context.Context, int64, KnowledgeFactUpdateInput) (KnowledgeFact, error)
 	DeprecateKnowledgeFact(context.Context, int64, int64) error
+	AttachEntityImage(context.Context, int64, int64, AttachmentInput) (Attachment, string, error)
+	GetEntityImage(context.Context, int64) (Attachment, error)
+	RemoveEntityImage(context.Context, int64, int64) (string, error)
+	SetCampaignImage(context.Context, string) (string, error)
+	IsHashReferenced(context.Context, string) (bool, error)
 }

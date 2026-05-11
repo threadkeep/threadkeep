@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 
+	"github.com/threadkeep/threadkeep/internal/imagepipeline"
 	schemapkg "github.com/threadkeep/threadkeep/internal/schema"
 	"github.com/threadkeep/threadkeep/internal/storage"
 )
@@ -26,6 +28,11 @@ func Seed(ctx context.Context, backend storage.Backend, effective schemapkg.Sche
 	}
 	if len(parsed.Entities) == 0 {
 		return Result{}, fmt.Errorf("seed directory contains no markdown entity files")
+	}
+
+	processed, err := processSeedImages(parsed, opts)
+	if err != nil {
+		return Result{}, err
 	}
 
 	var result Result
@@ -65,6 +72,27 @@ func Seed(ctx context.Context, backend storage.Backend, effective schemapkg.Sche
 			created[key] = createdEntity
 			resolved[key] = resolvedEntity{ID: createdEntity.ID, Type: createdEntity.Type, Name: createdEntity.Name}
 			result.EntitiesCreated++
+
+			if image, ok := processed.entityImages[key]; ok {
+				attachSession := seedSession
+				if createdEntity.Type == storage.EntityTypeSession {
+					attachSession = createdEntity
+				}
+				if _, _, err := tx.AttachEntityImage(ctx, createdEntity.ID, attachSession.ID, storage.AttachmentInput{
+					Hash:        image.Hash,
+					ContentType: image.ContentType,
+					SizeBytes:   int64(len(image.DisplayBytes)),
+				}); err != nil {
+					return fmt.Errorf("%s: attach image: %w", entity.Path, err)
+				}
+				result.ImagesAttached++
+			}
+		}
+
+		if processed.banner != nil {
+			if _, err := tx.SetCampaignImage(ctx, processed.banner.Hash); err != nil {
+				return fmt.Errorf("set campaign banner: %w", err)
+			}
 		}
 
 		for _, entity := range parsed.Entities {
@@ -127,6 +155,64 @@ func Seed(ctx context.Context, backend storage.Backend, effective schemapkg.Sche
 		return Result{}, err
 	}
 	return result, nil
+}
+
+type processedImages struct {
+	entityImages map[string]*imagepipeline.Result
+	banner       *imagepipeline.Result
+}
+
+func processSeedImages(parsed parsedCampaign, opts Options) (processedImages, error) {
+	out := processedImages{entityImages: make(map[string]*imagepipeline.Result)}
+	hasImages := parsed.BannerSource != ""
+	for _, entity := range parsed.Entities {
+		if entity.PrimaryImageSource != "" {
+			hasImages = true
+			break
+		}
+	}
+	if !hasImages {
+		return out, nil
+	}
+	if opts.Uploads == nil {
+		return processedImages{}, fmt.Errorf("seed directory references images but no uploads store is configured")
+	}
+	if parsed.BannerSource != "" {
+		result, err := processSeedImage(parsed.BannerSource)
+		if err != nil {
+			return processedImages{}, fmt.Errorf("campaign banner: %w", err)
+		}
+		if err := opts.Uploads.SaveImage(*result); err != nil {
+			return processedImages{}, fmt.Errorf("save campaign banner: %w", err)
+		}
+		out.banner = result
+	}
+	for _, entity := range parsed.Entities {
+		if entity.PrimaryImageSource == "" {
+			continue
+		}
+		result, err := processSeedImage(entity.PrimaryImageSource)
+		if err != nil {
+			return processedImages{}, fmt.Errorf("%s: %w", entity.Path, err)
+		}
+		if err := opts.Uploads.SaveImage(*result); err != nil {
+			return processedImages{}, fmt.Errorf("%s: save image: %w", entity.Path, err)
+		}
+		out.entityImages[comparableName(entity.Name)] = result
+	}
+	return out, nil
+}
+
+func processSeedImage(path string) (*imagepipeline.Result, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read %q: %w", path, err)
+	}
+	result, err := imagepipeline.Process(raw)
+	if err != nil {
+		return nil, fmt.Errorf("process %q: %w", path, err)
+	}
+	return &result, nil
 }
 
 func prepareSeedSession(ctx context.Context, tx storage.Tx, parsed parsedCampaign, path string, opts Options) (storage.Entity, []storage.Entity, bool, error) {

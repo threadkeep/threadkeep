@@ -1,7 +1,8 @@
 CGO_ENABLED ?= 0
 GO_ENV := CGO_ENABLED=$(CGO_ENABLED)
+TEMPL_VERSION := v0.3.1001
 
-.PHONY: dev stop test fmt lint migrate llm-smoke
+.PHONY: dev stop test fmt lint migrate llm-smoke templ templ-watch
 
 dev:
 	$(GO_ENV) go run ./cmd/threadkeep serve
@@ -23,3 +24,9 @@ migrate:
 
 llm-smoke:
 	$(GO_ENV) go run ./cmd/threadkeep llm-smoke
+
+templ:
+	$(GO_ENV) go run github.com/a-h/templ/cmd/templ@$(TEMPL_VERSION) generate
+
+templ-watch:
+	$(GO_ENV) go run github.com/a-h/templ/cmd/templ@$(TEMPL_VERSION) generate --watch

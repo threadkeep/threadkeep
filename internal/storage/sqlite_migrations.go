@@ -163,6 +163,28 @@ CREATE INDEX IF NOT EXISTS idx_knowledge_facts_campaign_id ON knowledge_facts(ca
 ALTER TABLE campaign ADD COLUMN premise TEXT;
 `,
 	},
+	{
+		version: "006_attachments",
+		sql: `
+ALTER TABLE campaign ADD COLUMN image_hash TEXT;
+
+CREATE TABLE IF NOT EXISTS attachments (
+	id INTEGER PRIMARY KEY,
+	campaign_id INTEGER NOT NULL DEFAULT 1,
+	entity_id INTEGER NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
+	kind TEXT NOT NULL,
+	hash TEXT NOT NULL,
+	content_type TEXT NOT NULL,
+	size_bytes INTEGER NOT NULL,
+	created_at TEXT NOT NULL,
+	UNIQUE(entity_id, kind)
+);
+
+CREATE INDEX IF NOT EXISTS idx_attachments_entity_id ON attachments(entity_id);
+CREATE INDEX IF NOT EXISTS idx_attachments_campaign_id ON attachments(campaign_id);
+CREATE INDEX IF NOT EXISTS idx_attachments_hash ON attachments(hash);
+`,
+	},
 }
 
 func (s *SQLite) migrate(ctx context.Context) error {

@@ -105,7 +105,35 @@ type Campaign struct {
 	System        string
 	Premise       string
 	SchemaVersion int
+	ImageHash     string
 	CreatedAt     time.Time
+}
+
+type AttachmentKind string
+
+const (
+	AttachmentKindPrimaryImage AttachmentKind = "primary_image"
+)
+
+type Attachment struct {
+	ID          int64
+	EntityID    int64
+	Kind        AttachmentKind
+	Hash        string
+	ContentType string
+	SizeBytes   int64
+	CreatedAt   time.Time
+}
+
+type AttachmentInput struct {
+	Hash        string
+	ContentType string
+	SizeBytes   int64
+}
+
+type AttachmentFilter struct {
+	EntityID int64
+	Kind     AttachmentKind
 }
 
 type CampaignInput struct {

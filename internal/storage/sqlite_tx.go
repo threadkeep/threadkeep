@@ -88,3 +88,23 @@ func (t *SQLiteTx) UpdateKnowledgeFact(ctx context.Context, id int64, input Know
 func (t *SQLiteTx) DeprecateKnowledgeFact(ctx context.Context, id int64, sessionID int64) error {
 	return deprecateKnowledgeFactTx(ctx, t.tx, id, sessionID)
 }
+
+func (t *SQLiteTx) AttachEntityImage(ctx context.Context, entityID int64, sessionID int64, input AttachmentInput) (Attachment, string, error) {
+	return attachEntityImageTx(ctx, t.tx, entityID, sessionID, input)
+}
+
+func (t *SQLiteTx) GetEntityImage(ctx context.Context, entityID int64) (Attachment, error) {
+	return getEntityImageTx(ctx, t.tx, entityID)
+}
+
+func (t *SQLiteTx) RemoveEntityImage(ctx context.Context, entityID int64, sessionID int64) (string, error) {
+	return removeEntityImageTx(ctx, t.tx, entityID, sessionID)
+}
+
+func (t *SQLiteTx) SetCampaignImage(ctx context.Context, hash string) (string, error) {
+	return setCampaignImageTx(ctx, t.tx, hash)
+}
+
+func (t *SQLiteTx) IsHashReferenced(ctx context.Context, hash string) (bool, error) {
+	return isHashReferencedTx(ctx, t.tx, hash)
+}

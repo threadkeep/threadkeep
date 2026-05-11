@@ -12,6 +12,7 @@ import (
 	"github.com/threadkeep/threadkeep/internal/config"
 	schemapkg "github.com/threadkeep/threadkeep/internal/schema"
 	"github.com/threadkeep/threadkeep/internal/storage"
+	"github.com/threadkeep/threadkeep/internal/uploadstore"
 )
 
 func TestOnboardingCreatesSingleCampaign(t *testing.T) {
@@ -492,6 +493,7 @@ func TestWikiUsesNaturalTypeAndRecentSessionOrdering(t *testing.T) {
 	if !strings.Contains(body[recentIndex:], `href="/entities/session/new">New</a>`) {
 		t.Fatalf("recent sessions missing new-session action:\n%s", body)
 	}
+	assertAppearsInOrder(t, body[recentIndex:], "<th>Number</th>", "<th>Name</th>", "<th>Date</th>")
 	assertAppearsInOrder(t, body[recentIndex:], "Ambush", "Meeting", "Arrival")
 	if strings.Contains(body[recentIndex:], initialSession.Name) {
 		t.Fatalf("recent sessions should hide manual sessions:\n%s", body)
@@ -500,6 +502,7 @@ func TestWikiUsesNaturalTypeAndRecentSessionOrdering(t *testing.T) {
 	if activeIndex == -1 {
 		t.Fatalf("wiki body missing active threads:\n%s", body)
 	}
+	assertAppearsInOrder(t, body[activeIndex:recentIndex], "<th>Name</th>", "<th>Status</th>", "<th>Priority</th>")
 	for _, want := range []string{"The Inheritance", "Advancing", "High"} {
 		if !strings.Contains(body[activeIndex:recentIndex], want) {
 			t.Fatalf("active threads missing %q:\n%s", want, body)
@@ -634,10 +637,13 @@ func TestFormPolishLabelsAndCancelTargets(t *testing.T) {
 		t.Fatalf("new npc status = %d", rec.Code)
 	}
 	body := rec.Body.String()
-	for _, want := range []string{"DM Notes", "Name Known", `href="/wiki">Back to wiki`} {
+	for _, want := range []string{"DM Notes", "Name Known"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("new form body missing %q:\n%s", want, body)
 		}
+	}
+	if strings.Contains(body, "Back to wiki") {
+		t.Fatalf("new form should not render wiki back action:\n%s", body)
 	}
 
 	npc := createEntityForTest(t, ctx, store, storage.EntityTypeNPC, "Mira Tannen", "in_hiding")
@@ -818,6 +824,8 @@ func TestHTMXWorkspaceShellAndStaticAsset(t *testing.T) {
 		`<div class="browse-row">`,
 		`href="/entities/npc">NPC</a>`,
 		`<h2>Active Threads</h2>`,
+		`.home-index-table td {`,
+		`.home-index-table tbody td {`,
 		`<h2>Recent Activity</h2>`,
 		`:root[data-theme="dark"]`,
 		`.table tr:last-child th, .table tr:last-child td { border-bottom: 0; }`,
@@ -941,7 +949,8 @@ func newTestApp(t *testing.T, ctx context.Context) (*http.ServeMux, storage.Back
 	if err != nil {
 		t.Fatalf("load schema: %v", err)
 	}
-	store, err := storage.OpenSQLiteWithSchema(ctx, t.TempDir()+"/threadkeep.db", effective)
+	dir := t.TempDir()
+	store, err := storage.OpenSQLiteWithSchema(ctx, dir+"/threadkeep.db", effective)
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
@@ -964,7 +973,8 @@ func newTestApp(t *testing.T, ctx context.Context) (*http.ServeMux, storage.Back
 	if err != nil {
 		t.Fatalf("new auth manager: %v", err)
 	}
-	New(store, effective, manager).RegisterRoutes(mux)
+	uploads := uploadstore.New(dir + "/uploads")
+	New(store, effective, manager, uploads).RegisterRoutes(mux)
 	return mux, store, manager
 }
 

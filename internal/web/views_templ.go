@@ -42,7 +42,7 @@ func Layout(data PageData, authed bool) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, " - Threadkeep</title><script>\n\t\t\t\t(function() {\n\t\t\t\t\tvar key = \"threadkeep.theme\";\n\t\t\t\t\tvar root = document.documentElement;\n\t\t\t\t\tfunction systemTheme() {\n\t\t\t\t\t\treturn window.matchMedia && window.matchMedia(\"(prefers-color-scheme: dark)\").matches ? \"dark\" : \"light\";\n\t\t\t\t\t}\n\t\t\t\t\tfunction storedTheme() {\n\t\t\t\t\t\ttry {\n\t\t\t\t\t\t\treturn window.localStorage.getItem(key) || \"\";\n\t\t\t\t\t\t} catch (err) {\n\t\t\t\t\t\t\treturn \"\";\n\t\t\t\t\t\t}\n\t\t\t\t\t}\n\t\t\t\t\tfunction applyTheme(theme) {\n\t\t\t\t\t\tif (theme !== \"dark\" && theme !== \"light\") {\n\t\t\t\t\t\t\ttheme = systemTheme();\n\t\t\t\t\t\t}\n\t\t\t\t\t\troot.setAttribute(\"data-theme\", theme);\n\t\t\t\t\t\troot.style.colorScheme = theme;\n\t\t\t\t\t\treturn theme;\n\t\t\t\t\t}\n\t\t\t\t\tfunction syncThemeButtons() {\n\t\t\t\t\t\tvar theme = root.getAttribute(\"data-theme\") || applyTheme(storedTheme());\n\t\t\t\t\t\tvar next = theme === \"dark\" ? \"Light\" : \"Dark\";\n\t\t\t\t\t\tdocument.querySelectorAll(\"[data-theme-toggle]\").forEach(function(button) {\n\t\t\t\t\t\t\tbutton.textContent = next;\n\t\t\t\t\t\t\tbutton.setAttribute(\"aria-label\", \"Switch to \" + next.toLowerCase() + \" mode\");\n\t\t\t\t\t\t\tbutton.setAttribute(\"title\", \"Switch to \" + next.toLowerCase() + \" mode\");\n\t\t\t\t\t\t});\n\t\t\t\t\t}\n\t\t\t\t\tapplyTheme(storedTheme());\n\t\t\t\t\tdocument.addEventListener(\"click\", function(event) {\n\t\t\t\t\t\tvar target = event.target;\n\t\t\t\t\t\tif (!(target instanceof Element)) {\n\t\t\t\t\t\t\treturn;\n\t\t\t\t\t\t}\n\t\t\t\t\t\tvar button = target.closest(\"[data-theme-toggle]\");\n\t\t\t\t\t\tif (!button) {\n\t\t\t\t\t\t\treturn;\n\t\t\t\t\t\t}\n\t\t\t\t\t\tevent.preventDefault();\n\t\t\t\t\t\tvar next = root.getAttribute(\"data-theme\") === \"dark\" ? \"light\" : \"dark\";\n\t\t\t\t\t\ttry {\n\t\t\t\t\t\t\twindow.localStorage.setItem(key, next);\n\t\t\t\t\t\t} catch (err) {}\n\t\t\t\t\t\tapplyTheme(next);\n\t\t\t\t\t\tsyncThemeButtons();\n\t\t\t\t\t});\n\t\t\t\t\tdocument.addEventListener(\"DOMContentLoaded\", syncThemeButtons);\n\t\t\t\t\tdocument.addEventListener(\"htmx:afterSwap\", syncThemeButtons);\n\t\t\t\t})();\n\t\t\t</script><script src=\"/static/htmx.min.js\" defer></script><style>\n\t\t\t\t\t:root {\n\t\t\t\t\t\tcolor-scheme: light;\n\t\t\t\t\t\t--font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif;\n\t\t\t\t\t\t--font-serif: \"Source Serif 4\", \"Iowan Old Style\", \"Palatino Linotype\", Georgia, serif;\n\t\t\t\t\t\t--font-mono: \"JetBrains Mono\", \"IBM Plex Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;\n\t\t\t\t\t\t--space-1: 4px;\n\t\t\t\t\t\t--space-2: 8px;\n\t\t\t\t\t\t--space-3: 12px;\n\t\t\t\t\t\t--space-4: 16px;\n\t\t\t\t\t\t--space-5: 24px;\n\t\t\t\t\t\t--space-6: 32px;\n\t\t\t\t\t\t--space-7: 48px;\n\t\t\t\t\t\t--radius: 6px;\n\t\t\t\t\t\t--content-wide: 1180px;\n\t\t\t\t\t\t--content-prose: 720px;\n\t\t\t\t\t\t--bg: #f5f0e6;\n\t\t\t\t\t\t--panel: #fbf6ec;\n\t\t\t\t\t\t--surface: #f0e8d9;\n\t\t\t\t\t\t--surface-subtle: #f8f2e8;\n\t\t\t\t\t\t--input: #fffaf1;\n\t\t\t\t\t\t--text: #2a2520;\n\t\t\t\t\t\t--muted: #7a7164;\n\t\t\t\t\t\t--line: #d9d0bf;\n\t\t\t\t\t\t--line-strong: #c7bba6;\n\t\t\t\t\t\t--accent: #476f61;\n\t\t\t\t\t\t--accent-strong: #3f6658;\n\t\t\t\t\t\t--accent-soft: #e2ece6;\n\t\t\t\t\t\t--accent-line: #89a99b;\n\t\t\t\t\t\t--accent-ink: #fbf6ec;\n\t\t\t\t\t\t--link: #3f6658;\n\t\t\t\t\t\t--link-underline: #89a99b;\n\t\t\t\t\t\t--link-hover-bg: #e2ece6;\n\t\t\t\t\t\t--focus: #476f61;\n\t\t\t\t\t\t--danger: #8a4c44;\n\t\t\t\t\t\t--danger-ink: #fbf6ec;\n\t\t\t\t\t\t--warning: #8f6930;\n\t\t\t\t\t\t--error-bg: #f4e2dd;\n\t\t\t\t\t\t--error-border: #b9857a;\n\t\t\t\t\t\t--error-text: #66342d;\n\t\t\t\t\t\t--archive-bg: #eee1c7;\n\t\t\t\t\t\t--archive-border: #b8965a;\n\t\t\t\t\t\t--archive-text: #5d4721;\n\t\t\t\t\t\t--shadow-card: 0 1px 2px rgb(42 37 32 / 0.08);\n\t\t\t\t\t\t--secondary-bg: #f8f2e8;\n\t\t\t\t\t\t--secondary-border: #b9ad98;\n\t\t\t\t\t}\n\t\t\t\t\t:root[data-theme=\"dark\"] {\n\t\t\t\t\t\tcolor-scheme: dark;\n\t\t\t\t\t\t--bg: #1a1816;\n\t\t\t\t\t\t--panel: #23201c;\n\t\t\t\t\t\t--surface: #2a2621;\n\t\t\t\t\t\t--surface-subtle: #201d19;\n\t\t\t\t\t\t--input: #1f1c18;\n\t\t\t\t\t\t--text: #e8e2d6;\n\t\t\t\t\t\t--muted: #9a9182;\n\t\t\t\t\t\t--line: #34302a;\n\t\t\t\t\t\t--line-strong: #494137;\n\t\t\t\t\t\t--accent: #7fa896;\n\t\t\t\t\t\t--accent-strong: #a7c8ba;\n\t\t\t\t\t\t--accent-soft: #263932;\n\t\t\t\t\t\t--accent-line: #5f8777;\n\t\t\t\t\t\t--accent-ink: #151311;\n\t\t\t\t\t\t--link: #a7c8ba;\n\t\t\t\t\t\t--link-underline: #5f8777;\n\t\t\t\t\t\t--link-hover-bg: #263932;\n\t\t\t\t\t\t--focus: #7fa896;\n\t\t\t\t\t\t--danger: #b06b62;\n\t\t\t\t\t\t--danger-ink: #1a1816;\n\t\t\t\t\t\t--warning: #b8965a;\n\t\t\t\t\t\t--error-bg: #321f1b;\n\t\t\t\t\t\t--error-border: #8b5b52;\n\t\t\t\t\t\t--error-text: #f0d1ca;\n\t\t\t\t\t\t--archive-bg: #2f2718;\n\t\t\t\t\t\t--archive-border: #8f7445;\n\t\t\t\t\t\t--archive-text: #dfc891;\n\t\t\t\t\t\t--shadow-card: none;\n\t\t\t\t\t\t--secondary-bg: transparent;\n\t\t\t\t\t\t--secondary-border: var(--line-strong);\n\t\t\t\t\t}\n\t\t\t\t\t* { box-sizing: border-box; }\n\t\t\t\t\tbody {\n\t\t\t\t\t\tmargin: 0;\n\t\t\t\t\t\tbackground: var(--bg);\n\t\t\t\t\t\tcolor: var(--text);\n\t\t\t\t\t\tfont-family: var(--font-sans);\n\t\t\t\t\t\tfont-size: 16px;\n\t\t\t\t\t\tline-height: 1.45;\n\t\t\t\t\t\ttext-rendering: optimizeLegibility;\n\t\t\t\t\t}\n\t\t\t\t\ta {\n\t\t\t\t\t\tcolor: var(--link);\n\t\t\t\t\t\ttext-decoration-color: var(--link-underline);\n\t\t\t\t\t\ttext-decoration-thickness: 1px;\n\t\t\t\t\t\ttext-underline-offset: 3px;\n\t\t\t\t\t\ttransition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, text-decoration-color 150ms ease;\n\t\t\t\t\t}\n\t\t\t\t\ta:hover {\n\t\t\t\t\t\tbackground: var(--link-hover-bg);\n\t\t\t\t\t\ttext-decoration-color: var(--accent-strong);\n\t\t\t\t\t}\n\t\t\t\t\t::selection {\n\t\t\t\t\t\tbackground: var(--accent-soft);\n\t\t\t\t\t\tcolor: var(--text);\n\t\t\t\t\t}\n\t\t\t\t\theader {\n\t\t\t\t\t\tborder-bottom: 1px solid var(--line);\n\t\t\t\t\t\tbackground: var(--panel);\n\t\t\t\t\t}\n\t\t\t\t\t.header-inner {\n\t\t\t\t\t\tmax-width: var(--content-wide);\n\t\t\t\t\t\tmargin: 0 auto;\n\t\t\t\t\t\tpadding: var(--space-4) var(--space-5);\n\t\t\t\t\t\tdisplay: flex;\n\t\t\t\t\t\talign-items: center;\n\t\t\t\t\t\tjustify-content: space-between;\n\t\t\t\t\t\tgap: var(--space-4);\n\t\t\t\t\t}\n\t\t\t\t\t.brand {\n\t\t\t\t\t\tfont-family: var(--font-serif);\n\t\t\t\t\t\tfont-size: 20px;\n\t\t\t\t\t\tfont-weight: 700;\n\t\t\t\t\t\tletter-spacing: 0;\n\t\t\t\t\t\tcolor: var(--text);\n\t\t\t\t\t\ttext-decoration: none;\n\t\t\t\t\t}\n\t\t\t\t\t.brand:hover { background: transparent; color: var(--text); }\n\t\t\t\t\tnav { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; }\n\t\t\t\t\tnav a, .new-menu summary {\n\t\t\t\t\t\tcolor: var(--muted);\n\t\t\t\t\t\tfont-size: 14px;\n\t\t\t\t\t\ttext-decoration: none;\n\t\t\t\t\t\tborder-left: 2px solid transparent;\n\t\t\t\t\t\tpadding-left: var(--space-2);\n\t\t\t\t\t}\n\t\t\t\t\tnav a:hover, .new-menu summary:hover {\n\t\t\t\t\t\tbackground: var(--accent-soft);\n\t\t\t\t\t\tborder-left-color: var(--accent-line);\n\t\t\t\t\t\tcolor: var(--text);\n\t\t\t\t\t}\n\t\t\t\t\t.new-menu {\n\t\t\t\t\t\tposition: relative;\n\t\t\t\t\t}\n\t\t\t\t\t.new-menu summary {\n\t\t\t\t\t\tcursor: pointer;\n\t\t\t\t\t\tdisplay: inline-flex;\n\t\t\t\t\t\talign-items: center;\n\t\t\t\t\t\tlist-style: none;\n\t\t\t\t\t\tmin-height: 28px;\n\t\t\t\t\t}\n\t\t\t\t\t.new-menu summary::-webkit-details-marker {\n\t\t\t\t\t\tdisplay: none;\n\t\t\t\t\t}\n\t\t\t\t\t.new-menu[open] summary {\n\t\t\t\t\t\tbackground: var(--accent-soft);\n\t\t\t\t\t\tborder-left-color: var(--accent-line);\n\t\t\t\t\t\tcolor: var(--text);\n\t\t\t\t\t}\n\t\t\t\t\t.new-menu-items {\n\t\t\t\t\t\tposition: absolute;\n\t\t\t\t\t\tright: 0;\n\t\t\t\t\t\ttop: calc(100% + var(--space-2));\n\t\t\t\t\t\tz-index: 10;\n\t\t\t\t\t\tmin-width: 190px;\n\t\t\t\t\t\tpadding: var(--space-2);\n\t\t\t\t\t\tbackground: var(--panel);\n\t\t\t\t\t\tborder: 1px solid var(--line);\n\t\t\t\t\t\tborder-radius: var(--radius);\n\t\t\t\t\t\tbox-shadow: var(--shadow-card);\n\t\t\t\t\t}\n\t\t\t\t\t.new-menu-items a {\n\t\t\t\t\t\tdisplay: block;\n\t\t\t\t\t\tpadding: var(--space-2) var(--space-3);\n\t\t\t\t\t\tcolor: var(--text);\n\t\t\t\t\t\tborder-left-color: transparent;\n\t\t\t\t\t}\n\t\t\t\t\t.header-actions { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; justify-content: flex-end; }\n\t\t\t\t\t.theme-toggle { min-width: 64px; }\n\t\t\t\t\tmain {\n\t\t\t\t\t\tmax-width: var(--content-wide);\n\t\t\t\t\t\tmargin: 0 auto;\n\t\t\t\t\t\tpadding: var(--space-6) var(--space-5) var(--space-7);\n\t\t\t\t\t}\n\t\t\t\t\t.page-head {\n\t\t\t\t\t\tdisplay: flex;\n\t\t\t\t\t\talign-items: flex-start;\n\t\t\t\t\t\tjustify-content: space-between;\n\t\t\t\t\t\tgap: var(--space-5);\n\t\t\t\t\t\tmargin-bottom: var(--space-5);\n\t\t\t\t\t}\n\t\t\t\t\t.campaign-head {\n\t\t\t\t\t\tmargin-bottom: var(--space-3);\n\t\t\t\t\t}\n\t\t\t\t\th1, h2, h3 {\n\t\t\t\t\t\tmargin: 0;\n\t\t\t\t\t\tletter-spacing: 0;\n\t\t\t\t\t\tfont-family: var(--font-serif);\n\t\t\t\t\t\tcolor: var(--text);\n\t\t\t\t\t}\n\t\t\t\t\th1 { font-size: 32px; line-height: 1.15; font-weight: 700; }\n\t\t\t\t\th2 { font-size: 21px; line-height: 1.25; font-weight: 600; margin-bottom: var(--space-3); }\n\t\t\t\t\th3 { font-size: 16px; line-height: 1.3; font-weight: 600; }\n\t\t\t\t\tp { margin-top: 0; }\n\t\t\t\t\t.muted { color: var(--muted); }\n\t\t\t\t\t.small { font-size: 13px; }\n\t\t\t\t\t.grid {\n\t\t\t\t\t\tdisplay: grid;\n\t\t\t\t\t\tgrid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);\n\t\t\t\t\t\tgap: var(--space-5);\n\t\t\t\t\t\talign-items: start;\n\t\t\t\t\t}\n\t\t\t\t\t.panel {\n\t\t\t\t\t\tbackground: var(--panel);\n\t\t\t\t\t\tborder: 1px solid var(--line);\n\t\t\t\t\t\tborder-radius: var(--radius);\n\t\t\t\t\t\tbox-shadow: var(--shadow-card);\n\t\t\t\t\t}\n\t\t\t\t\t.entity-group { margin-bottom: var(--space-4); }\n\t\t\t\t\t.panel-body { padding: var(--space-5); }\n\t\t\t\t\t.entity-group .panel-body { padding: var(--space-6); }\n\t\t\t\t\t.entity-group h2 { font-size: 22px; }\n\t\t\t\t\t.home-card { margin-bottom: 0; }\n\t\t\t\t\taside.panel .panel-body + .panel-body { border-top: 1px solid var(--line); }\n\t\t\t\t\t.section-head {\n\t\t\t\t\t\tdisplay: flex;\n\t\t\t\t\t\talign-items: center;\n\t\t\t\t\t\tjustify-content: space-between;\n\t\t\t\t\t\tgap: var(--space-3);\n\t\t\t\t\t\tmargin-bottom: var(--space-3);\n\t\t\t\t\t}\n\t\t\t\t\t.section-head h2 {\n\t\t\t\t\t\tmargin-bottom: 0;\n\t\t\t\t\t}\n\t\t\t\t\t.table {\n\t\t\t\t\t\twidth: 100%;\n\t\t\t\t\t\tborder-collapse: collapse;\n\t\t\t\t\t\tfont-size: 15px;\n\t\t\t\t\t}\n\t\t\t\t\t.table th, .table td {\n\t\t\t\t\t\tpadding: var(--space-3) var(--space-3);\n\t\t\t\t\t\tborder-bottom: 1px solid var(--line);\n\t\t\t\t\t\ttext-align: left;\n\t\t\t\t\t\tvertical-align: top;\n\t\t\t\t\t\theight: 44px;\n\t\t\t\t\t}\n\t\t\t\t\t.table th {\n\t\t\t\t\t\tfont-size: 12px;\n\t\t\t\t\t\ttext-transform: uppercase;\n\t\t\t\t\t\tcolor: var(--muted);\n\t\t\t\t\t\tfont-weight: 700;\n\t\t\t\t\t\tletter-spacing: 0;\n\t\t\t\t\t}\n\t\t\t\t\t.table tr:last-child th, .table tr:last-child td { border-bottom: 0; }\n\t\t\t\t\t.entity-index-page {\n\t\t\t\t\t\tmax-width: var(--content-wide);\n\t\t\t\t\t\tmargin: 0 auto;\n\t\t\t\t\t}\n\t\t\t\t\t.index-count {\n\t\t\t\t\t\tmargin: var(--space-2) 0 0;\n\t\t\t\t\t\tcolor: var(--muted);\n\t\t\t\t\t}\n\t\t\t\t\t.index-table-wrap {\n\t\t\t\t\t\toverflow-x: auto;\n\t\t\t\t\t}\n\t\t\t\t\t.index-table th:first-child, .index-table td:first-child {\n\t\t\t\t\t\tpadding-left: 0;\n\t\t\t\t\t}\n\t\t\t\t\t.index-table th:last-child, .index-table td:last-child {\n\t\t\t\t\t\tpadding-right: 0;\n\t\t\t\t\t}\n\t\t\t\t\t.index-table tbody tr:hover td {\n\t\t\t\t\t\tbackground: var(--surface-subtle);\n\t\t\t\t\t}\n\t\t\t\t\t.index-cell-muted {\n\t\t\t\t\t\tcolor: var(--muted);\n\t\t\t\t\t\tfont-size: 14px;\n\t\t\t\t\t}\n\t\t\t\t\t.count-list {\n\t\t\t\t\t\tdisplay: grid;\n\t\t\t\t\t\tgap: var(--space-1);\n\t\t\t\t\t\tmargin: 0;\n\t\t\t\t\t}\n\t\t\t\t\t.count-row {\n\t\t\t\t\t\tdisplay: flex;\n\t\t\t\t\t\talign-items: baseline;\n\t\t\t\t\t\tjustify-content: space-between;\n\t\t\t\t\t\tgap: var(--space-4);\n\t\t\t\t\t\tmin-height: 32px;\n\t\t\t\t\t\tline-height: 1.55;\n\t\t\t\t\t}\n\t\t\t\t\t.count-row dt {\n\t\t\t\t\t\tcolor: var(--muted);\n\t\t\t\t\t\tfont-size: 14px;\n\t\t\t\t\t}\n\t\t\t\t\t.count-row dd {\n\t\t\t\t\t\tmargin: 0;\n\t\t\t\t\t\tcolor: var(--text);\n\t\t\t\t\t\tfont-family: var(--font-serif);\n\t\t\t\t\t\tfont-size: 18px;\n\t\t\t\t\t\tfont-weight: 600;\n\t\t\t\t\t\tline-height: 1.2;\n\t\t\t\t\t\ttext-align: right;\n\t\t\t\t\t\tmin-width: 2ch;\n\t\t\t\t\t}\n\t\t\t\t\t.browse-list {\n\t\t\t\t\t\tdisplay: grid;\n\t\t\t\t\t\tgap: var(--space-1);\n\t\t\t\t\t}\n\t\t\t\t\t.browse-row {\n\t\t\t\t\t\tdisplay: flex;\n\t\t\t\t\t\talign-items: baseline;\n\t\t\t\t\t\tjustify-content: space-between;\n\t\t\t\t\t\tgap: var(--space-4);\n\t\t\t\t\t\tmin-height: 32px;\n\t\t\t\t\t\tline-height: 1.55;\n\t\t\t\t\t}\n\t\t\t\t\t.browse-list a {\n\t\t\t\t\t\tborder-left: 0;\n\t\t\t\t\t\tcolor: var(--link);\n\t\t\t\t\t\tfont-size: 14px;\n\t\t\t\t\t\tpadding-left: 0;\n\t\t\t\t\t\ttext-decoration: underline;\n\t\t\t\t\t\ttext-decoration-color: var(--link-underline);\n\t\t\t\t\t\tjustify-self: start;\n\t\t\t\t\t}\n\t\t\t\t\t.browse-list a:hover {\n\t\t\t\t\t\tbackground: var(--link-hover-bg);\n\t\t\t\t\t\tborder-left-color: transparent;\n\t\t\t\t\t\tcolor: var(--link);\n\t\t\t\t\t\ttext-decoration-color: var(--accent-strong);\n\t\t\t\t\t}\n\t\t\t\t\t.browse-row span {\n\t\t\t\t\t\tcolor: var(--muted);\n\t\t\t\t\t\tfont-size: 13px;\n\t\t\t\t\t\tline-height: 1.4;\n\t\t\t\t\t\ttext-align: right;\n\t\t\t\t\t\tmin-width: 2ch;\n\t\t\t\t\t}\n\t\t\t\t\t.home-document {\n\t\t\t\t\t\tdisplay: grid;\n\t\t\t\t\t\tgap: var(--space-6);\n\t\t\t\t\t}\n\t\t\t\t\t.campaign-summary {\n\t\t\t\t\t\tmargin-bottom: var(--space-6);\n\t\t\t\t\t}\n\t\t\t\t\t.campaign-summary .prose {\n\t\t\t\t\t\tmax-width: none;\n\t\t\t\t\t}\n\t\t\t\t\t.home-list {\n\t\t\t\t\t\tdisplay: grid;\n\t\t\t\t\t\tgap: var(--space-3);\n\t\t\t\t\t\tmargin: 0;\n\t\t\t\t\t}\n\t\t\t\t\t.home-list-row {\n\t\t\t\t\t\tdisplay: grid;\n\t\t\t\t\t\tgrid-template-columns: minmax(0, 1fr) auto;\n\t\t\t\t\t\tgap: var(--space-4);\n\t\t\t\t\t\talign-items: baseline;\n\t\t\t\t\t}\n\t\t\t\t\t.home-list-row a {\n\t\t\t\t\t\tfont-family: var(--font-serif);\n\t\t\t\t\t\tfont-size: 17px;\n\t\t\t\t\t\tcolor: var(--text);\n\t\t\t\t\t\tjustify-self: start;\n\t\t\t\t\t}\n\t\t\t\t\t.home-list-row .meta {\n\t\t\t\t\t\tcolor: var(--muted);\n\t\t\t\t\t\tfont-size: 13px;\n\t\t\t\t\t\ttext-align: right;\n\t\t\t\t\t}\n\t\t\t\t\t.home-grid-row {\n\t\t\t\t\t\tdisplay: flex;\n\t\t\t\t\t\talign-items: baseline;\n\t\t\t\t\t\tgap: var(--space-4);\n\t\t\t\t\t}\n\t\t\t\t\t.home-grid-cell {\n\t\t\t\t\t\tflex: 0 0 auto;\n\t\t\t\t\t\tmin-width: 0;\n\t\t\t\t\t}\n\t\t\t\t\t.home-grid-cell-name {\n\t\t\t\t\t\tflex: 1 1 auto;\n\t\t\t\t\t}\n\t\t\t\t\t.home-grid-cell-number {\n\t\t\t\t\t\tmin-width: 2ch;\n\t\t\t\t\t\tfont-family: var(--font-serif);\n\t\t\t\t\t}\n\t\t\t\t\t.home-grid-cell a {\n\t\t\t\t\t\tfont-family: var(--font-serif);\n\t\t\t\t\t\tfont-size: 17px;\n\t\t\t\t\t\tcolor: var(--text);\n\t\t\t\t\t}\n\t\t\t\t\t.section-link {\n\t\t\t\t\t\tdisplay: inline-block;\n\t\t\t\t\t\tmargin-top: var(--space-4);\n\t\t\t\t\t\tfont-size: 14px;\n\t\t\t\t\t}\n\t\t\t\t\t.activity-list {\n\t\t\t\t\t\tdisplay: grid;\n\t\t\t\t\t\tgap: var(--space-3);\n\t\t\t\t\t\tmargin: 0;\n\t\t\t\t\t}\n\t\t\t\t\t.activity-item {\n\t\t\t\t\t\tdisplay: grid;\n\t\t\t\t\t\tgap: 2px;\n\t\t\t\t\t}\n\t\t\t\t\t.activity-item a {\n\t\t\t\t\t\tcolor: var(--text);\n\t\t\t\t\t\tfont-family: var(--font-serif);\n\t\t\t\t\t\tfont-size: 15px;\n\t\t\t\t\t\tjustify-self: start;\n\t\t\t\t\t}\n\t\t\t\t\t.activity-item span {\n\t\t\t\t\t\tcolor: var(--muted);\n\t\t\t\t\t\tfont-size: 13px;\n\t\t\t\t\t}\n\t\t\t\t\t.actions { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }\n\t\t\t\t\t.button, button {\n\t\t\t\t\t\tappearance: none;\n\t\t\t\t\t\tborder: 1px solid var(--line);\n\t\t\t\t\t\tborder-radius: 4px;\n\t\t\t\t\t\tbackground: var(--accent);\n\t\t\t\t\t\tcolor: var(--accent-ink);\n\t\t\t\t\t\tpadding: 5px 9px;\n\t\t\t\t\t\tfont-family: var(--font-serif);\n\t\t\t\t\t\tfont-size: 15px;\n\t\t\t\t\t\tfont-weight: 600;\n\t\t\t\t\t\tline-height: 1.15;\n\t\t\t\t\t\ttext-decoration: none;\n\t\t\t\t\t\tcursor: pointer;\n\t\t\t\t\t\tdisplay: inline-flex;\n\t\t\t\t\t\talign-items: center;\n\t\t\t\t\t\tjustify-content: center;\n\t\t\t\t\t\tmin-height: 30px;\n\t\t\t\t\t\ttransition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;\n\t\t\t\t\t}\n\t\t\t\t\t.button:hover, button:hover {\n\t\t\t\t\t\tbackground: var(--accent-strong);\n\t\t\t\t\t\tborder-color: var(--line);\n\t\t\t\t\t\tcolor: var(--accent-ink);\n\t\t\t\t\t}\n\t\t\t\t\t.button.secondary, button.secondary {\n\t\t\t\t\t\tbackground: var(--secondary-bg);\n\t\t\t\t\t\tborder-color: var(--line);\n\t\t\t\t\t\tcolor: var(--text);\n\t\t\t\t\t}\n\t\t\t\t\t.button.secondary:hover, button.secondary:hover {\n\t\t\t\t\t\tbackground: var(--accent-soft);\n\t\t\t\t\t\tborder-color: var(--line);\n\t\t\t\t\t\tcolor: var(--text);\n\t\t\t\t\t}\n\t\t\t\t\t.button.danger, button.danger {\n\t\t\t\t\t\tbackground: var(--danger);\n\t\t\t\t\t\tborder-color: var(--line);\n\t\t\t\t\t\tcolor: var(--danger-ink);\n\t\t\t\t\t}\n\t\t\t\t\t.button.danger:hover, button.danger:hover { background: var(--danger); border-color: var(--line); color: var(--danger-ink); }\n\t\t\t\t\ta:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {\n\t\t\t\t\t\toutline: 2px solid var(--focus);\n\t\t\t\t\t\toutline-offset: 2px;\n\t\t\t\t\t}\n\t\t\t\t\tform.inline { display: inline; }\n\t\t\t\t\t.form {\n\t\t\t\t\t\tdisplay: grid;\n\t\t\t\t\t\tgap: var(--space-5);\n\t\t\t\t\t}\n\t\t\t\t\t.field {\n\t\t\t\t\t\tdisplay: grid;\n\t\t\t\t\t\tgap: var(--space-2);\n\t\t\t\t\t}\n\t\t\t\t\t.field-row {\n\t\t\t\t\t\tdisplay: grid;\n\t\t\t\t\t\tgrid-template-columns: repeat(auto-fit, minmax(220px, 1fr));\n\t\t\t\t\t\tgap: var(--space-4);\n\t\t\t\t\t}\n\t\t\t\t\tlabel {\n\t\t\t\t\t\tfont-size: 13px;\n\t\t\t\t\t\tfont-weight: 700;\n\t\t\t\t\t\tcolor: var(--text);\n\t\t\t\t\t}\n\t\t\t\t\tinput[type=\"text\"], input[type=\"password\"], input[type=\"number\"], input[type=\"date\"], select, textarea {\n\t\t\t\t\t\twidth: 100%;\n\t\t\t\t\t\tborder: 0;\n\t\t\t\t\t\tborder-bottom: 1px solid var(--line-strong);\n\t\t\t\t\t\tborder-radius: 0;\n\t\t\t\t\t\tbackground: transparent;\n\t\t\t\t\t\tcolor: var(--text);\n\t\t\t\t\t\tfont-family: var(--font-sans);\n\t\t\t\t\t\tfont-size: 16px;\n\t\t\t\t\t\tline-height: 1.4;\n\t\t\t\t\t\tpadding: 5px 0 6px;\n\t\t\t\t\t\ttransition: background-color 150ms ease, border-color 150ms ease;\n\t\t\t\t\t}\n\t\t\t\t\tinput[type=\"text\"]:hover, input[type=\"password\"]:hover, input[type=\"number\"]:hover, input[type=\"date\"]:hover, select:hover, textarea:hover {\n\t\t\t\t\t\tbackground: var(--surface-subtle);\n\t\t\t\t\t\tborder-bottom-color: var(--accent-line);\n\t\t\t\t\t}\n\t\t\t\t\tinput[type=\"text\"]:focus, input[type=\"password\"]:focus, input[type=\"number\"]:focus, input[type=\"date\"]:focus, select:focus, textarea:focus {\n\t\t\t\t\t\tborder-bottom-color: var(--accent);\n\t\t\t\t\t}\n\t\t\t\t\tinput::placeholder, textarea::placeholder {\n\t\t\t\t\t\tcolor: var(--muted);\n\t\t\t\t\t\topacity: 0.72;\n\t\t\t\t\t}\n\t\t\t\t\t.select-control {\n\t\t\t\t\t\tposition: relative;\n\t\t\t\t\t\tdisplay: block;\n\t\t\t\t\t}\n\t\t\t\t\t.select-control select {\n\t\t\t\t\t\tappearance: none;\n\t\t\t\t\t\t-webkit-appearance: none;\n\t\t\t\t\t\tcursor: pointer;\n\t\t\t\t\t\tpadding-right: var(--space-6);\n\t\t\t\t\t}\n\t\t\t\t\t.select-control select::-ms-expand {\n\t\t\t\t\t\tdisplay: none;\n\t\t\t\t\t}\n\t\t\t\t\t.select-chevron {\n\t\t\t\t\t\tposition: absolute;\n\t\t\t\t\t\tright: 2px;\n\t\t\t\t\t\ttop: 50%;\n\t\t\t\t\t\tcolor: var(--muted);\n\t\t\t\t\t\tfont-size: 14px;\n\t\t\t\t\t\tline-height: 1;\n\t\t\t\t\t\tpointer-events: none;\n\t\t\t\t\t\ttransform: translateY(-50%);\n\t\t\t\t\t}\n\t\t\t\t\t.select-control:hover .select-chevron, .select-control select:focus + .select-chevron {\n\t\t\t\t\t\tcolor: var(--accent-strong);\n\t\t\t\t\t}\n\t\t\t\t\ttextarea {\n\t\t\t\t\t\tfont-family: var(--font-serif);\n\t\t\t\t\t\tline-height: 1.6;\n\t\t\t\t\t\tresize: vertical;\n\t\t\t\t\t\tmin-height: 4.8em;\n\t\t\t\t\t}\n\t\t\t\t\tinput[type=\"checkbox\"] { accent-color: var(--accent); }\n\t\t\t\t\t.check {\n\t\t\t\t\t\tdisplay: flex;\n\t\t\t\t\t\tgap: var(--space-2);\n\t\t\t\t\t\talign-items: center;\n\t\t\t\t\t\tmin-height: 40px;\n\t\t\t\t\t}\n\t\t\t\t\t.error {\n\t\t\t\t\t\tborder: 1px solid var(--error-border);\n\t\t\t\t\t\tbackground: var(--error-bg);\n\t\t\t\t\t\tcolor: var(--error-text);\n\t\t\t\t\t\tpadding: var(--space-3);\n\t\t\t\t\t\tborder-radius: var(--radius);\n\t\t\t\t\t}\n\t\t\t\t\t.status-text {\n\t\t\t\t\t\tcolor: var(--text);\n\t\t\t\t\t\tfont-family: var(--font-sans);\n\t\t\t\t\t\tfont-size: 14px;\n\t\t\t\t\t}\n\t\t\t\t\t.status-muted { color: var(--muted); }\n\t\t\t\t\t.status-uncertain, .status-hidden {\n\t\t\t\t\t\tcolor: var(--muted);\n\t\t\t\t\t\tfont-style: italic;\n\t\t\t\t\t}\n\t\t\t\t\t.retired-link {\n\t\t\t\t\t\tcolor: var(--muted);\n\t\t\t\t\t\tfont-style: italic;\n\t\t\t\t\t\ttext-decoration-color: var(--line-strong);\n\t\t\t\t\t}\n\t\t\t\t\t.entity-detail, .entity-form-page {\n\t\t\t\t\t\tmax-width: var(--content-prose);\n\t\t\t\t\t\tmargin: 0 auto;\n\t\t\t\t\t}\n\t\t\t\t\t.entity-detail .page-head, .entity-form-page .page-head {\n\t\t\t\t\t\tmargin-bottom: var(--space-6);\n\t\t\t\t\t}\n\t\t\t\t\t.entity-kicker {\n\t\t\t\t\t\tmargin: var(--space-2) 0 0;\n\t\t\t\t\t\tcolor: var(--muted);\n\t\t\t\t\t\tfont-family: var(--font-sans);\n\t\t\t\t\t\tfont-size: 12px;\n\t\t\t\t\t\tfont-weight: 700;\n\t\t\t\t\t\tline-height: 1.4;\n\t\t\t\t\t\ttext-transform: uppercase;\n\t\t\t\t\t}\n\t\t\t\t\t.entity-kicker a {\n\t\t\t\t\t\tcolor: inherit;\n\t\t\t\t\t\ttext-decoration-color: var(--line-strong);\n\t\t\t\t\t}\n\t\t\t\t\t.entity-kicker a:hover {\n\t\t\t\t\t\tbackground: var(--link-hover-bg);\n\t\t\t\t\t\tcolor: var(--text);\n\t\t\t\t\t\ttext-decoration-color: var(--accent-strong);\n\t\t\t\t\t}\n\t\t\t\t\t.entity-kicker span::before { content: \" / \"; }\n\t\t\t\t\t.section {\n\t\t\t\t\t\tpadding: var(--space-6) 0;\n\t\t\t\t\t\tborder-top: 1px solid var(--line);\n\t\t\t\t\t}\n\t\t\t\t\t.section:first-child { border-top: 0; padding-top: 0; }\n\t\t\t\t\t.entity-document {\n\t\t\t\t\t\tfont-family: var(--font-serif);\n\t\t\t\t\t\tfont-size: 17px;\n\t\t\t\t\t\tline-height: 1.65;\n\t\t\t\t\t}\n\t\t\t\t\t.prose {\n\t\t\t\t\t\tfont-family: var(--font-serif);\n\t\t\t\t\t\tfont-size: 17px;\n\t\t\t\t\t\tline-height: 1.65;\n\t\t\t\t\t}\n\t\t\t\t\t.prose h2 {\n\t\t\t\t\t\tfont-size: 22px;\n\t\t\t\t\t}\n\t\t\t\t\t.prose p { margin: 0 0 var(--space-4); }\n\t\t\t\t\t.prose p:last-child { margin-bottom: 0; }\n\t\t\t\t\t.prose ul { margin: 0 0 var(--space-4) 22px; padding: 0; }\n\t\t\t\t\t.prose a {\n\t\t\t\t\t\tcolor: inherit;\n\t\t\t\t\t\ttext-decoration-color: var(--link-underline);\n\t\t\t\t\t}\n\t\t\t\t\t.prose a:hover {\n\t\t\t\t\t\tbackground: var(--link-hover-bg);\n\t\t\t\t\t\ttext-decoration-color: var(--accent-strong);\n\t\t\t\t\t}\n\t\t\t\t\t.fields-section {\n\t\t\t\t\t\tpadding-bottom: var(--space-7);\n\t\t\t\t\t\tborder-bottom: 1px solid var(--line-strong);\n\t\t\t\t\t}\n\t\t\t\t\t.fields-section + .section {\n\t\t\t\t\t\tborder-top: 0;\n\t\t\t\t\t\tpadding-top: var(--space-6);\n\t\t\t\t\t}\n\t\t\t\t\t.field-list {\n\t\t\t\t\t\tdisplay: grid;\n\t\t\t\t\t\tgap: var(--space-2);\n\t\t\t\t\t\tmargin: 0;\n\t\t\t\t\t\tfont-family: var(--font-sans);\n\t\t\t\t\t\tfont-size: 16px;\n\t\t\t\t\t\tline-height: 1.5;\n\t\t\t\t\t}\n\t\t\t\t\t.field-list-row {\n\t\t\t\t\t\tdisplay: grid;\n\t\t\t\t\t\tgrid-template-columns: minmax(120px, 0.45fr) minmax(0, 1fr);\n\t\t\t\t\t\tgap: var(--space-5);\n\t\t\t\t\t\talign-items: baseline;\n\t\t\t\t\t}\n\t\t\t\t\t.field-list-row dt {\n\t\t\t\t\t\tcolor: var(--muted);\n\t\t\t\t\t\tfont-size: 14px;\n\t\t\t\t\t\tfont-weight: 600;\n\t\t\t\t\t}\n\t\t\t\t\t.field-list-row dd {\n\t\t\t\t\t\tmargin: 0;\n\t\t\t\t\t\tcolor: var(--text);\n\t\t\t\t\t\tfont-size: 16px;\n\t\t\t\t\t\tfont-weight: 400;\n\t\t\t\t\t}\n\t\t\t\t\t.document-form {\n\t\t\t\t\t\tgap: 0;\n\t\t\t\t\t}\n\t\t\t\t\t.document-form .section {\n\t\t\t\t\t\tborder-top: 0;\n\t\t\t\t\t\tpadding: var(--space-5) 0;\n\t\t\t\t\t}\n\t\t\t\t\t.document-form .section:first-child {\n\t\t\t\t\t\tpadding-top: 0;\n\t\t\t\t\t}\n\t\t\t\t\t.document-form .field + .field {\n\t\t\t\t\t\tmargin-top: var(--space-6);\n\t\t\t\t\t}\n\t\t\t\t\t.edit-field-list {\n\t\t\t\t\t\tdisplay: grid;\n\t\t\t\t\t\tgap: var(--space-3);\n\t\t\t\t\t\tmargin: var(--space-5) 0 0;\n\t\t\t\t\t\tfont-family: var(--font-sans);\n\t\t\t\t\t}\n\t\t\t\t\t.edit-field-row {\n\t\t\t\t\t\tdisplay: grid;\n\t\t\t\t\t\tgrid-template-columns: minmax(120px, 0.45fr) minmax(0, 1fr);\n\t\t\t\t\t\tgap: var(--space-5);\n\t\t\t\t\t\talign-items: baseline;\n\t\t\t\t\t}\n\t\t\t\t\t.edit-field-row dt {\n\t\t\t\t\t\tcolor: var(--muted);\n\t\t\t\t\t\tfont-size: 12px;\n\t\t\t\t\t\tfont-weight: 600;\n\t\t\t\t\t}\n\t\t\t\t\t.edit-field-row dd {\n\t\t\t\t\t\tmargin: 0;\n\t\t\t\t\t}\n\t\t\t\t\t.edit-field-row .check {\n\t\t\t\t\t\tmin-height: auto;\n\t\t\t\t\t\tpadding-top: 4px;\n\t\t\t\t\t}\n\t\t\t\t\t.form-section-label {\n\t\t\t\t\t\tdisplay: block;\n\t\t\t\t\t\tfont-family: var(--font-serif);\n\t\t\t\t\t\tfont-size: 22px;\n\t\t\t\t\t\tfont-weight: 600;\n\t\t\t\t\t\tline-height: 1.25;\n\t\t\t\t\t\tmargin-bottom: var(--space-3);\n\t\t\t\t\t}\n\t\t\t\t\t.unresolved {\n\t\t\t\t\t\tcolor: var(--warning);\n\t\t\t\t\t\tfont-style: italic;\n\t\t\t\t\t}\n\t\t\t\t\t.empty {\n\t\t\t\t\t\tcolor: var(--muted);\n\t\t\t\t\t\tfont-style: italic;\n\t\t\t\t\t}\n\t\t\t\t\t.archived-banner {\n\t\t\t\t\t\tborder: 1px solid var(--archive-border);\n\t\t\t\t\t\tbackground: var(--archive-bg);\n\t\t\t\t\t\tcolor: var(--archive-text);\n\t\t\t\t\t\tborder-radius: var(--radius);\n\t\t\t\t\t\tpadding: var(--space-3);\n\t\t\t\t\t\tmargin-bottom: var(--space-5);\n\t\t\t\t\t}\n\t\t\t\t\t@media (max-width: 760px) {\n\t\t\t\t\t\t.header-inner { align-items: flex-start; flex-direction: column; }\n\t\t\t\t\t\tmain { padding: var(--space-5) var(--space-4) var(--space-7); }\n\t\t\t\t\t\t.grid { grid-template-columns: 1fr; }\n\t\t\t\t\t\t.page-head { flex-direction: column; }\n\t\t\t\t\t\th1 { font-size: 28px; }\n\t\t\t\t\t\t.new-menu-items {\n\t\t\t\t\t\t\tposition: static;\n\t\t\t\t\t\t\tmargin-top: var(--space-2);\n\t\t\t\t\t\t\tmin-width: min(220px, 100vw - 48px);\n\t\t\t\t\t\t}\n\t\t\t\t\t\t.table:not(.index-table) th:nth-child(3), .table:not(.index-table) td:nth-child(3) { display: none; }\n\t\t\t\t\t}\n\t\t\t\t</style></head><body hx-boost=\"true\" hx-target=\"#app-shell\" hx-select=\"#app-shell\" hx-swap=\"outerHTML\" hx-push-url=\"true\"><div id=\"app-shell\"><header><div class=\"header-inner\"><a class=\"brand\" href=\"/\">Threadkeep</a><div class=\"header-actions\"><button class=\"secondary theme-toggle\" type=\"button\" data-theme-toggle aria-label=\"Switch theme\">Dark</button> ")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, " - Threadkeep</title><script>\n\t\t\t\t(function() {\n\t\t\t\t\tvar key = \"threadkeep.theme\";\n\t\t\t\t\tvar root = document.documentElement;\n\t\t\t\t\tfunction systemTheme() {\n\t\t\t\t\t\treturn window.matchMedia && window.matchMedia(\"(prefers-color-scheme: dark)\").matches ? \"dark\" : \"light\";\n\t\t\t\t\t}\n\t\t\t\t\tfunction storedTheme() {\n\t\t\t\t\t\ttry {\n\t\t\t\t\t\t\treturn window.localStorage.getItem(key) || \"\";\n\t\t\t\t\t\t} catch (err) {\n\t\t\t\t\t\t\treturn \"\";\n\t\t\t\t\t\t}\n\t\t\t\t\t}\n\t\t\t\t\tfunction applyTheme(theme) {\n\t\t\t\t\t\tif (theme !== \"dark\" && theme !== \"light\") {\n\t\t\t\t\t\t\ttheme = systemTheme();\n\t\t\t\t\t\t}\n\t\t\t\t\t\troot.setAttribute(\"data-theme\", theme);\n\t\t\t\t\t\troot.style.colorScheme = theme;\n\t\t\t\t\t\treturn theme;\n\t\t\t\t\t}\n\t\t\t\t\tfunction syncThemeButtons() {\n\t\t\t\t\t\tvar theme = root.getAttribute(\"data-theme\") || applyTheme(storedTheme());\n\t\t\t\t\t\tvar next = theme === \"dark\" ? \"Light\" : \"Dark\";\n\t\t\t\t\t\tdocument.querySelectorAll(\"[data-theme-toggle]\").forEach(function(button) {\n\t\t\t\t\t\t\tbutton.textContent = next;\n\t\t\t\t\t\t\tbutton.setAttribute(\"aria-label\", \"Switch to \" + next.toLowerCase() + \" mode\");\n\t\t\t\t\t\t\tbutton.setAttribute(\"title\", \"Switch to \" + next.toLowerCase() + \" mode\");\n\t\t\t\t\t\t});\n\t\t\t\t\t}\n\t\t\t\t\tapplyTheme(storedTheme());\n\t\t\t\t\tdocument.addEventListener(\"click\", function(event) {\n\t\t\t\t\t\tvar target = event.target;\n\t\t\t\t\t\tif (!(target instanceof Element)) {\n\t\t\t\t\t\t\treturn;\n\t\t\t\t\t\t}\n\t\t\t\t\t\tvar button = target.closest(\"[data-theme-toggle]\");\n\t\t\t\t\t\tif (!button) {\n\t\t\t\t\t\t\treturn;\n\t\t\t\t\t\t}\n\t\t\t\t\t\tevent.preventDefault();\n\t\t\t\t\t\tvar next = root.getAttribute(\"data-theme\") === \"dark\" ? \"light\" : \"dark\";\n\t\t\t\t\t\ttry {\n\t\t\t\t\t\t\twindow.localStorage.setItem(key, next);\n\t\t\t\t\t\t} catch (err) {}\n\t\t\t\t\t\tapplyTheme(next);\n\t\t\t\t\t\tsyncThemeButtons();\n\t\t\t\t\t});\n\t\t\t\t\tdocument.addEventListener(\"DOMContentLoaded\", syncThemeButtons);\n\t\t\t\t\tdocument.addEventListener(\"htmx:afterSwap\", syncThemeButtons);\n\t\t\t\t})();\n\t\t\t\t(function() {\n\t\t\t\t\tvar current = null;\n\t\t\t\t\tfunction open(url) {\n\t\t\t\t\t\tclose();\n\t\t\t\t\t\tcurrent = document.createElement(\"div\");\n\t\t\t\t\t\tcurrent.classList.add(\"lightbox-backdrop\");\n\t\t\t\t\t\tcurrent.setAttribute(\"role\", \"dialog\");\n\t\t\t\t\t\tcurrent.setAttribute(\"aria-modal\", \"true\");\n\t\t\t\t\t\tvar img = document.createElement(\"img\");\n\t\t\t\t\t\timg.src = url;\n\t\t\t\t\t\timg.alt = \"\";\n\t\t\t\t\t\tcurrent.appendChild(img);\n\t\t\t\t\t\tcurrent.addEventListener(\"click\", close);\n\t\t\t\t\t\tdocument.body.appendChild(current);\n\t\t\t\t\t}\n\t\t\t\t\tfunction close() {\n\t\t\t\t\t\tif (current && current.parentNode) {\n\t\t\t\t\t\t\tcurrent.parentNode.removeChild(current);\n\t\t\t\t\t\t}\n\t\t\t\t\t\tcurrent = null;\n\t\t\t\t\t}\n\t\t\t\t\tdocument.addEventListener(\"click\", function(event) {\n\t\t\t\t\t\tvar target = event.target;\n\t\t\t\t\t\tif (!(target instanceof Element)) {\n\t\t\t\t\t\t\treturn;\n\t\t\t\t\t\t}\n\t\t\t\t\t\tvar trigger = target.closest(\"[data-lightbox]\");\n\t\t\t\t\t\tif (!trigger) {\n\t\t\t\t\t\t\treturn;\n\t\t\t\t\t\t}\n\t\t\t\t\t\tevent.preventDefault();\n\t\t\t\t\t\topen(trigger.getAttribute(\"data-lightbox\"));\n\t\t\t\t\t});\n\t\t\t\t\tdocument.addEventListener(\"keydown\", function(event) {\n\t\t\t\t\t\tif (event.key === \"Escape\") {\n\t\t\t\t\t\t\tclose();\n\t\t\t\t\t\t}\n\t\t\t\t\t});\n\t\t\t\t\tdocument.addEventListener(\"htmx:beforeSwap\", close);\n\t\t\t\t})();\n\t\t\t\t(function() {\n\t\t\t\t\tfunction bind(section) {\n\t\t\t\t\t\tif (section.dataset.imageFieldBound === \"1\") {\n\t\t\t\t\t\t\treturn;\n\t\t\t\t\t\t}\n\t\t\t\t\t\tsection.dataset.imageFieldBound = \"1\";\n\t\t\t\t\t\tvar input = section.querySelector(\"[data-image-input]\");\n\t\t\t\t\t\tvar previewWrap = section.querySelector(\"[data-image-preview-wrap]\");\n\t\t\t\t\t\tvar preview = section.querySelector(\"[data-image-preview]\");\n\t\t\t\t\t\tvar removeBtn = section.querySelector(\"[data-image-remove]\");\n\t\t\t\t\t\tvar flag = section.querySelector(\"[data-image-remove-flag]\");\n\t\t\t\t\t\tvar originalSrc = preview ? preview.getAttribute(\"src\") || \"\" : \"\";\n\t\t\t\t\t\tfunction showPreview(src) {\n\t\t\t\t\t\t\tif (!preview || !previewWrap) {\n\t\t\t\t\t\t\t\treturn;\n\t\t\t\t\t\t\t}\n\t\t\t\t\t\t\tpreview.setAttribute(\"src\", src);\n\t\t\t\t\t\t\tpreviewWrap.hidden = !src;\n\t\t\t\t\t\t\tif (removeBtn) {\n\t\t\t\t\t\t\t\tremoveBtn.hidden = !src;\n\t\t\t\t\t\t\t}\n\t\t\t\t\t\t}\n\t\t\t\t\t\tif (input) {\n\t\t\t\t\t\t\tinput.addEventListener(\"change\", function() {\n\t\t\t\t\t\t\t\tif (!input.files || input.files.length === 0) {\n\t\t\t\t\t\t\t\t\tshowPreview(originalSrc);\n\t\t\t\t\t\t\t\t\tif (flag) {\n\t\t\t\t\t\t\t\t\t\tflag.value = originalSrc ? flag.value : \"\";\n\t\t\t\t\t\t\t\t\t}\n\t\t\t\t\t\t\t\t\treturn;\n\t\t\t\t\t\t\t\t}\n\t\t\t\t\t\t\t\tif (flag) {\n\t\t\t\t\t\t\t\t\tflag.value = \"\";\n\t\t\t\t\t\t\t\t}\n\t\t\t\t\t\t\t\tvar file = input.files[0];\n\t\t\t\t\t\t\t\tvar reader = new FileReader();\n\t\t\t\t\t\t\t\treader.onload = function(event) {\n\t\t\t\t\t\t\t\t\tshowPreview(event.target.result);\n\t\t\t\t\t\t\t\t};\n\t\t\t\t\t\t\t\treader.readAsDataURL(file);\n\t\t\t\t\t\t\t});\n\t\t\t\t\t\t}\n\t\t\t\t\t\tif (removeBtn) {\n\t\t\t\t\t\t\tremoveBtn.addEventListener(\"click\", function() {\n\t\t\t\t\t\t\t\tif (input) {\n\t\t\t\t\t\t\t\t\tinput.value = \"\";\n\t\t\t\t\t\t\t\t}\n\t\t\t\t\t\t\t\tshowPreview(\"\");\n\t\t\t\t\t\t\t\tif (flag) {\n\t\t\t\t\t\t\t\t\tflag.value = \"1\";\n\t\t\t\t\t\t\t\t}\n\t\t\t\t\t\t\t});\n\t\t\t\t\t\t}\n\t\t\t\t\t}\n\t\t\t\t\tfunction bindAll() {\n\t\t\t\t\t\tdocument.querySelectorAll(\"[data-image-field]\").forEach(bind);\n\t\t\t\t\t}\n\t\t\t\t\tdocument.addEventListener(\"DOMContentLoaded\", bindAll);\n\t\t\t\t\tdocument.addEventListener(\"htmx:afterSwap\", bindAll);\n\t\t\t\t})();\n\t\t\t</script><script src=\"/static/htmx.min.js\" defer></script><style>\n\t\t\t\t\t:root {\n\t\t\t\t\t\tcolor-scheme: light;\n\t\t\t\t\t\t--font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif;\n\t\t\t\t\t\t--font-serif: \"Source Serif 4\", \"Iowan Old Style\", \"Palatino Linotype\", Georgia, serif;\n\t\t\t\t\t\t--font-mono: \"JetBrains Mono\", \"IBM Plex Mono\", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;\n\t\t\t\t\t\t--space-1: 4px;\n\t\t\t\t\t\t--space-2: 8px;\n\t\t\t\t\t\t--space-3: 12px;\n\t\t\t\t\t\t--space-4: 16px;\n\t\t\t\t\t\t--space-5: 24px;\n\t\t\t\t\t\t--space-6: 32px;\n\t\t\t\t\t\t--space-7: 48px;\n\t\t\t\t\t\t--radius: 6px;\n\t\t\t\t\t\t--content-wide: 1180px;\n\t\t\t\t\t\t--content-prose: 720px;\n\t\t\t\t\t\t--bg: #f5f0e6;\n\t\t\t\t\t\t--panel: #fbf6ec;\n\t\t\t\t\t\t--surface: #f0e8d9;\n\t\t\t\t\t\t--surface-subtle: #f8f2e8;\n\t\t\t\t\t\t--input: #fffaf1;\n\t\t\t\t\t\t--text: #2a2520;\n\t\t\t\t\t\t--muted: #7a7164;\n\t\t\t\t\t\t--line: #d9d0bf;\n\t\t\t\t\t\t--line-strong: #c7bba6;\n\t\t\t\t\t\t--accent: #476f61;\n\t\t\t\t\t\t--accent-strong: #3f6658;\n\t\t\t\t\t\t--accent-soft: #e2ece6;\n\t\t\t\t\t\t--accent-line: #89a99b;\n\t\t\t\t\t\t--accent-ink: #fbf6ec;\n\t\t\t\t\t\t--link: #3f6658;\n\t\t\t\t\t\t--link-underline: #89a99b;\n\t\t\t\t\t\t--link-hover-bg: #e2ece6;\n\t\t\t\t\t\t--focus: #476f61;\n\t\t\t\t\t\t--danger: #8a4c44;\n\t\t\t\t\t\t--danger-ink: #fbf6ec;\n\t\t\t\t\t\t--warning: #8f6930;\n\t\t\t\t\t\t--error-bg: #f4e2dd;\n\t\t\t\t\t\t--error-border: #b9857a;\n\t\t\t\t\t\t--error-text: #66342d;\n\t\t\t\t\t\t--archive-bg: #eee1c7;\n\t\t\t\t\t\t--archive-border: #b8965a;\n\t\t\t\t\t\t--archive-text: #5d4721;\n\t\t\t\t\t\t--shadow-card: 0 1px 2px rgb(42 37 32 / 0.08);\n\t\t\t\t\t\t--secondary-bg: #f8f2e8;\n\t\t\t\t\t\t--secondary-border: #b9ad98;\n\t\t\t\t\t}\n\t\t\t\t\t:root[data-theme=\"dark\"] {\n\t\t\t\t\t\tcolor-scheme: dark;\n\t\t\t\t\t\t--bg: #1a1816;\n\t\t\t\t\t\t--panel: #23201c;\n\t\t\t\t\t\t--surface: #2a2621;\n\t\t\t\t\t\t--surface-subtle: #201d19;\n\t\t\t\t\t\t--input: #1f1c18;\n\t\t\t\t\t\t--text: #e8e2d6;\n\t\t\t\t\t\t--muted: #9a9182;\n\t\t\t\t\t\t--line: #34302a;\n\t\t\t\t\t\t--line-strong: #494137;\n\t\t\t\t\t\t--accent: #7fa896;\n\t\t\t\t\t\t--accent-strong: #a7c8ba;\n\t\t\t\t\t\t--accent-soft: #263932;\n\t\t\t\t\t\t--accent-line: #5f8777;\n\t\t\t\t\t\t--accent-ink: #151311;\n\t\t\t\t\t\t--link: #a7c8ba;\n\t\t\t\t\t\t--link-underline: #5f8777;\n\t\t\t\t\t\t--link-hover-bg: #263932;\n\t\t\t\t\t\t--focus: #7fa896;\n\t\t\t\t\t\t--danger: #b06b62;\n\t\t\t\t\t\t--danger-ink: #1a1816;\n\t\t\t\t\t\t--warning: #b8965a;\n\t\t\t\t\t\t--error-bg: #321f1b;\n\t\t\t\t\t\t--error-border: #8b5b52;\n\t\t\t\t\t\t--error-text: #f0d1ca;\n\t\t\t\t\t\t--archive-bg: #2f2718;\n\t\t\t\t\t\t--archive-border: #8f7445;\n\t\t\t\t\t\t--archive-text: #dfc891;\n\t\t\t\t\t\t--shadow-card: none;\n\t\t\t\t\t\t--secondary-bg: transparent;\n\t\t\t\t\t\t--secondary-border: var(--line-strong);\n\t\t\t\t\t}\n\t\t\t\t\t* { box-sizing: border-box; }\n\t\t\t\t\tbody {\n\t\t\t\t\t\tmargin: 0;\n\t\t\t\t\t\tbackground: var(--bg);\n\t\t\t\t\t\tcolor: var(--text);\n\t\t\t\t\t\tfont-family: var(--font-sans);\n\t\t\t\t\t\tfont-size: 16px;\n\t\t\t\t\t\tline-height: 1.45;\n\t\t\t\t\t\ttext-rendering: optimizeLegibility;\n\t\t\t\t\t}\n\t\t\t\t\ta {\n\t\t\t\t\t\tcolor: var(--link);\n\t\t\t\t\t\ttext-decoration-color: var(--link-underline);\n\t\t\t\t\t\ttext-decoration-thickness: 1px;\n\t\t\t\t\t\ttext-underline-offset: 3px;\n\t\t\t\t\t\ttransition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, text-decoration-color 150ms ease;\n\t\t\t\t\t}\n\t\t\t\t\ta:hover {\n\t\t\t\t\t\tbackground: var(--link-hover-bg);\n\t\t\t\t\t\ttext-decoration-color: var(--accent-strong);\n\t\t\t\t\t}\n\t\t\t\t\t::selection {\n\t\t\t\t\t\tbackground: var(--accent-soft);\n\t\t\t\t\t\tcolor: var(--text);\n\t\t\t\t\t}\n\t\t\t\t\theader {\n\t\t\t\t\t\tborder-bottom: 1px solid var(--line);\n\t\t\t\t\t\tbackground: var(--panel);\n\t\t\t\t\t}\n\t\t\t\t\t.header-inner {\n\t\t\t\t\t\tmax-width: var(--content-wide);\n\t\t\t\t\t\tmargin: 0 auto;\n\t\t\t\t\t\tpadding: var(--space-4) var(--space-5);\n\t\t\t\t\t\tdisplay: flex;\n\t\t\t\t\t\talign-items: center;\n\t\t\t\t\t\tjustify-content: space-between;\n\t\t\t\t\t\tgap: var(--space-4);\n\t\t\t\t\t}\n\t\t\t\t\t.brand {\n\t\t\t\t\t\tfont-family: var(--font-serif);\n\t\t\t\t\t\tfont-size: 20px;\n\t\t\t\t\t\tfont-weight: 700;\n\t\t\t\t\t\tletter-spacing: 0;\n\t\t\t\t\t\tcolor: var(--text);\n\t\t\t\t\t\ttext-decoration: none;\n\t\t\t\t\t}\n\t\t\t\t\t.brand:hover { background: transparent; color: var(--text); }\n\t\t\t\t\tnav { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; }\n\t\t\t\t\tnav a, .new-menu summary {\n\t\t\t\t\t\tcolor: var(--muted);\n\t\t\t\t\t\tfont-size: 14px;\n\t\t\t\t\t\ttext-decoration: none;\n\t\t\t\t\t\tborder-left: 2px solid transparent;\n\t\t\t\t\t\tpadding-left: var(--space-2);\n\t\t\t\t\t}\n\t\t\t\t\tnav a:hover, .new-menu summary:hover {\n\t\t\t\t\t\tbackground: var(--accent-soft);\n\t\t\t\t\t\tborder-left-color: var(--accent-line);\n\t\t\t\t\t\tcolor: var(--text);\n\t\t\t\t\t}\n\t\t\t\t\t.new-menu {\n\t\t\t\t\t\tposition: relative;\n\t\t\t\t\t}\n\t\t\t\t\t.new-menu summary {\n\t\t\t\t\t\tcursor: pointer;\n\t\t\t\t\t\tdisplay: inline-flex;\n\t\t\t\t\t\talign-items: center;\n\t\t\t\t\t\tlist-style: none;\n\t\t\t\t\t\tmin-height: 28px;\n\t\t\t\t\t}\n\t\t\t\t\t.new-menu summary::-webkit-details-marker {\n\t\t\t\t\t\tdisplay: none;\n\t\t\t\t\t}\n\t\t\t\t\t.new-menu[open] summary {\n\t\t\t\t\t\tbackground: var(--accent-soft);\n\t\t\t\t\t\tborder-left-color: var(--accent-line);\n\t\t\t\t\t\tcolor: var(--text);\n\t\t\t\t\t}\n\t\t\t\t\t.new-menu-items {\n\t\t\t\t\t\tposition: absolute;\n\t\t\t\t\t\tright: 0;\n\t\t\t\t\t\ttop: calc(100% + var(--space-2));\n\t\t\t\t\t\tz-index: 10;\n\t\t\t\t\t\tmin-width: 190px;\n\t\t\t\t\t\tpadding: var(--space-2);\n\t\t\t\t\t\tbackground: var(--panel);\n\t\t\t\t\t\tborder: 1px solid var(--line);\n\t\t\t\t\t\tborder-radius: var(--radius);\n\t\t\t\t\t\tbox-shadow: var(--shadow-card);\n\t\t\t\t\t}\n\t\t\t\t\t.new-menu-items a {\n\t\t\t\t\t\tdisplay: block;\n\t\t\t\t\t\tpadding: var(--space-2) var(--space-3);\n\t\t\t\t\t\tcolor: var(--text);\n\t\t\t\t\t\tborder-left-color: transparent;\n\t\t\t\t\t}\n\t\t\t\t\t.header-actions { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; justify-content: flex-end; }\n\t\t\t\t\t.theme-toggle { min-width: 64px; }\n\t\t\t\t\tmain {\n\t\t\t\t\t\tmax-width: var(--content-wide);\n\t\t\t\t\t\tmargin: 0 auto;\n\t\t\t\t\t\tpadding: var(--space-6) var(--space-5) var(--space-7);\n\t\t\t\t\t}\n\t\t\t\t\t.page-head {\n\t\t\t\t\t\tdisplay: flex;\n\t\t\t\t\t\talign-items: flex-start;\n\t\t\t\t\t\tjustify-content: space-between;\n\t\t\t\t\t\tgap: var(--space-5);\n\t\t\t\t\t\tmargin-bottom: var(--space-5);\n\t\t\t\t\t}\n\t\t\t\t\t.campaign-head {\n\t\t\t\t\t\tmargin-bottom: var(--space-3);\n\t\t\t\t\t}\n\t\t\t\t\th1, h2, h3 {\n\t\t\t\t\t\tmargin: 0;\n\t\t\t\t\t\tletter-spacing: 0;\n\t\t\t\t\t\tfont-family: var(--font-serif);\n\t\t\t\t\t\tcolor: var(--text);\n\t\t\t\t\t}\n\t\t\t\t\th1 { font-size: 32px; line-height: 1.15; font-weight: 700; }\n\t\t\t\t\th2 { font-size: 21px; line-height: 1.25; font-weight: 600; margin-bottom: var(--space-3); }\n\t\t\t\t\th3 { font-size: 16px; line-height: 1.3; font-weight: 600; }\n\t\t\t\t\tp { margin-top: 0; }\n\t\t\t\t\t.muted { color: var(--muted); }\n\t\t\t\t\t.small { font-size: 13px; }\n\t\t\t\t\t.grid {\n\t\t\t\t\t\tdisplay: grid;\n\t\t\t\t\t\tgrid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);\n\t\t\t\t\t\tgap: var(--space-5);\n\t\t\t\t\t\talign-items: start;\n\t\t\t\t\t}\n\t\t\t\t\t.panel {\n\t\t\t\t\t\tbackground: var(--panel);\n\t\t\t\t\t\tborder: 1px solid var(--line);\n\t\t\t\t\t\tborder-radius: var(--radius);\n\t\t\t\t\t\tbox-shadow: var(--shadow-card);\n\t\t\t\t\t}\n\t\t\t\t\t.entity-group { margin-bottom: var(--space-4); }\n\t\t\t\t\t.panel-body { padding: var(--space-5); }\n\t\t\t\t\t.entity-group .panel-body { padding: var(--space-6); }\n\t\t\t\t\t.entity-group h2 { font-size: 22px; }\n\t\t\t\t\t.home-card { margin-bottom: 0; }\n\t\t\t\t\taside.panel .panel-body + .panel-body { border-top: 1px solid var(--line); }\n\t\t\t\t\t.section-head {\n\t\t\t\t\t\tdisplay: flex;\n\t\t\t\t\t\talign-items: center;\n\t\t\t\t\t\tjustify-content: space-between;\n\t\t\t\t\t\tgap: var(--space-3);\n\t\t\t\t\t\tmargin-bottom: var(--space-3);\n\t\t\t\t\t}\n\t\t\t\t\t.section-head h2 {\n\t\t\t\t\t\tmargin-bottom: 0;\n\t\t\t\t\t}\n\t\t\t\t\t.table {\n\t\t\t\t\t\twidth: 100%;\n\t\t\t\t\t\tborder-collapse: collapse;\n\t\t\t\t\t\tfont-size: 15px;\n\t\t\t\t\t}\n\t\t\t\t\t.table th, .table td {\n\t\t\t\t\t\tpadding: var(--space-3) var(--space-3);\n\t\t\t\t\t\tborder-bottom: 1px solid var(--line);\n\t\t\t\t\t\ttext-align: left;\n\t\t\t\t\t\tvertical-align: top;\n\t\t\t\t\t\theight: 44px;\n\t\t\t\t\t}\n\t\t\t\t\t.table th {\n\t\t\t\t\t\tfont-size: 12px;\n\t\t\t\t\t\ttext-transform: uppercase;\n\t\t\t\t\t\tcolor: var(--muted);\n\t\t\t\t\t\tfont-weight: 700;\n\t\t\t\t\t\tletter-spacing: 0;\n\t\t\t\t\t}\n\t\t\t\t\t.table tr:last-child th, .table tr:last-child td { border-bottom: 0; }\n\t\t\t\t\t.entity-index-page {\n\t\t\t\t\t\tmax-width: var(--content-wide);\n\t\t\t\t\t\tmargin: 0 auto;\n\t\t\t\t\t}\n\t\t\t\t\t.index-count {\n\t\t\t\t\t\tmargin: var(--space-2) 0 0;\n\t\t\t\t\t\tcolor: var(--muted);\n\t\t\t\t\t}\n\t\t\t\t\t.index-table-wrap {\n\t\t\t\t\t\toverflow-x: auto;\n\t\t\t\t\t}\n\t\t\t\t\t.index-table th:first-child, .index-table td:first-child {\n\t\t\t\t\t\tpadding-left: 0;\n\t\t\t\t\t}\n\t\t\t\t\t.index-table th:last-child, .index-table td:last-child {\n\t\t\t\t\t\tpadding-right: 0;\n\t\t\t\t\t}\n\t\t\t\t\t.index-table tbody tr:hover td {\n\t\t\t\t\t\tbackground: var(--surface-subtle);\n\t\t\t\t\t}\n\t\t\t\t\t.index-cell-muted {\n\t\t\t\t\t\tcolor: var(--muted);\n\t\t\t\t\t\tfont-size: 14px;\n\t\t\t\t\t}\n\t\t\t\t\t.count-list {\n\t\t\t\t\t\tdisplay: grid;\n\t\t\t\t\t\tgap: var(--space-1);\n\t\t\t\t\t\tmargin: 0;\n\t\t\t\t\t}\n\t\t\t\t\t.count-row {\n\t\t\t\t\t\tdisplay: flex;\n\t\t\t\t\t\talign-items: baseline;\n\t\t\t\t\t\tjustify-content: space-between;\n\t\t\t\t\t\tgap: var(--space-4);\n\t\t\t\t\t\tmin-height: 32px;\n\t\t\t\t\t\tline-height: 1.55;\n\t\t\t\t\t}\n\t\t\t\t\t.count-row dt {\n\t\t\t\t\t\tcolor: var(--muted);\n\t\t\t\t\t\tfont-size: 14px;\n\t\t\t\t\t}\n\t\t\t\t\t.count-row dd {\n\t\t\t\t\t\tmargin: 0;\n\t\t\t\t\t\tcolor: var(--text);\n\t\t\t\t\t\tfont-family: var(--font-serif);\n\t\t\t\t\t\tfont-size: 18px;\n\t\t\t\t\t\tfont-weight: 600;\n\t\t\t\t\t\tline-height: 1.2;\n\t\t\t\t\t\ttext-align: right;\n\t\t\t\t\t\tmin-width: 2ch;\n\t\t\t\t\t}\n\t\t\t\t\t.browse-list {\n\t\t\t\t\t\tdisplay: grid;\n\t\t\t\t\t\tgap: var(--space-1);\n\t\t\t\t\t}\n\t\t\t\t\t.browse-row {\n\t\t\t\t\t\tdisplay: flex;\n\t\t\t\t\t\talign-items: baseline;\n\t\t\t\t\t\tjustify-content: space-between;\n\t\t\t\t\t\tgap: var(--space-4);\n\t\t\t\t\t\tmin-height: 32px;\n\t\t\t\t\t\tline-height: 1.55;\n\t\t\t\t\t}\n\t\t\t\t\t.browse-list a {\n\t\t\t\t\t\tborder-left: 0;\n\t\t\t\t\t\tcolor: var(--link);\n\t\t\t\t\t\tfont-size: 14px;\n\t\t\t\t\t\tpadding-left: 0;\n\t\t\t\t\t\ttext-decoration: underline;\n\t\t\t\t\t\ttext-decoration-color: var(--link-underline);\n\t\t\t\t\t\tjustify-self: start;\n\t\t\t\t\t}\n\t\t\t\t\t.browse-list a:hover {\n\t\t\t\t\t\tbackground: var(--link-hover-bg);\n\t\t\t\t\t\tborder-left-color: transparent;\n\t\t\t\t\t\tcolor: var(--link);\n\t\t\t\t\t\ttext-decoration-color: var(--accent-strong);\n\t\t\t\t\t}\n\t\t\t\t\t.browse-row span {\n\t\t\t\t\t\tcolor: var(--muted);\n\t\t\t\t\t\tfont-size: 13px;\n\t\t\t\t\t\tline-height: 1.4;\n\t\t\t\t\t\ttext-align: right;\n\t\t\t\t\t\tmin-width: 2ch;\n\t\t\t\t\t}\n\t\t\t\t\t.home-document {\n\t\t\t\t\t\tdisplay: grid;\n\t\t\t\t\t\tgap: var(--space-6);\n\t\t\t\t\t}\n\t\t\t\t\t.campaign-summary {\n\t\t\t\t\t\tmargin-bottom: var(--space-6);\n\t\t\t\t\t}\n\t\t\t\t\t.campaign-summary .prose {\n\t\t\t\t\t\tmax-width: none;\n\t\t\t\t\t}\n\t\t\t\t\t.home-index-wrap {\n\t\t\t\t\t\toverflow-x: auto;\n\t\t\t\t\t}\n\t\t\t\t\t.home-index-table th:first-child, .home-index-table td:first-child {\n\t\t\t\t\t\tpadding-left: 0;\n\t\t\t\t\t}\n\t\t\t\t\t.home-index-table th:last-child, .home-index-table td:last-child {\n\t\t\t\t\t\tpadding-right: 0;\n\t\t\t\t\t}\n\t\t\t\t\t.home-index-table tbody tr:hover td {\n\t\t\t\t\t\tbackground: var(--surface-subtle);\n\t\t\t\t\t}\n\t\t\t\t\t.home-index-table tbody td {\n\t\t\t\t\t\tborder-bottom: 0;\n\t\t\t\t\t}\n\t\t\t\t\t.home-index-table td {\n\t\t\t\t\t\theight: 40px;\n\t\t\t\t\t}\n\t\t\t\t\t.home-index-cell-name a {\n\t\t\t\t\t\tfont-family: var(--font-serif);\n\t\t\t\t\t\tfont-size: 17px;\n\t\t\t\t\t\tcolor: var(--text);\n\t\t\t\t\t}\n\t\t\t\t\t.home-index-cell-number {\n\t\t\t\t\t\tfont-family: var(--font-serif);\n\t\t\t\t\t}\n\t\t\t\t\t.section-link {\n\t\t\t\t\t\tdisplay: inline-block;\n\t\t\t\t\t\tmargin-top: var(--space-4);\n\t\t\t\t\t\tfont-size: 14px;\n\t\t\t\t\t}\n\t\t\t\t\t.activity-list {\n\t\t\t\t\t\tdisplay: grid;\n\t\t\t\t\t\tgap: var(--space-3);\n\t\t\t\t\t\tmargin: 0;\n\t\t\t\t\t}\n\t\t\t\t\t.activity-item {\n\t\t\t\t\t\tdisplay: grid;\n\t\t\t\t\t\tgap: 2px;\n\t\t\t\t\t}\n\t\t\t\t\t.activity-item a {\n\t\t\t\t\t\tcolor: var(--text);\n\t\t\t\t\t\tfont-family: var(--font-serif);\n\t\t\t\t\t\tfont-size: 15px;\n\t\t\t\t\t\tjustify-self: start;\n\t\t\t\t\t}\n\t\t\t\t\t.activity-item span {\n\t\t\t\t\t\tcolor: var(--muted);\n\t\t\t\t\t\tfont-size: 13px;\n\t\t\t\t\t}\n\t\t\t\t\t.actions { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }\n\t\t\t\t\t.button, button {\n\t\t\t\t\t\tappearance: none;\n\t\t\t\t\t\tborder: 1px solid var(--line);\n\t\t\t\t\t\tborder-radius: 4px;\n\t\t\t\t\t\tbackground: var(--accent);\n\t\t\t\t\t\tcolor: var(--accent-ink);\n\t\t\t\t\t\tpadding: 5px 9px;\n\t\t\t\t\t\tfont-family: var(--font-serif);\n\t\t\t\t\t\tfont-size: 15px;\n\t\t\t\t\t\tfont-weight: 600;\n\t\t\t\t\t\tline-height: 1.15;\n\t\t\t\t\t\ttext-decoration: none;\n\t\t\t\t\t\tcursor: pointer;\n\t\t\t\t\t\tdisplay: inline-flex;\n\t\t\t\t\t\talign-items: center;\n\t\t\t\t\t\tjustify-content: center;\n\t\t\t\t\t\tmin-height: 30px;\n\t\t\t\t\t\ttransition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;\n\t\t\t\t\t}\n\t\t\t\t\t.button:hover, button:hover {\n\t\t\t\t\t\tbackground: var(--accent-strong);\n\t\t\t\t\t\tborder-color: var(--line);\n\t\t\t\t\t\tcolor: var(--accent-ink);\n\t\t\t\t\t}\n\t\t\t\t\t.button.secondary, button.secondary {\n\t\t\t\t\t\tbackground: var(--secondary-bg);\n\t\t\t\t\t\tborder-color: var(--line);\n\t\t\t\t\t\tcolor: var(--text);\n\t\t\t\t\t}\n\t\t\t\t\t.button.secondary:hover, button.secondary:hover {\n\t\t\t\t\t\tbackground: var(--accent-soft);\n\t\t\t\t\t\tborder-color: var(--line);\n\t\t\t\t\t\tcolor: var(--text);\n\t\t\t\t\t}\n\t\t\t\t\t.button.danger, button.danger {\n\t\t\t\t\t\tbackground: var(--danger);\n\t\t\t\t\t\tborder-color: var(--line);\n\t\t\t\t\t\tcolor: var(--danger-ink);\n\t\t\t\t\t}\n\t\t\t\t\t.button.danger:hover, button.danger:hover { background: var(--danger); border-color: var(--line); color: var(--danger-ink); }\n\t\t\t\t\ta:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {\n\t\t\t\t\t\toutline: 2px solid var(--focus);\n\t\t\t\t\t\toutline-offset: 2px;\n\t\t\t\t\t}\n\t\t\t\t\tform.inline { display: inline; }\n\t\t\t\t\t.form {\n\t\t\t\t\t\tdisplay: grid;\n\t\t\t\t\t\tgap: var(--space-5);\n\t\t\t\t\t}\n\t\t\t\t\t.field {\n\t\t\t\t\t\tdisplay: grid;\n\t\t\t\t\t\tgap: var(--space-2);\n\t\t\t\t\t}\n\t\t\t\t\t.field-row {\n\t\t\t\t\t\tdisplay: grid;\n\t\t\t\t\t\tgrid-template-columns: repeat(auto-fit, minmax(220px, 1fr));\n\t\t\t\t\t\tgap: var(--space-4);\n\t\t\t\t\t}\n\t\t\t\t\tlabel {\n\t\t\t\t\t\tfont-size: 13px;\n\t\t\t\t\t\tfont-weight: 700;\n\t\t\t\t\t\tcolor: var(--text);\n\t\t\t\t\t}\n\t\t\t\t\tinput[type=\"text\"], input[type=\"password\"], input[type=\"number\"], input[type=\"date\"], select, textarea {\n\t\t\t\t\t\twidth: 100%;\n\t\t\t\t\t\tborder: 0;\n\t\t\t\t\t\tborder-bottom: 1px solid var(--line-strong);\n\t\t\t\t\t\tborder-radius: 0;\n\t\t\t\t\t\tbackground: transparent;\n\t\t\t\t\t\tcolor: var(--text);\n\t\t\t\t\t\tfont-family: var(--font-sans);\n\t\t\t\t\t\tfont-size: 16px;\n\t\t\t\t\t\tline-height: 1.4;\n\t\t\t\t\t\tpadding: 5px 0 6px;\n\t\t\t\t\t\ttransition: background-color 150ms ease, border-color 150ms ease;\n\t\t\t\t\t}\n\t\t\t\t\tinput[type=\"text\"]:hover, input[type=\"password\"]:hover, input[type=\"number\"]:hover, input[type=\"date\"]:hover, select:hover, textarea:hover {\n\t\t\t\t\t\tbackground: var(--surface-subtle);\n\t\t\t\t\t\tborder-bottom-color: var(--accent-line);\n\t\t\t\t\t}\n\t\t\t\t\tinput[type=\"text\"]:focus, input[type=\"password\"]:focus, input[type=\"number\"]:focus, input[type=\"date\"]:focus, select:focus, textarea:focus {\n\t\t\t\t\t\tborder-bottom-color: var(--accent);\n\t\t\t\t\t}\n\t\t\t\t\tinput::placeholder, textarea::placeholder {\n\t\t\t\t\t\tcolor: var(--muted);\n\t\t\t\t\t\topacity: 0.72;\n\t\t\t\t\t}\n\t\t\t\t\t.select-control {\n\t\t\t\t\t\tposition: relative;\n\t\t\t\t\t\tdisplay: block;\n\t\t\t\t\t}\n\t\t\t\t\t.select-control select {\n\t\t\t\t\t\tappearance: none;\n\t\t\t\t\t\t-webkit-appearance: none;\n\t\t\t\t\t\tcursor: pointer;\n\t\t\t\t\t\tpadding-right: var(--space-6);\n\t\t\t\t\t}\n\t\t\t\t\t.select-control select::-ms-expand {\n\t\t\t\t\t\tdisplay: none;\n\t\t\t\t\t}\n\t\t\t\t\t.select-chevron {\n\t\t\t\t\t\tposition: absolute;\n\t\t\t\t\t\tright: 2px;\n\t\t\t\t\t\ttop: 50%;\n\t\t\t\t\t\tcolor: var(--muted);\n\t\t\t\t\t\tfont-size: 14px;\n\t\t\t\t\t\tline-height: 1;\n\t\t\t\t\t\tpointer-events: none;\n\t\t\t\t\t\ttransform: translateY(-50%);\n\t\t\t\t\t}\n\t\t\t\t\t.select-control:hover .select-chevron, .select-control select:focus + .select-chevron {\n\t\t\t\t\t\tcolor: var(--accent-strong);\n\t\t\t\t\t}\n\t\t\t\t\ttextarea {\n\t\t\t\t\t\tfont-family: var(--font-serif);\n\t\t\t\t\t\tline-height: 1.6;\n\t\t\t\t\t\tresize: vertical;\n\t\t\t\t\t\tmin-height: 4.8em;\n\t\t\t\t\t}\n\t\t\t\t\tinput[type=\"checkbox\"] { accent-color: var(--accent); }\n\t\t\t\t\t.check {\n\t\t\t\t\t\tdisplay: flex;\n\t\t\t\t\t\tgap: var(--space-2);\n\t\t\t\t\t\talign-items: center;\n\t\t\t\t\t\tmin-height: 40px;\n\t\t\t\t\t}\n\t\t\t\t\t.error {\n\t\t\t\t\t\tborder: 1px solid var(--error-border);\n\t\t\t\t\t\tbackground: var(--error-bg);\n\t\t\t\t\t\tcolor: var(--error-text);\n\t\t\t\t\t\tpadding: var(--space-3);\n\t\t\t\t\t\tborder-radius: var(--radius);\n\t\t\t\t\t}\n\t\t\t\t\t.status-text {\n\t\t\t\t\t\tcolor: var(--text);\n\t\t\t\t\t\tfont-family: var(--font-sans);\n\t\t\t\t\t\tfont-size: 14px;\n\t\t\t\t\t}\n\t\t\t\t\t.status-muted { color: var(--muted); }\n\t\t\t\t\t.status-uncertain, .status-hidden {\n\t\t\t\t\t\tcolor: var(--muted);\n\t\t\t\t\t\tfont-style: italic;\n\t\t\t\t\t}\n\t\t\t\t\t.retired-link {\n\t\t\t\t\t\tcolor: var(--muted);\n\t\t\t\t\t\tfont-style: italic;\n\t\t\t\t\t\ttext-decoration-color: var(--line-strong);\n\t\t\t\t\t}\n\t\t\t\t\t.entity-detail, .entity-form-page {\n\t\t\t\t\t\tmax-width: var(--content-prose);\n\t\t\t\t\t\tmargin: 0 auto;\n\t\t\t\t\t}\n\t\t\t\t\t.entity-detail .page-head, .entity-form-page .page-head {\n\t\t\t\t\t\tmargin-bottom: var(--space-6);\n\t\t\t\t\t}\n\t\t\t\t\t.entity-kicker {\n\t\t\t\t\t\tmargin: var(--space-2) 0 0;\n\t\t\t\t\t\tcolor: var(--muted);\n\t\t\t\t\t\tfont-family: var(--font-sans);\n\t\t\t\t\t\tfont-size: 12px;\n\t\t\t\t\t\tfont-weight: 700;\n\t\t\t\t\t\tline-height: 1.4;\n\t\t\t\t\t\ttext-transform: uppercase;\n\t\t\t\t\t}\n\t\t\t\t\t.entity-kicker a {\n\t\t\t\t\t\tcolor: inherit;\n\t\t\t\t\t\ttext-decoration-color: var(--line-strong);\n\t\t\t\t\t}\n\t\t\t\t\t.entity-kicker a:hover {\n\t\t\t\t\t\tbackground: var(--link-hover-bg);\n\t\t\t\t\t\tcolor: var(--text);\n\t\t\t\t\t\ttext-decoration-color: var(--accent-strong);\n\t\t\t\t\t}\n\t\t\t\t\t.entity-kicker span::before { content: \" / \"; }\n\t\t\t\t\t.section {\n\t\t\t\t\t\tpadding: var(--space-6) 0;\n\t\t\t\t\t\tborder-top: 1px solid var(--line);\n\t\t\t\t\t}\n\t\t\t\t\t.section:first-child { border-top: 0; padding-top: 0; }\n\t\t\t\t\t.entity-document {\n\t\t\t\t\t\tfont-family: var(--font-serif);\n\t\t\t\t\t\tfont-size: 17px;\n\t\t\t\t\t\tline-height: 1.65;\n\t\t\t\t\t}\n\t\t\t\t\t.prose {\n\t\t\t\t\t\tfont-family: var(--font-serif);\n\t\t\t\t\t\tfont-size: 17px;\n\t\t\t\t\t\tline-height: 1.65;\n\t\t\t\t\t}\n\t\t\t\t\t.prose h2 {\n\t\t\t\t\t\tfont-size: 22px;\n\t\t\t\t\t}\n\t\t\t\t\t.prose p { margin: 0 0 var(--space-4); }\n\t\t\t\t\t.prose p:last-child { margin-bottom: 0; }\n\t\t\t\t\t.prose ul { margin: 0 0 var(--space-4) 22px; padding: 0; }\n\t\t\t\t\t.prose a {\n\t\t\t\t\t\tcolor: inherit;\n\t\t\t\t\t\ttext-decoration-color: var(--link-underline);\n\t\t\t\t\t}\n\t\t\t\t\t.prose a:hover {\n\t\t\t\t\t\tbackground: var(--link-hover-bg);\n\t\t\t\t\t\ttext-decoration-color: var(--accent-strong);\n\t\t\t\t\t}\n\t\t\t\t\t.fields-section {\n\t\t\t\t\t\tpadding-bottom: var(--space-7);\n\t\t\t\t\t\tborder-bottom: 1px solid var(--line);\n\t\t\t\t\t}\n\t\t\t\t\t.fields-section + .section {\n\t\t\t\t\t\tborder-top: 0;\n\t\t\t\t\t\tpadding-top: var(--space-6);\n\t\t\t\t\t}\n\t\t\t\t\t.field-list {\n\t\t\t\t\t\tdisplay: grid;\n\t\t\t\t\t\tgap: var(--space-2);\n\t\t\t\t\t\tmargin: 0;\n\t\t\t\t\t\tfont-family: var(--font-sans);\n\t\t\t\t\t\tfont-size: 16px;\n\t\t\t\t\t\tline-height: 1.5;\n\t\t\t\t\t}\n\t\t\t\t\t.field-list-row {\n\t\t\t\t\t\tdisplay: grid;\n\t\t\t\t\t\tgrid-template-columns: minmax(120px, 0.45fr) minmax(0, 1fr);\n\t\t\t\t\t\tgap: var(--space-5);\n\t\t\t\t\t\talign-items: baseline;\n\t\t\t\t\t}\n\t\t\t\t\t.field-list-row dt {\n\t\t\t\t\t\tcolor: var(--muted);\n\t\t\t\t\t\tfont-size: 14px;\n\t\t\t\t\t\tfont-weight: 600;\n\t\t\t\t\t}\n\t\t\t\t\t.field-list-row dd {\n\t\t\t\t\t\tmargin: 0;\n\t\t\t\t\t\tcolor: var(--text);\n\t\t\t\t\t\tfont-size: 16px;\n\t\t\t\t\t\tfont-weight: 400;\n\t\t\t\t\t}\n\t\t\t\t\t.document-form {\n\t\t\t\t\t\tgap: 0;\n\t\t\t\t\t}\n\t\t\t\t\t.document-form .section {\n\t\t\t\t\t\tborder-top: 0;\n\t\t\t\t\t\tpadding: var(--space-5) 0;\n\t\t\t\t\t}\n\t\t\t\t\t.document-form .section:first-child {\n\t\t\t\t\t\tpadding-top: 0;\n\t\t\t\t\t}\n\t\t\t\t\t.document-form .field + .field {\n\t\t\t\t\t\tmargin-top: var(--space-6);\n\t\t\t\t\t}\n\t\t\t\t\t.edit-field-list {\n\t\t\t\t\t\tdisplay: grid;\n\t\t\t\t\t\tgap: var(--space-3);\n\t\t\t\t\t\tmargin: var(--space-5) 0 0;\n\t\t\t\t\t\tfont-family: var(--font-sans);\n\t\t\t\t\t}\n\t\t\t\t\t.edit-field-row {\n\t\t\t\t\t\tdisplay: grid;\n\t\t\t\t\t\tgrid-template-columns: minmax(120px, 0.45fr) minmax(0, 1fr);\n\t\t\t\t\t\tgap: var(--space-5);\n\t\t\t\t\t\talign-items: baseline;\n\t\t\t\t\t}\n\t\t\t\t\t.edit-field-row dt {\n\t\t\t\t\t\tcolor: var(--muted);\n\t\t\t\t\t\tfont-size: 12px;\n\t\t\t\t\t\tfont-weight: 600;\n\t\t\t\t\t}\n\t\t\t\t\t.edit-field-row dd {\n\t\t\t\t\t\tmargin: 0;\n\t\t\t\t\t}\n\t\t\t\t\t.edit-field-row .check {\n\t\t\t\t\t\tmin-height: auto;\n\t\t\t\t\t\tpadding-top: 4px;\n\t\t\t\t\t}\n\t\t\t\t\t.form-section-label {\n\t\t\t\t\t\tdisplay: block;\n\t\t\t\t\t\tfont-family: var(--font-serif);\n\t\t\t\t\t\tfont-size: 22px;\n\t\t\t\t\t\tfont-weight: 600;\n\t\t\t\t\t\tline-height: 1.25;\n\t\t\t\t\t\tmargin-bottom: var(--space-3);\n\t\t\t\t\t}\n\t\t\t\t\t.unresolved {\n\t\t\t\t\t\tcolor: var(--warning);\n\t\t\t\t\t\tfont-style: italic;\n\t\t\t\t\t}\n\t\t\t\t\t.empty {\n\t\t\t\t\t\tcolor: var(--muted);\n\t\t\t\t\t\tfont-style: italic;\n\t\t\t\t\t}\n\t\t\t\t\t.archived-banner {\n\t\t\t\t\t\tborder: 1px solid var(--archive-border);\n\t\t\t\t\t\tbackground: var(--archive-bg);\n\t\t\t\t\t\tcolor: var(--archive-text);\n\t\t\t\t\t\tborder-radius: var(--radius);\n\t\t\t\t\t\tpadding: var(--space-3);\n\t\t\t\t\t\tmargin-bottom: var(--space-5);\n\t\t\t\t\t}\n\t\t\t\t\t@media (max-width: 760px) {\n\t\t\t\t\t\t.header-inner { align-items: flex-start; flex-direction: column; }\n\t\t\t\t\t\tmain { padding: var(--space-5) var(--space-4) var(--space-7); }\n\t\t\t\t\t\t.grid { grid-template-columns: 1fr; }\n\t\t\t\t\t\t.page-head { flex-direction: column; }\n\t\t\t\t\t\th1 { font-size: 28px; }\n\t\t\t\t\t\t.new-menu-items {\n\t\t\t\t\t\t\tposition: static;\n\t\t\t\t\t\t\tmargin-top: var(--space-2);\n\t\t\t\t\t\t\tmin-width: min(220px, 100vw - 48px);\n\t\t\t\t\t\t}\n\t\t\t\t\t\t.table:not(.index-table):not(.home-index-table) th:nth-child(3), .table:not(.index-table):not(.home-index-table) td:nth-child(3) { display: none; }\n\t\t\t\t\t}\n\t\t\t\t\t.campaign-banner {\n\t\t\t\t\t\tmargin: 0 0 var(--space-5);\n\t\t\t\t\t\tborder-radius: var(--radius);\n\t\t\t\t\t\toverflow: hidden;\n\t\t\t\t\t\tbackground: var(--surface-subtle);\n\t\t\t\t\t}\n\t\t\t\t\t.campaign-banner img {\n\t\t\t\t\t\tdisplay: block;\n\t\t\t\t\t\twidth: 100%;\n\t\t\t\t\t\theight: clamp(180px, 28vw, 240px);\n\t\t\t\t\t\tobject-fit: cover;\n\t\t\t\t\t}\n\t\t\t\t\t.entity-image {\n\t\t\t\t\t\tmargin: 0 0 var(--space-5);\n\t\t\t\t\t}\n\t\t\t\t\t.entity-image img {\n\t\t\t\t\t\tdisplay: block;\n\t\t\t\t\t\twidth: 100%;\n\t\t\t\t\t\tmax-height: 400px;\n\t\t\t\t\t\tobject-fit: contain;\n\t\t\t\t\t\tbackground: var(--surface-subtle);\n\t\t\t\t\t\tborder-radius: var(--radius);\n\t\t\t\t\t\tcursor: zoom-in;\n\t\t\t\t\t}\n\t\t\t\t\t.row-thumb {\n\t\t\t\t\t\tdisplay: inline-block;\n\t\t\t\t\t\twidth: 28px;\n\t\t\t\t\t\theight: 28px;\n\t\t\t\t\t\tobject-fit: cover;\n\t\t\t\t\t\tborder-radius: 4px;\n\t\t\t\t\t\tvertical-align: middle;\n\t\t\t\t\t\tmargin-right: var(--space-2);\n\t\t\t\t\t\tbackground: var(--surface-subtle);\n\t\t\t\t\t}\n\t\t\t\t\t.image-field {\n\t\t\t\t\t\tmargin: 0;\n\t\t\t\t\t}\n\t\t\t\t\t.image-field .form-section-label {\n\t\t\t\t\t\tdisplay: block;\n\t\t\t\t\t\tmargin: 0 0 var(--space-2);\n\t\t\t\t\t}\n\t\t\t\t\t.image-field-preview {\n\t\t\t\t\t\tmargin: 0 0 var(--space-3);\n\t\t\t\t\t}\n\t\t\t\t\t.image-field-preview img {\n\t\t\t\t\t\tdisplay: block;\n\t\t\t\t\t\tmax-width: 320px;\n\t\t\t\t\t\tmax-height: 200px;\n\t\t\t\t\t\tobject-fit: contain;\n\t\t\t\t\t\tbackground: var(--surface-subtle);\n\t\t\t\t\t\tborder-radius: var(--radius);\n\t\t\t\t\t}\n\t\t\t\t\t.image-field-preview[hidden] {\n\t\t\t\t\t\tdisplay: none;\n\t\t\t\t\t}\n\t\t\t\t\t.image-field-controls {\n\t\t\t\t\t\tdisplay: flex;\n\t\t\t\t\t\talign-items: center;\n\t\t\t\t\t\tgap: var(--space-3);\n\t\t\t\t\t\tflex-wrap: wrap;\n\t\t\t\t\t}\n\t\t\t\t\t.image-field-controls input[type=\"file\"] {\n\t\t\t\t\t\tflex: 0 1 auto;\n\t\t\t\t\t}\n\t\t\t\t\t.image-field-remove[hidden] {\n\t\t\t\t\t\tdisplay: none;\n\t\t\t\t\t}\n\t\t\t\t\t.image-field-remove {\n\t\t\t\t\t\twidth: auto;\n\t\t\t\t\t}\n\t\t\t\t\t.image-field-hint {\n\t\t\t\t\t\tmargin-top: var(--space-2);\n\t\t\t\t\t}\n\t\t\t\t\t.lightbox-backdrop {\n\t\t\t\t\t\tposition: fixed;\n\t\t\t\t\t\tinset: 0;\n\t\t\t\t\t\tbackground: rgba(0, 0, 0, 0.85);\n\t\t\t\t\t\tdisplay: flex;\n\t\t\t\t\t\talign-items: center;\n\t\t\t\t\t\tjustify-content: center;\n\t\t\t\t\t\tpadding: var(--space-4);\n\t\t\t\t\t\tz-index: 50;\n\t\t\t\t\t\tcursor: zoom-out;\n\t\t\t\t\t}\n\t\t\t\t\t.lightbox-backdrop img {\n\t\t\t\t\t\tmax-width: 100%;\n\t\t\t\t\t\tmax-height: 100%;\n\t\t\t\t\t\tobject-fit: contain;\n\t\t\t\t\t\tbox-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);\n\t\t\t\t\t}\n\t\t\t\t</style></head><body hx-boost=\"true\" hx-target=\"#app-shell\" hx-select=\"#app-shell\" hx-swap=\"outerHTML\" hx-push-url=\"true\"><div id=\"app-shell\"><header><div class=\"header-inner\"><a class=\"brand\" href=\"/\">Threadkeep</a><div class=\"header-actions\"><button class=\"secondary theme-toggle\" type=\"button\" data-theme-toggle aria-label=\"Switch theme\">Dark</button> ")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -64,7 +64,7 @@ func Layout(data PageData, authed bool) templ.Component {
 					var templ_7745c5c3_Var3 templ.SafeURL
 					templ_7745c5c3_Var3, templ_7745c5c3_Err = templ.JoinURLErrs(templ.URL("/entities/" + link.TypeID + "/new"))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 807, Col: 70}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 980, Col: 70}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var3))
 					if templ_7745c5c3_Err != nil {
@@ -77,7 +77,7 @@ func Layout(data PageData, authed bool) templ.Component {
 					var templ_7745c5c3_Var4 string
 					templ_7745c5c3_Var4, templ_7745c5c3_Err = templ.JoinStringErrs(link.Label)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 807, Col: 85}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 980, Col: 85}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var4))
 					if templ_7745c5c3_Err != nil {
@@ -159,7 +159,7 @@ func OnboardingPage(data OnboardingPageData) templ.Component {
 				var templ_7745c5c3_Var7 string
 				templ_7745c5c3_Var7, templ_7745c5c3_Err = templ.JoinStringErrs(data.Error)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 839, Col: 36}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1012, Col: 36}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var7))
 				if templ_7745c5c3_Err != nil {
@@ -177,7 +177,7 @@ func OnboardingPage(data OnboardingPageData) templ.Component {
 			var templ_7745c5c3_Var8 string
 			templ_7745c5c3_Var8, templ_7745c5c3_Err = templ.JoinStringErrs(data.Values.Name)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 845, Col: 72}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1018, Col: 72}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var8))
 			if templ_7745c5c3_Err != nil {
@@ -190,7 +190,7 @@ func OnboardingPage(data OnboardingPageData) templ.Component {
 			var templ_7745c5c3_Var9 string
 			templ_7745c5c3_Var9, templ_7745c5c3_Err = templ.JoinStringErrs(data.Values.System)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 849, Col: 78}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1022, Col: 78}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var9))
 			if templ_7745c5c3_Err != nil {
@@ -203,7 +203,7 @@ func OnboardingPage(data OnboardingPageData) templ.Component {
 			var templ_7745c5c3_Var10 string
 			templ_7745c5c3_Var10, templ_7745c5c3_Err = templ.JoinStringErrs(data.Values.Premise)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 854, Col: 74}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1027, Col: 74}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var10))
 			if templ_7745c5c3_Err != nil {
@@ -216,7 +216,7 @@ func OnboardingPage(data OnboardingPageData) templ.Component {
 			var templ_7745c5c3_Var11 string
 			templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(data.Values.PCs)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 858, Col: 62}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1031, Col: 62}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var11))
 			if templ_7745c5c3_Err != nil {
@@ -281,7 +281,7 @@ func LoginPage(data LoginPageData) templ.Component {
 				var templ_7745c5c3_Var14 string
 				templ_7745c5c3_Var14, templ_7745c5c3_Err = templ.JoinStringErrs(data.Error)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 880, Col: 36}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1053, Col: 36}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var14))
 				if templ_7745c5c3_Err != nil {
@@ -299,7 +299,7 @@ func LoginPage(data LoginPageData) templ.Component {
 			var templ_7745c5c3_Var15 string
 			templ_7745c5c3_Var15, templ_7745c5c3_Err = templ.JoinStringErrs(data.Next)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 883, Col: 55}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1056, Col: 55}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var15))
 			if templ_7745c5c3_Err != nil {
@@ -312,7 +312,7 @@ func LoginPage(data LoginPageData) templ.Component {
 			var templ_7745c5c3_Var16 string
 			templ_7745c5c3_Var16, templ_7745c5c3_Err = templ.JoinStringErrs(data.Username)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 886, Col: 76}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1059, Col: 76}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var16))
 			if templ_7745c5c3_Err != nil {
@@ -365,48 +365,80 @@ func WikiPage(data WikiPageData) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 26, "<div class=\"page-head campaign-head\"><div><h1>")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			var templ_7745c5c3_Var19 string
-			templ_7745c5c3_Var19, templ_7745c5c3_Err = templ.JoinStringErrs(data.Campaign.Name)
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 905, Col: 28}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var19))
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 27, "</h1>")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			if data.Campaign.System != "" {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 28, "<p class=\"muted\">")
+			if data.BannerURL != "" {
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 26, "<div class=\"campaign-banner\"><img src=\"")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var19 string
+				templ_7745c5c3_Var19, templ_7745c5c3_Err = templ.JoinStringErrs(data.BannerURL)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1078, Col: 29}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var19))
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 27, "\" alt=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var20 string
-				templ_7745c5c3_Var20, templ_7745c5c3_Err = templ.JoinStringErrs(data.Campaign.System)
+				templ_7745c5c3_Var20, templ_7745c5c3_Err = templ.JoinStringErrs(data.Campaign.Name + " banner")
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 907, Col: 44}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1078, Col: 68}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var20))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 28, "\" loading=\"lazy\"></div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 30, "</div><div class=\"actions\"><a class=\"button secondary\" href=\"/campaign/edit\">Edit Campaign</a></div></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, " <div class=\"page-head campaign-head\"><div><h1>")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var21 string
+			templ_7745c5c3_Var21, templ_7745c5c3_Err = templ.JoinStringErrs(data.Campaign.Name)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1083, Col: 28}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var21))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 30, "</h1>")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			if data.Campaign.System != "" {
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "<p class=\"muted\">")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var22 string
+				templ_7745c5c3_Var22, templ_7745c5c3_Err = templ.JoinStringErrs(data.Campaign.System)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1085, Col: 44}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var22))
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "</p>")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 33, "</div><div class=\"actions\"><a class=\"button secondary\" href=\"/campaign/edit\">Edit Campaign</a></div></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if data.PremiseHTML != "" {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "<div class=\"campaign-summary\"><div class=\"prose\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "<div class=\"campaign-summary\"><div class=\"prose\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -414,168 +446,168 @@ func WikiPage(data WikiPageData) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "</div></div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 35, "</div></div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 33, " <div class=\"grid\"><section class=\"home-document\"><div class=\"panel entity-group home-card\"><div class=\"panel-body\"><div class=\"section-head\"><h2>Active Threads</h2><a class=\"button secondary\" href=\"/entities/plot_thread/new\">New</a></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 36, " <div class=\"grid\"><section class=\"home-document\"><div class=\"panel entity-group home-card\"><div class=\"panel-body\"><div class=\"section-head\"><h2>Active Threads</h2><a class=\"button secondary\" href=\"/entities/plot_thread/new\">New</a></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if len(data.ActiveThreads) == 0 {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "<p class=\"empty\">No active threads.</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 37, "<p class=\"empty\">No active threads.</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			} else {
-				templ_7745c5c3_Err = HomeIndexRows(data.ActiveThreads).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = HomeIndexRows(data.ActiveThreadColumns, data.ActiveThreads).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 35, "<a class=\"section-link\" href=\"/entities/plot_thread\">See all threads →</a></div></div><div class=\"panel entity-group home-card\"><div class=\"panel-body\"><div class=\"section-head\"><h2>Recent Sessions</h2><a class=\"button secondary\" href=\"/entities/session/new\">New</a></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "<a class=\"section-link\" href=\"/entities/plot_thread\">See all threads →</a></div></div><div class=\"panel entity-group home-card\"><div class=\"panel-body\"><div class=\"section-head\"><h2>Recent Sessions</h2><a class=\"button secondary\" href=\"/entities/session/new\">New</a></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if len(data.RecentSessions) == 0 {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 36, "<p class=\"empty\">No sessions yet.</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 39, "<p class=\"empty\">No sessions yet.</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			} else {
-				templ_7745c5c3_Err = HomeIndexRows(data.RecentSessions).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = HomeIndexRows(data.RecentSessionColumns, data.RecentSessions).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 37, "<a class=\"section-link\" href=\"/entities/session\">See all sessions →</a></div></div></section><aside class=\"panel\"><div class=\"panel-body\"><h2>Browse</h2><nav class=\"browse-list\" aria-label=\"Browse entity types\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 40, "<a class=\"section-link\" href=\"/entities/session\">See all sessions →</a></div></div></section><aside class=\"panel\"><div class=\"panel-body\"><h2>Browse</h2><nav class=\"browse-list\" aria-label=\"Browse entity types\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			for _, count := range data.Counts {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "<div class=\"browse-row\"><a href=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, "<div class=\"browse-row\"><a href=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var21 templ.SafeURL
-				templ_7745c5c3_Var21, templ_7745c5c3_Err = templ.JoinURLErrs(templ.URL("/entities/" + count.TypeID))
+				var templ_7745c5c3_Var23 templ.SafeURL
+				templ_7745c5c3_Var23, templ_7745c5c3_Err = templ.JoinURLErrs(templ.URL("/entities/" + count.TypeID))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 958, Col: 56}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var21))
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 39, "\">")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				var templ_7745c5c3_Var22 string
-				templ_7745c5c3_Var22, templ_7745c5c3_Err = templ.JoinStringErrs(count.Label)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 958, Col: 72}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var22))
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 40, "</a> <span>")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				var templ_7745c5c3_Var23 string
-				templ_7745c5c3_Var23, templ_7745c5c3_Err = templ.JoinStringErrs(intString(int64(count.Count)))
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 959, Col: 45}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1136, Col: 56}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var23))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, "</span></div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "\">")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var24 string
+				templ_7745c5c3_Var24, templ_7745c5c3_Err = templ.JoinStringErrs(count.Label)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1136, Col: 72}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var24))
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 43, "</a> <span>")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var25 string
+				templ_7745c5c3_Var25, templ_7745c5c3_Err = templ.JoinStringErrs(intString(int64(count.Count)))
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1137, Col: 45}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var25))
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "</span></div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "</nav></div><div class=\"panel-body\"><h2>Recent Activity</h2>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 45, "</nav></div><div class=\"panel-body\"><h2>Recent Activity</h2>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if len(data.RecentActivity) == 0 {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 43, "<p class=\"empty\">No activity yet.</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 46, "<p class=\"empty\">No activity yet.</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			} else {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "<div class=\"activity-list\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, "<div class=\"activity-list\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				for _, activity := range data.RecentActivity {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 45, "<div class=\"activity-item\"><a href=\"")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 48, "<div class=\"activity-item\"><a href=\"")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					var templ_7745c5c3_Var24 templ.SafeURL
-					templ_7745c5c3_Var24, templ_7745c5c3_Err = templ.JoinURLErrs(templ.URL("/entities/" + intString(activity.Entity.ID)))
+					var templ_7745c5c3_Var26 templ.SafeURL
+					templ_7745c5c3_Var26, templ_7745c5c3_Err = templ.JoinURLErrs(templ.URL("/entities/" + intString(activity.Entity.ID)))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 972, Col: 74}
-					}
-					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var24))
-					if templ_7745c5c3_Err != nil {
-						return templ_7745c5c3_Err
-					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 46, "\">")
-					if templ_7745c5c3_Err != nil {
-						return templ_7745c5c3_Err
-					}
-					var templ_7745c5c3_Var25 string
-					templ_7745c5c3_Var25, templ_7745c5c3_Err = templ.JoinStringErrs(activity.Entity.Name)
-					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 972, Col: 99}
-					}
-					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var25))
-					if templ_7745c5c3_Err != nil {
-						return templ_7745c5c3_Err
-					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, "</a> <span>")
-					if templ_7745c5c3_Err != nil {
-						return templ_7745c5c3_Err
-					}
-					var templ_7745c5c3_Var26 string
-					templ_7745c5c3_Var26, templ_7745c5c3_Err = templ.JoinStringErrs(activity.Event)
-					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 973, Col: 31}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1150, Col: 74}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var26))
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 48, " ")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 49, "\">")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var27 string
-					templ_7745c5c3_Var27, templ_7745c5c3_Err = templ.JoinStringErrs(activity.Timestamp)
+					templ_7745c5c3_Var27, templ_7745c5c3_Err = templ.JoinStringErrs(activity.Entity.Name)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 973, Col: 54}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1150, Col: 99}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var27))
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 49, "</span></div>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 50, "</a> <span>")
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+					var templ_7745c5c3_Var28 string
+					templ_7745c5c3_Var28, templ_7745c5c3_Err = templ.JoinStringErrs(activity.Event)
+					if templ_7745c5c3_Err != nil {
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1151, Col: 31}
+					}
+					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var28))
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 51, " ")
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+					var templ_7745c5c3_Var29 string
+					templ_7745c5c3_Var29, templ_7745c5c3_Err = templ.JoinStringErrs(activity.Timestamp)
+					if templ_7745c5c3_Err != nil {
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1151, Col: 54}
+					}
+					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var29))
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 52, "</span></div>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 50, "</div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 53, "</div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 51, "</div></aside></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 54, "</div></aside></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -605,12 +637,12 @@ func CampaignFormPage(data CampaignFormPageData) templ.Component {
 			}()
 		}
 		ctx = templ.InitializeContext(ctx)
-		templ_7745c5c3_Var28 := templ.GetChildren(ctx)
-		if templ_7745c5c3_Var28 == nil {
-			templ_7745c5c3_Var28 = templ.NopComponent
+		templ_7745c5c3_Var30 := templ.GetChildren(ctx)
+		if templ_7745c5c3_Var30 == nil {
+			templ_7745c5c3_Var30 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Var29 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
+		templ_7745c5c3_Var31 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 			templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 			templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
 			if !templ_7745c5c3_IsBuffer {
@@ -622,88 +654,95 @@ func CampaignFormPage(data CampaignFormPageData) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 52, "<article class=\"entity-form-page\"><div class=\"page-head\"><div><h1>Edit Campaign</h1><p class=\"entity-kicker\">campaign</p></div><div class=\"actions\"><a class=\"button secondary\" href=\"/wiki\">Cancel</a></div></div><form class=\"form document-form\" method=\"post\" action=\"/campaign\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 55, "<article class=\"entity-form-page\"><div class=\"page-head\"><div><h1>Edit Campaign</h1><p class=\"entity-kicker\">campaign</p></div><div class=\"actions\"><a class=\"button secondary\" href=\"/wiki\">Cancel</a></div></div><form class=\"form document-form\" method=\"post\" action=\"/campaign\" enctype=\"multipart/form-data\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if data.Error != "" {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 53, "<div class=\"error\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 56, "<div class=\"error\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var30 string
-				templ_7745c5c3_Var30, templ_7745c5c3_Err = templ.JoinStringErrs(data.Error)
+				var templ_7745c5c3_Var32 string
+				templ_7745c5c3_Var32, templ_7745c5c3_Err = templ.JoinStringErrs(data.Error)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 998, Col: 36}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1176, Col: 36}
 				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var30))
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 54, "</div>")
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var32))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 57, "</div>")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 55, "<div class=\"section\"><div class=\"field\"><label for=\"name\">Name</label> <input id=\"name\" name=\"name\" type=\"text\" value=\"")
+			templ_7745c5c3_Err = InlineImageField(InlineImageProps{
+				CurrentURL: data.ImageURL,
+				Hint:       "Shown above the campaign name. JPEG, PNG, GIF, or WebP, up to 10 MB.",
+			}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var31 string
-			templ_7745c5c3_Var31, templ_7745c5c3_Err = templ.JoinStringErrs(data.Values.Name)
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1003, Col: 71}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var31))
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 56, "\" required></div><div class=\"field\"><label for=\"system\">System</label> <input id=\"system\" name=\"system\" type=\"text\" value=\"")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			var templ_7745c5c3_Var32 string
-			templ_7745c5c3_Var32, templ_7745c5c3_Err = templ.JoinStringErrs(data.Values.System)
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1007, Col: 77}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var32))
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 57, "\"></div></div><div class=\"section\"><label class=\"form-section-label\" for=\"premise\">Premise</label> <textarea id=\"premise\" name=\"premise\" rows=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 58, "<div class=\"section\"><div class=\"field\"><label for=\"name\">Name</label> <input id=\"name\" name=\"name\" type=\"text\" value=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var33 string
-			templ_7745c5c3_Var33, templ_7745c5c3_Err = templ.JoinStringErrs(intString(int64(textareaRows(data.Values.Premise))))
+			templ_7745c5c3_Var33, templ_7745c5c3_Err = templ.JoinStringErrs(data.Values.Name)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1012, Col: 101}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1185, Col: 71}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var33))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 58, "\" placeholder=\"Add campaign premise...\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 59, "\" required></div><div class=\"field\"><label for=\"system\">System</label> <input id=\"system\" name=\"system\" type=\"text\" value=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var34 string
-			templ_7745c5c3_Var34, templ_7745c5c3_Err = templ.JoinStringErrs(data.Values.Premise)
+			templ_7745c5c3_Var34, templ_7745c5c3_Err = templ.JoinStringErrs(data.Values.System)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1012, Col: 163}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1189, Col: 77}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var34))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 59, "</textarea></div><div class=\"actions section\"><button type=\"submit\">Save Campaign</button> <a class=\"button secondary\" href=\"/wiki\">Cancel</a></div></form></article>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 60, "\"></div></div><div class=\"section\"><label class=\"form-section-label\" for=\"premise\">Premise</label> <textarea id=\"premise\" name=\"premise\" rows=\"")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var35 string
+			templ_7745c5c3_Var35, templ_7745c5c3_Err = templ.JoinStringErrs(intString(int64(textareaRows(data.Values.Premise))))
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1194, Col: 101}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var35))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 61, "\" placeholder=\"Add campaign premise...\">")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var36 string
+			templ_7745c5c3_Var36, templ_7745c5c3_Err = templ.JoinStringErrs(data.Values.Premise)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1194, Col: 163}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var36))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 62, "</textarea></div><div class=\"actions section\"><button type=\"submit\">Save Campaign</button> <a class=\"button secondary\" href=\"/wiki\">Cancel</a></div></form></article>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = Layout(data.PageData, true).Render(templ.WithChildren(ctx, templ_7745c5c3_Var29), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = Layout(data.PageData, true).Render(templ.WithChildren(ctx, templ_7745c5c3_Var31), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -711,7 +750,7 @@ func CampaignFormPage(data CampaignFormPageData) templ.Component {
 	})
 }
 
-func HomeIndexRows(rows []IndexRow) templ.Component {
+func HomeIndexRows(columns []IndexColumn, rows []IndexRow) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -727,58 +766,100 @@ func HomeIndexRows(rows []IndexRow) templ.Component {
 			}()
 		}
 		ctx = templ.InitializeContext(ctx)
-		templ_7745c5c3_Var35 := templ.GetChildren(ctx)
-		if templ_7745c5c3_Var35 == nil {
-			templ_7745c5c3_Var35 = templ.NopComponent
+		templ_7745c5c3_Var37 := templ.GetChildren(ctx)
+		if templ_7745c5c3_Var37 == nil {
+			templ_7745c5c3_Var37 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 60, "<div class=\"home-list\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 63, "<div class=\"home-index-wrap\"><table class=\"table home-index-table\"><thead><tr>")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		for _, column := range columns {
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 64, "<th>")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var38 string
+			templ_7745c5c3_Var38, templ_7745c5c3_Err = templ.JoinStringErrs(column.Label)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1211, Col: 24}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var38))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 65, "</th>")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 66, "</tr></thead> <tbody>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		for _, row := range rows {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 61, "<div class=\"home-grid-row\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 67, "<tr>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			for _, cell := range row.Cells {
-				var templ_7745c5c3_Var36 = []any{homeIndexCellClass(cell)}
-				templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_Buffer, templ_7745c5c3_Var36...)
+				var templ_7745c5c3_Var39 = []any{homeIndexCellClass(cell)}
+				templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_Buffer, templ_7745c5c3_Var39...)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 62, "<span class=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 68, "<td class=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var37 string
-				templ_7745c5c3_Var37, templ_7745c5c3_Err = templ.JoinStringErrs(templ.CSSClasses(templ_7745c5c3_Var36).String())
+				var templ_7745c5c3_Var40 string
+				templ_7745c5c3_Var40, templ_7745c5c3_Err = templ.JoinStringErrs(templ.CSSClasses(templ_7745c5c3_Var39).String())
 				if templ_7745c5c3_Err != nil {
 					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1, Col: 0}
 				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var37))
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var40))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 63, "\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 69, "\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
+				}
+				if cell.ID == "name" && row.ThumbURL != "" {
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 70, "<img class=\"row-thumb\" src=\"")
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+					var templ_7745c5c3_Var41 string
+					templ_7745c5c3_Var41, templ_7745c5c3_Err = templ.JoinStringErrs(row.ThumbURL)
+					if templ_7745c5c3_Err != nil {
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1221, Col: 50}
+					}
+					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var41))
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 71, "\" loading=\"lazy\" alt=\"\">")
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
 				}
 				templ_7745c5c3_Err = templ.Raw(cell.HTML).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 64, "</span>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 72, "</td>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 65, "</div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 73, "</tr>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 66, "</div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 74, "</tbody></table></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -802,12 +883,12 @@ func EntityIndexPage(data EntityIndexPageData) templ.Component {
 			}()
 		}
 		ctx = templ.InitializeContext(ctx)
-		templ_7745c5c3_Var38 := templ.GetChildren(ctx)
-		if templ_7745c5c3_Var38 == nil {
-			templ_7745c5c3_Var38 = templ.NopComponent
+		templ_7745c5c3_Var42 := templ.GetChildren(ctx)
+		if templ_7745c5c3_Var42 == nil {
+			templ_7745c5c3_Var42 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Var39 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
+		templ_7745c5c3_Var43 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 			templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 			templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
 			if !templ_7745c5c3_IsBuffer {
@@ -819,51 +900,51 @@ func EntityIndexPage(data EntityIndexPageData) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 67, "<article class=\"entity-index-page\"><div class=\"page-head\"><div><h1>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 75, "<article class=\"entity-index-page\"><div class=\"page-head\"><div><h1>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var40 string
-			templ_7745c5c3_Var40, templ_7745c5c3_Err = templ.JoinStringErrs(data.PluralName)
+			var templ_7745c5c3_Var44 string
+			templ_7745c5c3_Var44, templ_7745c5c3_Err = templ.JoinStringErrs(data.PluralName)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1040, Col: 26}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1238, Col: 26}
 			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var40))
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 68, "</h1><p class=\"index-count\">")
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var44))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var41 string
-			templ_7745c5c3_Var41, templ_7745c5c3_Err = templ.JoinStringErrs(data.CountLabel)
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1041, Col: 45}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var41))
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 76, "</h1><p class=\"index-count\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 69, "</p></div><div class=\"actions\"><a class=\"button secondary\" href=\"")
+			var templ_7745c5c3_Var45 string
+			templ_7745c5c3_Var45, templ_7745c5c3_Err = templ.JoinStringErrs(data.CountLabel)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1239, Col: 45}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var45))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var42 templ.SafeURL
-			templ_7745c5c3_Var42, templ_7745c5c3_Err = templ.JoinURLErrs(templ.URL("/entities/" + data.TypeID + "/new"))
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1044, Col: 86}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var42))
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 77, "</p></div><div class=\"actions\"><a class=\"button secondary\" href=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 70, "\">New</a></div></div>")
+			var templ_7745c5c3_Var46 templ.SafeURL
+			templ_7745c5c3_Var46, templ_7745c5c3_Err = templ.JoinURLErrs(templ.URL("/entities/" + data.TypeID + "/new"))
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1242, Col: 86}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var46))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 78, "\">New</a></div></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if len(data.Rows) == 0 {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 71, "<p class=\"empty\">No entries yet.</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 79, "<p class=\"empty\">No entries yet.</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -874,7 +955,7 @@ func EntityIndexPage(data EntityIndexPageData) templ.Component {
 				}
 			}
 			if len(data.Retired) > 0 {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 72, "<div class=\"section\"><h2>Retired</h2>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 80, "<div class=\"section\"><h2>Retired</h2>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -882,18 +963,18 @@ func EntityIndexPage(data EntityIndexPageData) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 73, "</div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 81, "</div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 74, "</article>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 82, "</article>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = Layout(data.PageData, true).Render(templ.WithChildren(ctx, templ_7745c5c3_Var39), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = Layout(data.PageData, true).Render(templ.WithChildren(ctx, templ_7745c5c3_Var43), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -917,50 +998,69 @@ func EntityIndexTable(columns []IndexColumn, rows []IndexRow) templ.Component {
 			}()
 		}
 		ctx = templ.InitializeContext(ctx)
-		templ_7745c5c3_Var43 := templ.GetChildren(ctx)
-		if templ_7745c5c3_Var43 == nil {
-			templ_7745c5c3_Var43 = templ.NopComponent
+		templ_7745c5c3_Var47 := templ.GetChildren(ctx)
+		if templ_7745c5c3_Var47 == nil {
+			templ_7745c5c3_Var47 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 75, "<div class=\"index-table-wrap\"><table class=\"table index-table\"><thead><tr>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 83, "<div class=\"index-table-wrap\"><table class=\"table index-table\"><thead><tr>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		for _, column := range columns {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 76, "<th>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 84, "<th>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var44 string
-			templ_7745c5c3_Var44, templ_7745c5c3_Err = templ.JoinStringErrs(column.Label)
+			var templ_7745c5c3_Var48 string
+			templ_7745c5c3_Var48, templ_7745c5c3_Err = templ.JoinStringErrs(column.Label)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1068, Col: 24}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1266, Col: 24}
 			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var44))
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var48))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 77, "</th>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 85, "</th>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 78, "</tr></thead> <tbody>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 86, "</tr></thead> <tbody>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		for _, row := range rows {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 79, "<tr>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 87, "<tr>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			for _, cell := range row.Cells {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 80, "<td>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 88, "<td>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
+				if cell.ID == "name" && row.ThumbURL != "" {
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 89, "<img class=\"row-thumb\" src=\"")
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+					var templ_7745c5c3_Var49 string
+					templ_7745c5c3_Var49, templ_7745c5c3_Err = templ.JoinStringErrs(row.ThumbURL)
+					if templ_7745c5c3_Err != nil {
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1276, Col: 50}
+					}
+					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var49))
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 90, "\" loading=\"lazy\" alt=\"\"> ")
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+				}
 				if cell.Muted {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 81, "<span class=\"index-cell-muted\">")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 91, "<span class=\"index-cell-muted\">")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -968,7 +1068,7 @@ func EntityIndexTable(columns []IndexColumn, rows []IndexRow) templ.Component {
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 82, "</span>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 92, "</span>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -978,17 +1078,17 @@ func EntityIndexTable(columns []IndexColumn, rows []IndexRow) templ.Component {
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 83, "</td>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 93, "</td>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 84, "</tr>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 94, "</tr>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 85, "</tbody></table></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 95, "</tbody></table></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1012,12 +1112,12 @@ func EntityDetailPage(data EntityDetailPageData) templ.Component {
 			}()
 		}
 		ctx = templ.InitializeContext(ctx)
-		templ_7745c5c3_Var45 := templ.GetChildren(ctx)
-		if templ_7745c5c3_Var45 == nil {
-			templ_7745c5c3_Var45 = templ.NopComponent
+		templ_7745c5c3_Var50 := templ.GetChildren(ctx)
+		if templ_7745c5c3_Var50 == nil {
+			templ_7745c5c3_Var50 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Var46 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
+		templ_7745c5c3_Var51 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 			templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 			templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
 			if !templ_7745c5c3_IsBuffer {
@@ -1029,151 +1129,196 @@ func EntityDetailPage(data EntityDetailPageData) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 86, "<article class=\"entity-detail\"><div class=\"page-head\"><div><h1>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 96, "<article class=\"entity-detail\"><div class=\"page-head\"><div><h1>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var47 string
-			templ_7745c5c3_Var47, templ_7745c5c3_Err = templ.JoinStringErrs(data.Entity.Name)
+			var templ_7745c5c3_Var52 string
+			templ_7745c5c3_Var52, templ_7745c5c3_Err = templ.JoinStringErrs(data.Entity.Name)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1096, Col: 27}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1297, Col: 27}
 			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var47))
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 87, "</h1><p class=\"entity-kicker\"><a href=\"")
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var52))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var48 templ.SafeURL
-			templ_7745c5c3_Var48, templ_7745c5c3_Err = templ.JoinURLErrs(templ.URL("/entities/" + data.Type))
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1098, Col: 51}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var48))
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 97, "</h1><p class=\"entity-kicker\"><a href=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 88, "\">")
+			var templ_7745c5c3_Var53 templ.SafeURL
+			templ_7745c5c3_Var53, templ_7745c5c3_Err = templ.JoinURLErrs(templ.URL("/entities/" + data.Type))
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1299, Col: 51}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var53))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var49 string
-			templ_7745c5c3_Var49, templ_7745c5c3_Err = templ.JoinStringErrs(data.TypeName)
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1098, Col: 69}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var49))
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 98, "\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 89, "</a> ")
+			var templ_7745c5c3_Var54 string
+			templ_7745c5c3_Var54, templ_7745c5c3_Err = templ.JoinStringErrs(data.TypeName)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1299, Col: 69}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var54))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 99, "</a> ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if data.Archived {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 90, "<span>retired</span>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 100, "<span>retired</span>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 91, "</p></div><div class=\"actions\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 101, "</p></div><div class=\"actions\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if data.CanEdit {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 92, "<a class=\"button secondary\" href=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 102, "<a class=\"button secondary\" href=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var50 templ.SafeURL
-				templ_7745c5c3_Var50, templ_7745c5c3_Err = templ.JoinURLErrs(templ.URL("/entities/" + intString(data.Entity.ID) + "/edit"))
+				var templ_7745c5c3_Var55 templ.SafeURL
+				templ_7745c5c3_Var55, templ_7745c5c3_Err = templ.JoinURLErrs(templ.URL("/entities/" + intString(data.Entity.ID) + "/edit"))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1106, Col: 102}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1307, Col: 102}
 				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var50))
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var55))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 93, "\">Edit</a> ")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 103, "\">Edit</a> ")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
 			if data.CanRetireRestore {
 				if data.Archived {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 94, "<form class=\"inline\" method=\"post\" action=\"")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 104, "<form class=\"inline\" method=\"post\" action=\"")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					var templ_7745c5c3_Var51 templ.SafeURL
-					templ_7745c5c3_Var51, templ_7745c5c3_Err = templ.JoinURLErrs(templ.URL("/entities/" + intString(data.Entity.ID) + "/restore"))
+					var templ_7745c5c3_Var56 templ.SafeURL
+					templ_7745c5c3_Var56, templ_7745c5c3_Err = templ.JoinURLErrs(templ.URL("/entities/" + intString(data.Entity.ID) + "/restore"))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1110, Col: 115}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1311, Col: 115}
 					}
-					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var51))
+					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var56))
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 95, "\"><button type=\"submit\">Restore</button></form>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 105, "\"><button type=\"submit\">Restore</button></form>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				} else {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 96, "<form class=\"inline\" method=\"post\" action=\"")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 106, "<form class=\"inline\" method=\"post\" action=\"")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					var templ_7745c5c3_Var52 templ.SafeURL
-					templ_7745c5c3_Var52, templ_7745c5c3_Err = templ.JoinURLErrs(templ.URL("/entities/" + intString(data.Entity.ID) + "/retire"))
+					var templ_7745c5c3_Var57 templ.SafeURL
+					templ_7745c5c3_Var57, templ_7745c5c3_Err = templ.JoinURLErrs(templ.URL("/entities/" + intString(data.Entity.ID) + "/retire"))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1114, Col: 114}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1315, Col: 114}
 					}
-					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var52))
+					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var57))
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 97, "\"><button class=\"danger\" type=\"submit\">Retire</button></form>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 107, "\"><button class=\"danger\" type=\"submit\">Retire</button></form>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 98, "</div></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 108, "</div></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if data.Archived {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 99, "<div class=\"archived-banner\">This page is retired. It remains readable so campaign history and wikilinks stay intact.</div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 109, "<div class=\"archived-banner\">This page is retired. It remains readable so campaign history and wikilinks stay intact.</div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 100, "<div class=\"entity-document prose\">")
+			if data.ImageURL != "" {
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 110, "<figure class=\"entity-image\"><img src=\"")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var58 string
+				templ_7745c5c3_Var58, templ_7745c5c3_Err = templ.JoinStringErrs(data.ImageURL)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1327, Col: 29}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var58))
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 111, "\" alt=\"")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var59 string
+				templ_7745c5c3_Var59, templ_7745c5c3_Err = templ.JoinStringErrs(data.Entity.Name)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1327, Col: 54}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var59))
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 112, "\" loading=\"lazy\" data-lightbox=\"")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var60 string
+				templ_7745c5c3_Var60, templ_7745c5c3_Err = templ.JoinStringErrs(data.ImageURL)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1327, Col: 101}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var60))
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 113, "\"></figure>")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 114, "<div class=\"entity-document prose\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if len(data.Fields) > 0 {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 101, "<div class=\"section fields-section\"><dl class=\"field-list\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 115, "<div class=\"section fields-section\"><dl class=\"field-list\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				for _, field := range data.Fields {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 102, "<div class=\"field-list-row\"><dt>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 116, "<div class=\"field-list-row\"><dt>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					var templ_7745c5c3_Var53 string
-					templ_7745c5c3_Var53, templ_7745c5c3_Err = templ.JoinStringErrs(field.Label)
+					var templ_7745c5c3_Var61 string
+					templ_7745c5c3_Var61, templ_7745c5c3_Err = templ.JoinStringErrs(field.Label)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1130, Col: 26}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1336, Col: 26}
 					}
-					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var53))
+					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var61))
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 103, "</dt><dd>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 117, "</dt><dd>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -1181,32 +1326,32 @@ func EntityDetailPage(data EntityDetailPageData) templ.Component {
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 104, "</dd></div>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 118, "</dd></div>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 105, "</dl></div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 119, "</dl></div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
 			for _, section := range data.Sections {
 				if !section.Empty {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 106, "<div class=\"section\"><h2>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 120, "<div class=\"section\"><h2>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					var templ_7745c5c3_Var54 string
-					templ_7745c5c3_Var54, templ_7745c5c3_Err = templ.JoinStringErrs(section.Label)
+					var templ_7745c5c3_Var62 string
+					templ_7745c5c3_Var62, templ_7745c5c3_Err = templ.JoinStringErrs(section.Label)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1140, Col: 26}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1346, Col: 26}
 					}
-					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var54))
+					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var62))
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 107, "</h2>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 121, "</h2>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -1214,19 +1359,19 @@ func EntityDetailPage(data EntityDetailPageData) templ.Component {
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 108, "</div>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 122, "</div>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 109, "</div></article>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 123, "</div></article>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = Layout(data.PageData, true).Render(templ.WithChildren(ctx, templ_7745c5c3_Var46), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = Layout(data.PageData, true).Render(templ.WithChildren(ctx, templ_7745c5c3_Var51), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1250,12 +1395,12 @@ func EntityFormPage(data EntityFormPageData) templ.Component {
 			}()
 		}
 		ctx = templ.InitializeContext(ctx)
-		templ_7745c5c3_Var55 := templ.GetChildren(ctx)
-		if templ_7745c5c3_Var55 == nil {
-			templ_7745c5c3_Var55 = templ.NopComponent
+		templ_7745c5c3_Var63 := templ.GetChildren(ctx)
+		if templ_7745c5c3_Var63 == nil {
+			templ_7745c5c3_Var63 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Var56 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
+		templ_7745c5c3_Var64 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 			templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 			templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
 			if !templ_7745c5c3_IsBuffer {
@@ -1267,113 +1412,130 @@ func EntityFormPage(data EntityFormPageData) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 110, "<article class=\"entity-form-page\"><div class=\"page-head\"><div><h1>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 124, "<article class=\"entity-form-page\"><div class=\"page-head\"><div><h1>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var57 string
-			templ_7745c5c3_Var57, templ_7745c5c3_Err = templ.JoinStringErrs(data.Title)
+			var templ_7745c5c3_Var65 string
+			templ_7745c5c3_Var65, templ_7745c5c3_Err = templ.JoinStringErrs(data.Title)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1155, Col: 21}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1361, Col: 21}
 			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var57))
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 111, "</h1><p class=\"entity-kicker\">")
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var65))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var58 string
-			templ_7745c5c3_Var58, templ_7745c5c3_Err = templ.JoinStringErrs(data.TypeName)
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1156, Col: 45}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var58))
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 125, "</h1><p class=\"entity-kicker\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 112, "</p></div><div class=\"actions\"><a class=\"button secondary\" href=\"")
+			var templ_7745c5c3_Var66 string
+			templ_7745c5c3_Var66, templ_7745c5c3_Err = templ.JoinStringErrs(data.TypeName)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1362, Col: 45}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var66))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var59 templ.SafeURL
-			templ_7745c5c3_Var59, templ_7745c5c3_Err = templ.JoinURLErrs(templ.URL(data.CancelURL))
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1159, Col: 65}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var59))
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 126, "</p></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 113, "\">")
+			if !data.IsNew {
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 127, "<div class=\"actions\"><a class=\"button secondary\" href=\"")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var67 templ.SafeURL
+				templ_7745c5c3_Var67, templ_7745c5c3_Err = templ.JoinURLErrs(templ.URL(data.CancelURL))
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1366, Col: 66}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var67))
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 128, "\">")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var68 string
+				templ_7745c5c3_Var68, templ_7745c5c3_Err = templ.JoinStringErrs(data.CancelLabel)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1366, Col: 87}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var68))
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 129, "</a></div>")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 130, "</div><form class=\"form document-form\" method=\"post\" action=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var60 string
-			templ_7745c5c3_Var60, templ_7745c5c3_Err = templ.JoinStringErrs(data.CancelLabel)
+			var templ_7745c5c3_Var69 templ.SafeURL
+			templ_7745c5c3_Var69, templ_7745c5c3_Err = templ.JoinURLErrs(templ.URL(data.Action))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1159, Col: 86}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1370, Col: 81}
 			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var60))
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 114, "</a></div></div><form class=\"form document-form\" method=\"post\" action=\"")
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var69))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var61 templ.SafeURL
-			templ_7745c5c3_Var61, templ_7745c5c3_Err = templ.JoinURLErrs(templ.URL(data.Action))
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1162, Col: 81}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var61))
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 115, "\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 131, "\" enctype=\"multipart/form-data\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if data.Error != "" {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 116, "<div class=\"error\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 132, "<div class=\"error\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var62 string
-				templ_7745c5c3_Var62, templ_7745c5c3_Err = templ.JoinStringErrs(data.Error)
+				var templ_7745c5c3_Var70 string
+				templ_7745c5c3_Var70, templ_7745c5c3_Err = templ.JoinStringErrs(data.Error)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1164, Col: 36}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1372, Col: 36}
 				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var62))
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var70))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 117, "</div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 133, "</div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 118, "<div class=\"section\"><div class=\"field\"><label for=\"name\">Name</label> <input id=\"name\" name=\"name\" type=\"text\" value=\"")
+			templ_7745c5c3_Err = InlineImageField(InlineImageProps{
+				CurrentURL: data.ImageURL,
+				Hint:       "JPEG, PNG, GIF, or WebP, up to 10 MB.",
+			}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var63 string
-			templ_7745c5c3_Var63, templ_7745c5c3_Err = templ.JoinStringErrs(data.Name)
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1169, Col: 64}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var63))
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 134, "<div class=\"section\"><div class=\"field\"><label for=\"name\">Name</label> <input id=\"name\" name=\"name\" type=\"text\" value=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 119, "\" required></div>")
+			var templ_7745c5c3_Var71 string
+			templ_7745c5c3_Var71, templ_7745c5c3_Err = templ.JoinStringErrs(data.Name)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1381, Col: 64}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var71))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 135, "\" required></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if len(data.Fields) > 0 {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 120, "<dl class=\"edit-field-list\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 136, "<dl class=\"edit-field-list\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -1383,168 +1545,268 @@ func EntityFormPage(data EntityFormPageData) templ.Component {
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 121, "</dl>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 137, "</dl>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 122, "</div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 138, "</div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			for _, section := range data.Sections {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 123, "<div class=\"section\"><label class=\"form-section-label\" for=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 139, "<div class=\"section\"><label class=\"form-section-label\" for=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var64 string
-				templ_7745c5c3_Var64, templ_7745c5c3_Err = templ.JoinStringErrs(section.FieldName)
+				var templ_7745c5c3_Var72 string
+				templ_7745c5c3_Var72, templ_7745c5c3_Err = templ.JoinStringErrs(section.FieldName)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1181, Col: 63}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1393, Col: 63}
 				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var64))
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 124, "\">")
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var72))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var65 string
-				templ_7745c5c3_Var65, templ_7745c5c3_Err = templ.JoinStringErrs(section.Label)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1181, Col: 81}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var65))
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 140, "\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 125, "</label> <textarea id=\"")
+				var templ_7745c5c3_Var73 string
+				templ_7745c5c3_Var73, templ_7745c5c3_Err = templ.JoinStringErrs(section.Label)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1393, Col: 81}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var73))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var66 string
-				templ_7745c5c3_Var66, templ_7745c5c3_Err = templ.JoinStringErrs(section.FieldName)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1182, Col: 38}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var66))
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 141, "</label> <textarea id=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 126, "\" name=\"")
+				var templ_7745c5c3_Var74 string
+				templ_7745c5c3_Var74, templ_7745c5c3_Err = templ.JoinStringErrs(section.FieldName)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1394, Col: 38}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var74))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var67 string
-				templ_7745c5c3_Var67, templ_7745c5c3_Err = templ.JoinStringErrs(section.FieldName)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1182, Col: 65}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var67))
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 142, "\" name=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 127, "\" rows=\"")
+				var templ_7745c5c3_Var75 string
+				templ_7745c5c3_Var75, templ_7745c5c3_Err = templ.JoinStringErrs(section.FieldName)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1394, Col: 65}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var75))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var68 string
-				templ_7745c5c3_Var68, templ_7745c5c3_Err = templ.JoinStringErrs(intString(int64(section.Rows)))
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1182, Col: 105}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var68))
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 143, "\" rows=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 128, "\" placeholder=\"")
+				var templ_7745c5c3_Var76 string
+				templ_7745c5c3_Var76, templ_7745c5c3_Err = templ.JoinStringErrs(intString(int64(section.Rows)))
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1394, Col: 105}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var76))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var69 string
-				templ_7745c5c3_Var69, templ_7745c5c3_Err = templ.JoinStringErrs(section.Placeholder)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1182, Col: 141}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var69))
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 144, "\" placeholder=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 129, "\"")
+				var templ_7745c5c3_Var77 string
+				templ_7745c5c3_Var77, templ_7745c5c3_Err = templ.JoinStringErrs(section.Placeholder)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1394, Col: 141}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var77))
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 145, "\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				if section.Required {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 130, " required")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 146, " required")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 131, ">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 147, ">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var70 string
-				templ_7745c5c3_Var70, templ_7745c5c3_Err = templ.JoinStringErrs(section.Value)
+				var templ_7745c5c3_Var78 string
+				templ_7745c5c3_Var78, templ_7745c5c3_Err = templ.JoinStringErrs(section.Value)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1182, Col: 190}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1394, Col: 190}
 				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var70))
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 132, "</textarea></div>")
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var78))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 148, "</textarea></div>")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 133, "<div class=\"actions section\"><button type=\"submit\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 149, "<div class=\"actions section\"><button type=\"submit\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var71 string
-			templ_7745c5c3_Var71, templ_7745c5c3_Err = templ.JoinStringErrs(data.SubmitLabel)
+			var templ_7745c5c3_Var79 string
+			templ_7745c5c3_Var79, templ_7745c5c3_Err = templ.JoinStringErrs(data.SubmitLabel)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1186, Col: 45}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1398, Col: 45}
 			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var71))
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 134, "</button> <a class=\"button secondary\" href=\"")
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var79))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var72 templ.SafeURL
-			templ_7745c5c3_Var72, templ_7745c5c3_Err = templ.JoinURLErrs(templ.URL(data.CancelURL))
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1187, Col: 65}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var72))
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 150, "</button> ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 135, "\">")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
+			if !data.IsNew {
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 151, "<a class=\"button secondary\" href=\"")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var80 templ.SafeURL
+				templ_7745c5c3_Var80, templ_7745c5c3_Err = templ.JoinURLErrs(templ.URL(data.CancelURL))
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1400, Col: 66}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var80))
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 152, "\">")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var81 string
+				templ_7745c5c3_Var81, templ_7745c5c3_Err = templ.JoinStringErrs(data.CancelLabel)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1400, Col: 87}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var81))
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 153, "</a>")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
 			}
-			var templ_7745c5c3_Var73 string
-			templ_7745c5c3_Var73, templ_7745c5c3_Err = templ.JoinStringErrs(data.CancelLabel)
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1187, Col: 86}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var73))
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 136, "</a></div></form></article>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 154, "</div></form></article>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = Layout(data.PageData, true).Render(templ.WithChildren(ctx, templ_7745c5c3_Var56), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = Layout(data.PageData, true).Render(templ.WithChildren(ctx, templ_7745c5c3_Var64), templ_7745c5c3_Buffer)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		return nil
+	})
+}
+
+type InlineImageProps struct {
+	CurrentURL string
+	Hint       string
+}
+
+func InlineImageField(props InlineImageProps) templ.Component {
+	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
+		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
+		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
+			return templ_7745c5c3_CtxErr
+		}
+		templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
+		if !templ_7745c5c3_IsBuffer {
+			defer func() {
+				templ_7745c5c3_BufErr := templruntime.ReleaseBuffer(templ_7745c5c3_Buffer)
+				if templ_7745c5c3_Err == nil {
+					templ_7745c5c3_Err = templ_7745c5c3_BufErr
+				}
+			}()
+		}
+		ctx = templ.InitializeContext(ctx)
+		templ_7745c5c3_Var82 := templ.GetChildren(ctx)
+		if templ_7745c5c3_Var82 == nil {
+			templ_7745c5c3_Var82 = templ.NopComponent
+		}
+		ctx = templ.ClearChildren(ctx)
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 155, "<section class=\"image-field\" data-image-field><label class=\"form-section-label\" for=\"image\">Image</label><figure class=\"image-field-preview\" data-image-preview-wrap")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		if props.CurrentURL == "" {
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 156, " hidden")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 157, "><img data-image-preview src=\"")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		var templ_7745c5c3_Var83 string
+		templ_7745c5c3_Var83, templ_7745c5c3_Err = templ.JoinStringErrs(props.CurrentURL)
+		if templ_7745c5c3_Err != nil {
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1417, Col: 49}
+		}
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var83))
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 158, "\" alt=\"\" loading=\"lazy\"></figure><input type=\"hidden\" name=\"remove_image\" value=\"\" data-image-remove-flag><div class=\"image-field-controls\"><input id=\"image\" type=\"file\" name=\"image\" accept=\"image/jpeg,image/png,image/gif,image/webp\" data-image-input> <button type=\"button\" class=\"danger image-field-remove\" data-image-remove")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		if props.CurrentURL == "" {
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 159, " hidden")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 160, ">Remove</button></div>")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		if props.Hint != "" {
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 161, "<p class=\"muted image-field-hint\">")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var84 string
+			templ_7745c5c3_Var84, templ_7745c5c3_Err = templ.JoinStringErrs(props.Hint)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1425, Col: 49}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var84))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 162, "</p>")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 163, "</section>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1568,313 +1830,313 @@ func FormFieldControl(field FormField) templ.Component {
 			}()
 		}
 		ctx = templ.InitializeContext(ctx)
-		templ_7745c5c3_Var74 := templ.GetChildren(ctx)
-		if templ_7745c5c3_Var74 == nil {
-			templ_7745c5c3_Var74 = templ.NopComponent
+		templ_7745c5c3_Var85 := templ.GetChildren(ctx)
+		if templ_7745c5c3_Var85 == nil {
+			templ_7745c5c3_Var85 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
 		if field.Kind == "checkbox" {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 137, "<div class=\"edit-field-row\"><dt><label for=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 164, "<div class=\"edit-field-row\"><dt><label for=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var75 string
-			templ_7745c5c3_Var75, templ_7745c5c3_Err = templ.JoinStringErrs(field.Name)
+			var templ_7745c5c3_Var86 string
+			templ_7745c5c3_Var86, templ_7745c5c3_Err = templ.JoinStringErrs(field.Name)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1197, Col: 30}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1433, Col: 30}
 			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var75))
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 138, "\">")
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var86))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var76 string
-			templ_7745c5c3_Var76, templ_7745c5c3_Err = templ.JoinStringErrs(field.Label)
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1197, Col: 46}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var76))
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 139, "</label></dt><dd><label class=\"check\"><input id=\"")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			var templ_7745c5c3_Var77 string
-			templ_7745c5c3_Var77, templ_7745c5c3_Err = templ.JoinStringErrs(field.Name)
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1200, Col: 27}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var77))
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 140, "\" type=\"checkbox\" name=\"")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			var templ_7745c5c3_Var78 string
-			templ_7745c5c3_Var78, templ_7745c5c3_Err = templ.JoinStringErrs(field.Name)
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1200, Col: 63}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var78))
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 141, "\"")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			if field.Checked {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 142, " checked")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 143, "></label></dd></div>")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-		} else if field.Kind == "select" {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 144, "<div class=\"edit-field-row\"><dt><label for=\"")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			var templ_7745c5c3_Var79 string
-			templ_7745c5c3_Var79, templ_7745c5c3_Err = templ.JoinStringErrs(field.Name)
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1206, Col: 30}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var79))
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 145, "\">")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			var templ_7745c5c3_Var80 string
-			templ_7745c5c3_Var80, templ_7745c5c3_Err = templ.JoinStringErrs(field.Label)
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1206, Col: 46}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var80))
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 146, "</label></dt><dd><span class=\"select-control\"><select id=\"")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			var templ_7745c5c3_Var81 string
-			templ_7745c5c3_Var81, templ_7745c5c3_Err = templ.JoinStringErrs(field.Name)
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1209, Col: 28}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var81))
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 147, "\" name=\"")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			var templ_7745c5c3_Var82 string
-			templ_7745c5c3_Var82, templ_7745c5c3_Err = templ.JoinStringErrs(field.Name)
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1209, Col: 48}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var82))
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 148, "\"")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			if field.Required {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 149, " required")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 150, ">")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			for _, option := range field.Options {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 151, "<option value=\"")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				var templ_7745c5c3_Var83 string
-				templ_7745c5c3_Var83, templ_7745c5c3_Err = templ.JoinStringErrs(option.Value)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1211, Col: 35}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var83))
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 152, "\"")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				if option.Value == field.Value {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 153, " selected")
-					if templ_7745c5c3_Err != nil {
-						return templ_7745c5c3_Err
-					}
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 154, ">")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				var templ_7745c5c3_Var84 string
-				templ_7745c5c3_Var84, templ_7745c5c3_Err = templ.JoinStringErrs(option.Label)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1211, Col: 94}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var84))
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 155, "</option> ")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-			}
-			if len(field.Options) == 0 {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 156, "<option value=\"")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				var templ_7745c5c3_Var85 string
-				templ_7745c5c3_Var85, templ_7745c5c3_Err = templ.JoinStringErrs(field.Value)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1214, Col: 34}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var85))
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 157, "\">")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				var templ_7745c5c3_Var86 string
-				templ_7745c5c3_Var86, templ_7745c5c3_Err = templ.JoinStringErrs(field.Value)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1214, Col: 50}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var86))
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 158, "</option>")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 159, "</select> <span class=\"select-chevron\" aria-hidden=\"true\">▾</span></span></dd></div>")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-		} else {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 160, "<div class=\"edit-field-row\"><dt><label for=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 165, "\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var87 string
-			templ_7745c5c3_Var87, templ_7745c5c3_Err = templ.JoinStringErrs(field.Name)
+			templ_7745c5c3_Var87, templ_7745c5c3_Err = templ.JoinStringErrs(field.Label)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1223, Col: 30}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1433, Col: 46}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var87))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 161, "\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 166, "</label></dt><dd><label class=\"check\"><input id=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var88 string
-			templ_7745c5c3_Var88, templ_7745c5c3_Err = templ.JoinStringErrs(field.Label)
+			templ_7745c5c3_Var88, templ_7745c5c3_Err = templ.JoinStringErrs(field.Name)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1223, Col: 46}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1436, Col: 27}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var88))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 162, "</label></dt><dd><input id=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 167, "\" type=\"checkbox\" name=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var89 string
 			templ_7745c5c3_Var89, templ_7745c5c3_Err = templ.JoinStringErrs(field.Name)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1225, Col: 26}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1436, Col: 63}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var89))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 163, "\" name=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 168, "\"")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			if field.Checked {
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 169, " checked")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 170, "></label></dd></div>")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+		} else if field.Kind == "select" {
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 171, "<div class=\"edit-field-row\"><dt><label for=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var90 string
 			templ_7745c5c3_Var90, templ_7745c5c3_Err = templ.JoinStringErrs(field.Name)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1225, Col: 46}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1442, Col: 30}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var90))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 164, "\" type=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 172, "\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var91 string
-			templ_7745c5c3_Var91, templ_7745c5c3_Err = templ.JoinStringErrs(field.Kind)
+			templ_7745c5c3_Var91, templ_7745c5c3_Err = templ.JoinStringErrs(field.Label)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1225, Col: 66}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1442, Col: 46}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var91))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 165, "\" value=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 173, "</label></dt><dd><span class=\"select-control\"><select id=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var92 string
-			templ_7745c5c3_Var92, templ_7745c5c3_Err = templ.JoinStringErrs(field.Value)
+			templ_7745c5c3_Var92, templ_7745c5c3_Err = templ.JoinStringErrs(field.Name)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1225, Col: 88}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1445, Col: 28}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var92))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 166, "\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 174, "\" name=\"")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var93 string
+			templ_7745c5c3_Var93, templ_7745c5c3_Err = templ.JoinStringErrs(field.Name)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1445, Col: 48}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var93))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 175, "\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if field.Required {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 167, " required")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 176, " required")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 168, "></dd></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 177, ">")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			for _, option := range field.Options {
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 178, "<option value=\"")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var94 string
+				templ_7745c5c3_Var94, templ_7745c5c3_Err = templ.JoinStringErrs(option.Value)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1447, Col: 35}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var94))
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 179, "\"")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				if option.Value == field.Value {
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 180, " selected")
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 181, ">")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var95 string
+				templ_7745c5c3_Var95, templ_7745c5c3_Err = templ.JoinStringErrs(option.Label)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1447, Col: 94}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var95))
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 182, "</option> ")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+			}
+			if len(field.Options) == 0 {
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 183, "<option value=\"")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var96 string
+				templ_7745c5c3_Var96, templ_7745c5c3_Err = templ.JoinStringErrs(field.Value)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1450, Col: 34}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var96))
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 184, "\">")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var97 string
+				templ_7745c5c3_Var97, templ_7745c5c3_Err = templ.JoinStringErrs(field.Value)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1450, Col: 50}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var97))
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 185, "</option>")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 186, "</select> <span class=\"select-chevron\" aria-hidden=\"true\">▾</span></span></dd></div>")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+		} else {
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 187, "<div class=\"edit-field-row\"><dt><label for=\"")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var98 string
+			templ_7745c5c3_Var98, templ_7745c5c3_Err = templ.JoinStringErrs(field.Name)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1459, Col: 30}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var98))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 188, "\">")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var99 string
+			templ_7745c5c3_Var99, templ_7745c5c3_Err = templ.JoinStringErrs(field.Label)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1459, Col: 46}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var99))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 189, "</label></dt><dd><input id=\"")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var100 string
+			templ_7745c5c3_Var100, templ_7745c5c3_Err = templ.JoinStringErrs(field.Name)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1461, Col: 26}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var100))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 190, "\" name=\"")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var101 string
+			templ_7745c5c3_Var101, templ_7745c5c3_Err = templ.JoinStringErrs(field.Name)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1461, Col: 46}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var101))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 191, "\" type=\"")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var102 string
+			templ_7745c5c3_Var102, templ_7745c5c3_Err = templ.JoinStringErrs(field.Kind)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1461, Col: 66}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var102))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 192, "\" value=\"")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var103 string
+			templ_7745c5c3_Var103, templ_7745c5c3_Err = templ.JoinStringErrs(field.Value)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views.templ`, Line: 1461, Col: 88}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var103))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 193, "\"")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			if field.Required {
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 194, " required")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 195, "></dd></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

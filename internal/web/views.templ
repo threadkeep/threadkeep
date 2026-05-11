@@ -59,6 +59,106 @@ templ Layout(data PageData, authed bool) {
 					document.addEventListener("DOMContentLoaded", syncThemeButtons);
 					document.addEventListener("htmx:afterSwap", syncThemeButtons);
 				})();
+				(function() {
+					var current = null;
+					function open(url) {
+						close();
+						current = document.createElement("div");
+						current.classList.add("lightbox-backdrop");
+						current.setAttribute("role", "dialog");
+						current.setAttribute("aria-modal", "true");
+						var img = document.createElement("img");
+						img.src = url;
+						img.alt = "";
+						current.appendChild(img);
+						current.addEventListener("click", close);
+						document.body.appendChild(current);
+					}
+					function close() {
+						if (current && current.parentNode) {
+							current.parentNode.removeChild(current);
+						}
+						current = null;
+					}
+					document.addEventListener("click", function(event) {
+						var target = event.target;
+						if (!(target instanceof Element)) {
+							return;
+						}
+						var trigger = target.closest("[data-lightbox]");
+						if (!trigger) {
+							return;
+						}
+						event.preventDefault();
+						open(trigger.getAttribute("data-lightbox"));
+					});
+					document.addEventListener("keydown", function(event) {
+						if (event.key === "Escape") {
+							close();
+						}
+					});
+					document.addEventListener("htmx:beforeSwap", close);
+				})();
+				(function() {
+					function bind(section) {
+						if (section.dataset.imageFieldBound === "1") {
+							return;
+						}
+						section.dataset.imageFieldBound = "1";
+						var input = section.querySelector("[data-image-input]");
+						var previewWrap = section.querySelector("[data-image-preview-wrap]");
+						var preview = section.querySelector("[data-image-preview]");
+						var removeBtn = section.querySelector("[data-image-remove]");
+						var flag = section.querySelector("[data-image-remove-flag]");
+						var originalSrc = preview ? preview.getAttribute("src") || "" : "";
+						function showPreview(src) {
+							if (!preview || !previewWrap) {
+								return;
+							}
+							preview.setAttribute("src", src);
+							previewWrap.hidden = !src;
+							if (removeBtn) {
+								removeBtn.hidden = !src;
+							}
+						}
+						if (input) {
+							input.addEventListener("change", function() {
+								if (!input.files || input.files.length === 0) {
+									showPreview(originalSrc);
+									if (flag) {
+										flag.value = originalSrc ? flag.value : "";
+									}
+									return;
+								}
+								if (flag) {
+									flag.value = "";
+								}
+								var file = input.files[0];
+								var reader = new FileReader();
+								reader.onload = function(event) {
+									showPreview(event.target.result);
+								};
+								reader.readAsDataURL(file);
+							});
+						}
+						if (removeBtn) {
+							removeBtn.addEventListener("click", function() {
+								if (input) {
+									input.value = "";
+								}
+								showPreview("");
+								if (flag) {
+									flag.value = "1";
+								}
+							});
+						}
+					}
+					function bindAll() {
+						document.querySelectorAll("[data-image-field]").forEach(bind);
+					}
+					document.addEventListener("DOMContentLoaded", bindAll);
+					document.addEventListener("htmx:afterSwap", bindAll);
+				})();
 			</script>
 			<script src="/static/htmx.min.js" defer></script>
 				<style>
@@ -409,48 +509,31 @@ templ Layout(data PageData, authed bool) {
 					.campaign-summary .prose {
 						max-width: none;
 					}
-					.home-list {
-						display: grid;
-						gap: var(--space-3);
-						margin: 0;
+					.home-index-wrap {
+						overflow-x: auto;
 					}
-					.home-list-row {
-						display: grid;
-						grid-template-columns: minmax(0, 1fr) auto;
-						gap: var(--space-4);
-						align-items: baseline;
+					.home-index-table th:first-child, .home-index-table td:first-child {
+						padding-left: 0;
 					}
-					.home-list-row a {
+					.home-index-table th:last-child, .home-index-table td:last-child {
+						padding-right: 0;
+					}
+					.home-index-table tbody tr:hover td {
+						background: var(--surface-subtle);
+					}
+					.home-index-table tbody td {
+						border-bottom: 0;
+					}
+					.home-index-table td {
+						height: 40px;
+					}
+					.home-index-cell-name a {
 						font-family: var(--font-serif);
 						font-size: 17px;
 						color: var(--text);
-						justify-self: start;
 					}
-					.home-list-row .meta {
-						color: var(--muted);
-						font-size: 13px;
-						text-align: right;
-					}
-					.home-grid-row {
-						display: flex;
-						align-items: baseline;
-						gap: var(--space-4);
-					}
-					.home-grid-cell {
-						flex: 0 0 auto;
-						min-width: 0;
-					}
-					.home-grid-cell-name {
-						flex: 1 1 auto;
-					}
-					.home-grid-cell-number {
-						min-width: 2ch;
+					.home-index-cell-number {
 						font-family: var(--font-serif);
-					}
-					.home-grid-cell a {
-						font-family: var(--font-serif);
-						font-size: 17px;
-						color: var(--text);
 					}
 					.section-link {
 						display: inline-block;
@@ -682,7 +765,7 @@ templ Layout(data PageData, authed bool) {
 					}
 					.fields-section {
 						padding-bottom: var(--space-7);
-						border-bottom: 1px solid var(--line-strong);
+						border-bottom: 1px solid var(--line);
 					}
 					.fields-section + .section {
 						border-top: 0;
@@ -785,7 +868,97 @@ templ Layout(data PageData, authed bool) {
 							margin-top: var(--space-2);
 							min-width: min(220px, 100vw - 48px);
 						}
-						.table:not(.index-table) th:nth-child(3), .table:not(.index-table) td:nth-child(3) { display: none; }
+						.table:not(.index-table):not(.home-index-table) th:nth-child(3), .table:not(.index-table):not(.home-index-table) td:nth-child(3) { display: none; }
+					}
+					.campaign-banner {
+						margin: 0 0 var(--space-5);
+						border-radius: var(--radius);
+						overflow: hidden;
+						background: var(--surface-subtle);
+					}
+					.campaign-banner img {
+						display: block;
+						width: 100%;
+						height: clamp(180px, 28vw, 240px);
+						object-fit: cover;
+					}
+					.entity-image {
+						margin: 0 0 var(--space-5);
+					}
+					.entity-image img {
+						display: block;
+						width: 100%;
+						max-height: 400px;
+						object-fit: contain;
+						background: var(--surface-subtle);
+						border-radius: var(--radius);
+						cursor: zoom-in;
+					}
+					.row-thumb {
+						display: inline-block;
+						width: 28px;
+						height: 28px;
+						object-fit: cover;
+						border-radius: 4px;
+						vertical-align: middle;
+						margin-right: var(--space-2);
+						background: var(--surface-subtle);
+					}
+					.image-field {
+						margin: 0;
+					}
+					.image-field .form-section-label {
+						display: block;
+						margin: 0 0 var(--space-2);
+					}
+					.image-field-preview {
+						margin: 0 0 var(--space-3);
+					}
+					.image-field-preview img {
+						display: block;
+						max-width: 320px;
+						max-height: 200px;
+						object-fit: contain;
+						background: var(--surface-subtle);
+						border-radius: var(--radius);
+					}
+					.image-field-preview[hidden] {
+						display: none;
+					}
+					.image-field-controls {
+						display: flex;
+						align-items: center;
+						gap: var(--space-3);
+						flex-wrap: wrap;
+					}
+					.image-field-controls input[type="file"] {
+						flex: 0 1 auto;
+					}
+					.image-field-remove[hidden] {
+						display: none;
+					}
+					.image-field-remove {
+						width: auto;
+					}
+					.image-field-hint {
+						margin-top: var(--space-2);
+					}
+					.lightbox-backdrop {
+						position: fixed;
+						inset: 0;
+						background: rgba(0, 0, 0, 0.85);
+						display: flex;
+						align-items: center;
+						justify-content: center;
+						padding: var(--space-4);
+						z-index: 50;
+						cursor: zoom-out;
+					}
+					.lightbox-backdrop img {
+						max-width: 100%;
+						max-height: 100%;
+						object-fit: contain;
+						box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
 					}
 				</style>
 		</head>
@@ -900,6 +1073,11 @@ templ LoginPage(data LoginPageData) {
 
 templ WikiPage(data WikiPageData) {
 	@Layout(data.PageData, true) {
+		if data.BannerURL != "" {
+			<div class="campaign-banner">
+				<img src={ data.BannerURL } alt={ data.Campaign.Name + " banner" } loading="lazy"/>
+			</div>
+		}
 		<div class="page-head campaign-head">
 			<div>
 				<h1>{ data.Campaign.Name }</h1>
@@ -929,7 +1107,7 @@ templ WikiPage(data WikiPageData) {
 					if len(data.ActiveThreads) == 0 {
 						<p class="empty">No active threads.</p>
 					} else {
-						@HomeIndexRows(data.ActiveThreads)
+						@HomeIndexRows(data.ActiveThreadColumns, data.ActiveThreads)
 					}
 						<a class="section-link" href="/entities/plot_thread">See all threads →</a>
 					</div>
@@ -943,7 +1121,7 @@ templ WikiPage(data WikiPageData) {
 					if len(data.RecentSessions) == 0 {
 						<p class="empty">No sessions yet.</p>
 					} else {
-						@HomeIndexRows(data.RecentSessions)
+						@HomeIndexRows(data.RecentSessionColumns, data.RecentSessions)
 					}
 						<a class="section-link" href="/entities/session">See all sessions →</a>
 					</div>
@@ -993,10 +1171,14 @@ templ CampaignFormPage(data CampaignFormPageData) {
 					<a class="button secondary" href="/wiki">Cancel</a>
 				</div>
 			</div>
-			<form class="form document-form" method="post" action="/campaign">
+			<form class="form document-form" method="post" action="/campaign" enctype="multipart/form-data">
 				if data.Error != "" {
 					<div class="error">{ data.Error }</div>
 				}
+				@InlineImageField(InlineImageProps{
+					CurrentURL: data.ImageURL,
+					Hint:       "Shown above the campaign name. JPEG, PNG, GIF, or WebP, up to 10 MB.",
+				})
 				<div class="section">
 					<div class="field">
 						<label for="name">Name</label>
@@ -1020,15 +1202,31 @@ templ CampaignFormPage(data CampaignFormPageData) {
 	}
 }
 
-templ HomeIndexRows(rows []IndexRow) {
-	<div class="home-list">
-		for _, row := range rows {
-			<div class="home-grid-row">
-				for _, cell := range row.Cells {
-					<span class={ homeIndexCellClass(cell) }>@templ.Raw(cell.HTML)</span>
+templ HomeIndexRows(columns []IndexColumn, rows []IndexRow) {
+	<div class="home-index-wrap">
+		<table class="table home-index-table">
+			<thead>
+				<tr>
+					for _, column := range columns {
+						<th>{ column.Label }</th>
+					}
+				</tr>
+			</thead>
+			<tbody>
+				for _, row := range rows {
+					<tr>
+						for _, cell := range row.Cells {
+							<td class={ homeIndexCellClass(cell) }>
+								if cell.ID == "name" && row.ThumbURL != "" {
+									<img class="row-thumb" src={ row.ThumbURL } loading="lazy" alt=""/>
+								}
+								@templ.Raw(cell.HTML)
+							</td>
+						}
+					</tr>
 				}
-			</div>
-		}
+			</tbody>
+		</table>
 	</div>
 }
 
@@ -1074,6 +1272,9 @@ templ EntityIndexTable(columns []IndexColumn, rows []IndexRow) {
 					<tr>
 						for _, cell := range row.Cells {
 							<td>
+								if cell.ID == "name" && row.ThumbURL != "" {
+									<img class="row-thumb" src={ row.ThumbURL } loading="lazy" alt=""/>
+								}
 								if cell.Muted {
 									<span class="index-cell-muted">@templ.Raw(cell.HTML)</span>
 								} else {
@@ -1121,6 +1322,11 @@ templ EntityDetailPage(data EntityDetailPageData) {
 			if data.Archived {
 				<div class="archived-banner">This page is retired. It remains readable so campaign history and wikilinks stay intact.</div>
 			}
+			if data.ImageURL != "" {
+				<figure class="entity-image">
+					<img src={ data.ImageURL } alt={ data.Entity.Name } loading="lazy" data-lightbox={ data.ImageURL }/>
+				</figure>
+			}
 			<div class="entity-document prose">
 				if len(data.Fields) > 0 {
 					<div class="section fields-section">
@@ -1155,14 +1361,20 @@ templ EntityFormPage(data EntityFormPageData) {
 					<h1>{ data.Title }</h1>
 					<p class="entity-kicker">{ data.TypeName }</p>
 				</div>
-				<div class="actions">
-					<a class="button secondary" href={ templ.URL(data.CancelURL) }>{ data.CancelLabel }</a>
-				</div>
+				if !data.IsNew {
+					<div class="actions">
+						<a class="button secondary" href={ templ.URL(data.CancelURL) }>{ data.CancelLabel }</a>
+					</div>
+				}
 			</div>
-			<form class="form document-form" method="post" action={ templ.URL(data.Action) }>
+			<form class="form document-form" method="post" action={ templ.URL(data.Action) } enctype="multipart/form-data">
 				if data.Error != "" {
 					<div class="error">{ data.Error }</div>
 				}
+				@InlineImageField(InlineImageProps{
+					CurrentURL: data.ImageURL,
+					Hint:       "JPEG, PNG, GIF, or WebP, up to 10 MB.",
+				})
 				<div class="section">
 					<div class="field">
 						<label for="name">Name</label>
@@ -1182,13 +1394,37 @@ templ EntityFormPage(data EntityFormPageData) {
 						<textarea id={ section.FieldName } name={ section.FieldName } rows={ intString(int64(section.Rows)) } placeholder={ section.Placeholder } required?={ section.Required }>{ section.Value }</textarea>
 					</div>
 				}
-					<div class="actions section">
+				<div class="actions section">
 					<button type="submit">{ data.SubmitLabel }</button>
-					<a class="button secondary" href={ templ.URL(data.CancelURL) }>{ data.CancelLabel }</a>
+					if !data.IsNew {
+						<a class="button secondary" href={ templ.URL(data.CancelURL) }>{ data.CancelLabel }</a>
+					}
 				</div>
 			</form>
 		</article>
 	}
+}
+
+type InlineImageProps struct {
+	CurrentURL string
+	Hint       string
+}
+
+templ InlineImageField(props InlineImageProps) {
+	<section class="image-field" data-image-field>
+		<label class="form-section-label" for="image">Image</label>
+		<figure class="image-field-preview" data-image-preview-wrap hidden?={ props.CurrentURL == "" }>
+			<img data-image-preview src={ props.CurrentURL } alt="" loading="lazy"/>
+		</figure>
+		<input type="hidden" name="remove_image" value="" data-image-remove-flag/>
+		<div class="image-field-controls">
+			<input id="image" type="file" name="image" accept="image/jpeg,image/png,image/gif,image/webp" data-image-input/>
+			<button type="button" class="danger image-field-remove" data-image-remove hidden?={ props.CurrentURL == "" }>Remove</button>
+		</div>
+		if props.Hint != "" {
+			<p class="muted image-field-hint">{ props.Hint }</p>
+		}
+	</section>
 }
 
 templ FormFieldControl(field FormField) {

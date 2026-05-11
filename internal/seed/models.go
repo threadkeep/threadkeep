@@ -5,16 +5,19 @@ import (
 
 	schemapkg "github.com/threadkeep/threadkeep/internal/schema"
 	"github.com/threadkeep/threadkeep/internal/storage"
+	"github.com/threadkeep/threadkeep/internal/uploadstore"
 )
 
 type Options struct {
 	CampaignID int64
+	Uploads    *uploadstore.Store
 }
 
 type Result struct {
 	CampaignCreated      bool
 	EntitiesCreated      int
 	RelationshipsCreated int
+	ImagesAttached       int
 	Warnings             []string
 }
 
@@ -23,12 +26,14 @@ type campaignFile struct {
 	System        string `yaml:"system"`
 	Premise       string `yaml:"premise"`
 	SchemaVersion int    `yaml:"schema_version"`
+	PrimaryImage  string `yaml:"primary_image"`
 }
 
 type parsedCampaign struct {
-	Metadata campaignFile
-	Entities []parsedEntity
-	Warnings []string
+	Metadata     campaignFile
+	BannerSource string
+	Entities     []parsedEntity
+	Warnings     []string
 }
 
 type parsedEntity struct {
@@ -43,6 +48,7 @@ type parsedEntity struct {
 	StructuredFields    map[string]any
 	Relationships       []parsedRelationship
 	Wikilinks           []string
+	PrimaryImageSource  string
 }
 
 type parsedRelationship struct {

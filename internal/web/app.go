@@ -15,16 +15,18 @@ import (
 	authpkg "github.com/threadkeep/threadkeep/internal/auth"
 	schemapkg "github.com/threadkeep/threadkeep/internal/schema"
 	"github.com/threadkeep/threadkeep/internal/storage"
+	"github.com/threadkeep/threadkeep/internal/uploadstore"
 )
 
 type App struct {
-	store  storage.Backend
-	schema schemapkg.Schema
-	auth   *authpkg.Manager
+	store   storage.Backend
+	schema  schemapkg.Schema
+	auth    *authpkg.Manager
+	uploads *uploadstore.Store
 }
 
-func New(store storage.Backend, effective schemapkg.Schema, authManager *authpkg.Manager) *App {
-	return &App{store: store, schema: effective, auth: authManager}
+func New(store storage.Backend, effective schemapkg.Schema, authManager *authpkg.Manager, uploads *uploadstore.Store) *App {
+	return &App{store: store, schema: effective, auth: authManager, uploads: uploads}
 }
 
 func (a *App) RegisterRoutes(mux *http.ServeMux) {
@@ -37,6 +39,8 @@ func (a *App) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /wiki", a.withAuth(a.handleWiki))
 	mux.HandleFunc("GET /campaign/edit", a.withAuth(a.handleEditCampaign))
 	mux.HandleFunc("POST /campaign", a.withAuth(a.handleUpdateCampaign))
+	mux.HandleFunc("POST /campaign/image", a.withAuth(a.handleUploadCampaignImage))
+	mux.HandleFunc("POST /campaign/image/delete", a.withAuth(a.handleRemoveCampaignImage))
 	mux.HandleFunc("GET /entities/{type}/new", a.withAuth(a.handleNewEntity))
 	mux.HandleFunc("POST /entities/{type}/new", a.withAuth(a.handleCreateEntity))
 	mux.HandleFunc("GET /entities/{id}", a.withAuth(a.handleEntityDetail))
@@ -44,6 +48,9 @@ func (a *App) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /entities/{id}", a.withAuth(a.handleUpdateEntity))
 	mux.HandleFunc("POST /entities/{id}/retire", a.withAuth(a.handleRetireEntity))
 	mux.HandleFunc("POST /entities/{id}/restore", a.withAuth(a.handleRestoreEntity))
+	mux.HandleFunc("POST /entities/{id}/image", a.withAuth(a.handleUploadEntityImage))
+	mux.HandleFunc("POST /entities/{id}/image/delete", a.withAuth(a.handleRemoveEntityImage))
+	mux.HandleFunc("GET /uploads/{filename}", a.withAuth(a.handleServeUpload))
 }
 
 func (a *App) handleLoginForm(w http.ResponseWriter, r *http.Request) {
@@ -187,19 +194,39 @@ func (a *App) handleWiki(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, err)
 		return
 	}
+	images, err := a.loadEntityImageHashes(r.Context())
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
 	activeThreads := activePlotThreads(entities, latestActivity, 7)
 	threadColumns := a.indexColumnsFor(storage.EntityTypePlotThread)
 	sessionColumns := a.indexColumnsFor(storage.EntityTypeSession)
 	data := WikiPageData{
-		PageData:       a.pageData(campaign.Name),
-		Campaign:       campaign,
-		PremiseHTML:    renderMarkdown(campaign.Premise, newLinkIndex(entities)),
-		Counts:         a.entityCounts(entities),
-		ActiveThreads:  a.indexRowsFor(storage.EntityTypePlotThread, threadColumns, activeThreads, entities),
-		RecentSessions: a.indexRowsFor(storage.EntityTypeSession, sessionColumns, recentSessions(entities, 5), entities),
-		RecentActivity: recentActivityItems(entities, latestActivity, 5),
+		PageData:             a.pageData(campaign.Name),
+		Campaign:             campaign,
+		PremiseHTML:          renderMarkdown(campaign.Premise, newLinkIndex(entities)),
+		BannerURL:            displayImageURL(campaign.ImageHash),
+		Counts:               a.entityCounts(entities),
+		ActiveThreadColumns:  threadColumns,
+		ActiveThreads:        a.indexRowsFor(storage.EntityTypePlotThread, threadColumns, activeThreads, entities, images),
+		RecentSessionColumns: sessionColumns,
+		RecentSessions:       a.indexRowsFor(storage.EntityTypeSession, sessionColumns, recentSessions(entities, 5), entities, images),
+		RecentActivity:       recentActivityItems(entities, latestActivity, 5),
 	}
 	a.render(w, r, WikiPage(data))
+}
+
+func (a *App) loadEntityImageHashes(ctx context.Context) (map[int64]string, error) {
+	attachments, err := a.store.ListAttachments(ctx, storage.AttachmentFilter{Kind: storage.AttachmentKindPrimaryImage})
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[int64]string, len(attachments))
+	for _, attachment := range attachments {
+		out[attachment.EntityID] = attachment.Hash
+	}
+	return out, nil
 }
 
 func (a *App) handleEditCampaign(w http.ResponseWriter, r *http.Request) {
@@ -214,6 +241,7 @@ func (a *App) handleEditCampaign(w http.ResponseWriter, r *http.Request) {
 			System:  campaign.System,
 			Premise: campaign.Premise,
 		},
+		ImageURL: displayImageURL(campaign.ImageHash),
 	}))
 }
 
@@ -221,7 +249,7 @@ func (a *App) handleUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 	if _, ok := a.requireCampaign(w, r); !ok {
 		return
 	}
-	if err := r.ParseForm(); err != nil {
+	if err := parseEntityMultipartForm(r); err != nil {
 		a.badRequest(w, err)
 		return
 	}
@@ -230,26 +258,65 @@ func (a *App) handleUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 		System:  strings.TrimSpace(r.FormValue("system")),
 		Premise: strings.TrimSpace(r.FormValue("premise")),
 	}
-	if values.Name == "" {
+	renderFormError := func(message string, imageURL string) {
 		a.render(w, r, CampaignFormPage(CampaignFormPageData{
 			PageData: a.pageData("Edit Campaign"),
 			Values:   values,
-			Error:    "Campaign name is required.",
+			ImageURL: imageURL,
+			Error:    message,
 		}))
+	}
+	if values.Name == "" {
+		currentHash := ""
+		if existing, err := a.store.GetCampaign(r.Context()); err == nil {
+			currentHash = existing.ImageHash
+		}
+		renderFormError("Campaign name is required.", displayImageURL(currentHash))
 		return
+	}
+	image, removeImage, err := readFormImage(r)
+	if err != nil {
+		currentHash := ""
+		if existing, err := a.store.GetCampaign(r.Context()); err == nil {
+			currentHash = existing.ImageHash
+		}
+		renderFormError(userFacingError(err), displayImageURL(currentHash))
+		return
+	}
+	if image != nil && a.uploads != nil {
+		if err := a.uploads.SaveImage(*image); err != nil {
+			a.serverError(w, err)
+			return
+		}
 	}
 	if _, err := a.store.UpdateCampaign(r.Context(), storage.CampaignUpdateInput{
 		Name:    values.Name,
 		System:  values.System,
 		Premise: values.Premise,
 	}); err != nil {
-		a.render(w, r, CampaignFormPage(CampaignFormPageData{
-			PageData: a.pageData("Edit Campaign"),
-			Values:   values,
-			Error:    userFacingError(err),
-		}))
+		if image != nil {
+			a.bestEffortRemove(image.Hash)
+		}
+		renderFormError(userFacingError(err), displayImageURL(""))
 		return
 	}
+	var prevHash string
+	switch {
+	case image != nil:
+		prevHash, err = a.store.SetCampaignImage(r.Context(), image.Hash)
+		if err != nil {
+			a.bestEffortRemove(image.Hash)
+			a.serverError(w, err)
+			return
+		}
+	case removeImage:
+		prevHash, err = a.store.SetCampaignImage(r.Context(), "")
+		if err != nil {
+			a.serverError(w, err)
+			return
+		}
+	}
+	a.cleanupOrphanHash(r.Context(), prevHash)
 	http.Redirect(w, r, "/wiki", http.StatusSeeOther)
 }
 
@@ -286,10 +353,21 @@ func (a *App) handleCreateEntity(w http.ResponseWriter, r *http.Request) {
 		a.renderEntityFormError(w, r, campaign, entityType, nil, "/entities/"+string(entityType)+"/new", "Create "+a.entityTypeName(entityType), "New "+a.entityTypeName(entityType), err)
 		return
 	}
+	image, _, err := readFormImage(r)
+	if err != nil {
+		a.renderEntityFormError(w, r, campaign, entityType, nil, "/entities/"+string(entityType)+"/new", "Create "+a.entityTypeName(entityType), "New "+a.entityTypeName(entityType), err)
+		return
+	}
 	content, err := marshalEntityContent(input.Sections, input.StructuredFields)
 	if err != nil {
 		a.serverError(w, err)
 		return
+	}
+	if image != nil && a.uploads != nil {
+		if err := a.uploads.SaveImage(*image); err != nil {
+			a.serverError(w, err)
+			return
+		}
 	}
 	var created storage.Entity
 	err = a.store.WithTx(r.Context(), func(tx storage.Tx) error {
@@ -302,21 +380,38 @@ func (a *App) handleCreateEntity(w http.ResponseWriter, r *http.Request) {
 			ParentID:          input.ParentID,
 			Content:           content,
 		}
+		var imageSession storage.Entity
 		if entityType != storage.EntityTypeSession {
 			session, err := createManualSession(r.Context(), tx, "Created "+input.Name, "Created "+a.entityTypeName(entityType)+" "+input.Name)
 			if err != nil {
 				return err
 			}
 			entityInput.CreatedInSessionID = session.ID
+			imageSession = session
 		}
 		entity, err := tx.CreateEntity(r.Context(), entityInput)
 		if err != nil {
 			return err
 		}
 		created = entity
+		if image != nil {
+			if imageSession.ID == 0 {
+				imageSession = entity
+			}
+			if _, _, err := tx.AttachEntityImage(r.Context(), entity.ID, imageSession.ID, storage.AttachmentInput{
+				Hash:        image.Hash,
+				ContentType: image.ContentType,
+				SizeBytes:   int64(len(image.DisplayBytes)),
+			}); err != nil {
+				return err
+			}
+		}
 		return nil
 	})
 	if err != nil {
+		if image != nil {
+			a.bestEffortRemove(image.Hash)
+		}
 		a.renderEntityFormError(w, r, campaign, entityType, nil, "/entities/"+string(entityType)+"/new", "Create "+a.entityTypeName(entityType), "New "+a.entityTypeName(entityType), err)
 		return
 	}
@@ -350,11 +445,20 @@ func (a *App) handleEntityDetail(w http.ResponseWriter, r *http.Request) {
 		TypeName:         a.entityTypeName(entity.Type),
 		Fields:           fieldViews(def, entity, allEntities),
 		Sections:         sectionViews(def, entity, allEntities),
+		ImageURL:         displayImageURL(a.entityImageHash(r.Context(), entity.ID)),
 		Archived:         entity.ArchivedAt != nil,
 		CanEdit:          true,
 		CanRetireRestore: entity.Type != storage.EntityTypeSession,
 	}
 	a.render(w, r, EntityDetailPage(data))
+}
+
+func (a *App) entityImageHash(ctx context.Context, entityID int64) string {
+	attachment, err := a.store.GetEntityImage(ctx, entityID)
+	if err != nil {
+		return ""
+	}
+	return attachment.Hash
 }
 
 func (a *App) handleEntityTypeIndex(w http.ResponseWriter, r *http.Request) {
@@ -372,6 +476,11 @@ func (a *App) handleEntityTypeIndex(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, err)
 		return
 	}
+	images, err := a.loadEntityImageHashes(r.Context())
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
 	entities := indexEntitiesByType(allEntities, entityType, false)
 	retired := indexEntitiesByType(allEntities, entityType, true)
 	label := a.entityTypeName(entityType)
@@ -385,8 +494,8 @@ func (a *App) handleEntityTypeIndex(w http.ResponseWriter, r *http.Request) {
 		PluralName: plural,
 		CountLabel: entityCountLabel(len(entities), label, plural),
 		Columns:    columns,
-		Rows:       a.indexRowsFor(entityType, columns, entities, allEntities),
-		Retired:    a.indexRowsFor(entityType, columns, retired, allEntities),
+		Rows:       a.indexRowsFor(entityType, columns, entities, allEntities, images),
+		Retired:    a.indexRowsFor(entityType, columns, retired, allEntities, images),
 	}))
 }
 
@@ -422,17 +531,29 @@ func (a *App) handleUpdateEntity(w http.ResponseWriter, r *http.Request) {
 		a.renderEntityFormError(w, r, campaign, entity.Type, &entity, "/entities/"+strconv.FormatInt(entity.ID, 10), "Save "+a.entityTypeName(entity.Type), "Edit "+entity.Name, err)
 		return
 	}
+	image, removeImage, err := readFormImage(r)
+	if err != nil {
+		a.renderEntityFormError(w, r, campaign, entity.Type, &entity, "/entities/"+strconv.FormatInt(entity.ID, 10), "Save "+a.entityTypeName(entity.Type), "Edit "+entity.Name, err)
+		return
+	}
 	content, err := marshalEntityContent(input.Sections, input.StructuredFields)
 	if err != nil {
 		a.serverError(w, err)
 		return
 	}
+	if image != nil && a.uploads != nil {
+		if err := a.uploads.SaveImage(*image); err != nil {
+			a.serverError(w, err)
+			return
+		}
+	}
+	var prevHash string
 	err = a.store.WithTx(r.Context(), func(tx storage.Tx) error {
 		session, err := createManualSession(r.Context(), tx, "Edited "+input.Name, "Edited "+a.entityTypeName(entity.Type)+" "+input.Name)
 		if err != nil {
 			return err
 		}
-		_, err = tx.UpdateEntity(r.Context(), entity.ID, storage.EntityUpdateInput{
+		if _, err := tx.UpdateEntity(r.Context(), entity.ID, storage.EntityUpdateInput{
 			Name:                input.Name,
 			NameKnown:           input.NameKnown,
 			Status:              input.Status,
@@ -440,13 +561,37 @@ func (a *App) handleUpdateEntity(w http.ResponseWriter, r *http.Request) {
 			ParentID:            input.ParentID,
 			Content:             content,
 			ModifiedInSessionID: session.ID,
-		})
-		return err
+		}); err != nil {
+			return err
+		}
+		switch {
+		case image != nil:
+			_, prev, err := tx.AttachEntityImage(r.Context(), entity.ID, session.ID, storage.AttachmentInput{
+				Hash:        image.Hash,
+				ContentType: image.ContentType,
+				SizeBytes:   int64(len(image.DisplayBytes)),
+			})
+			if err != nil {
+				return err
+			}
+			prevHash = prev
+		case removeImage:
+			prev, err := tx.RemoveEntityImage(r.Context(), entity.ID, session.ID)
+			if err != nil && !errors.Is(err, storage.ErrNotFound) {
+				return err
+			}
+			prevHash = prev
+		}
+		return nil
 	})
 	if err != nil {
+		if image != nil {
+			a.bestEffortRemove(image.Hash)
+		}
 		a.renderEntityFormError(w, r, campaign, entity.Type, &entity, "/entities/"+strconv.FormatInt(entity.ID, 10), "Save "+a.entityTypeName(entity.Type), "Edit "+entity.Name, err)
 		return
 	}
+	a.cleanupOrphanHash(r.Context(), prevHash)
 	http.Redirect(w, r, "/entities/"+strconv.FormatInt(entity.ID, 10), http.StatusSeeOther)
 }
 
