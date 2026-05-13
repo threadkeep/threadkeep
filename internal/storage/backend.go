@@ -38,6 +38,10 @@ type Backend interface {
 	RemoveEntityImage(context.Context, int64, int64) (string, error)
 	SetCampaignImage(context.Context, string) (string, error)
 	IsHashReferenced(context.Context, string) (bool, error)
+	ListBacklinks(context.Context, BacklinkFilter) ([]EntityBacklink, error)
+	RebuildBacklinks(context.Context) (int, error)
+	SearchEntities(context.Context, SearchInput) ([]SearchResult, error)
+	RebuildSearchIndex(context.Context) (int, error)
 }
 
 type Tx interface {

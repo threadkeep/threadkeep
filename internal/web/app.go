@@ -37,6 +37,8 @@ func (a *App) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /", a.withAuth(a.handleHome))
 	mux.HandleFunc("POST /onboarding", a.withAuth(a.handleCreateCampaign))
 	mux.HandleFunc("GET /wiki", a.withAuth(a.handleWiki))
+	mux.HandleFunc("GET /search", a.withAuth(a.handleSearch))
+	mux.HandleFunc("GET /settings", a.withAuth(a.handleSettings))
 	mux.HandleFunc("GET /campaign/edit", a.withAuth(a.handleEditCampaign))
 	mux.HandleFunc("POST /campaign", a.withAuth(a.handleUpdateCampaign))
 	mux.HandleFunc("POST /campaign/image", a.withAuth(a.handleUploadCampaignImage))
@@ -215,6 +217,35 @@ func (a *App) handleWiki(w http.ResponseWriter, r *http.Request) {
 		RecentActivity:       recentActivityItems(entities, latestActivity, 5),
 	}
 	a.render(w, r, WikiPage(data))
+}
+
+func (a *App) handleSearch(w http.ResponseWriter, r *http.Request) {
+	if _, ok := a.requireCampaign(w, r); !ok {
+		return
+	}
+	query := strings.TrimSpace(r.URL.Query().Get("q"))
+	results, err := a.store.SearchEntities(r.Context(), storage.SearchInput{Query: query})
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
+	images, err := a.loadEntityImageHashes(r.Context())
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
+	page := a.pageData("Search")
+	page.SearchQuery = query
+	a.render(w, r, SearchPage(SearchPageData{
+		PageData: page,
+		Query:    query,
+		Searched: query != "",
+		Results:  a.searchResultViews(results, images),
+	}))
+}
+
+func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
+	a.render(w, r, SettingsPage(a.pageData("Settings")))
 }
 
 func (a *App) loadEntityImageHashes(ctx context.Context) (map[int64]string, error) {
@@ -436,6 +467,11 @@ func (a *App) handleEntityDetail(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, err)
 		return
 	}
+	backlinks, err := a.store.ListBacklinks(r.Context(), storage.BacklinkFilter{TargetEntityID: entity.ID})
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
 	def := a.schema.EntityTypes[string(entity.Type)]
 	data := EntityDetailPageData{
 		PageData:         a.pageData(entity.Name),
@@ -445,6 +481,7 @@ func (a *App) handleEntityDetail(w http.ResponseWriter, r *http.Request) {
 		TypeName:         a.entityTypeName(entity.Type),
 		Fields:           fieldViews(def, entity, allEntities),
 		Sections:         sectionViews(def, entity, allEntities),
+		BacklinkGroups:   a.backlinkGroups(backlinks),
 		ImageURL:         displayImageURL(a.entityImageHash(r.Context(), entity.ID)),
 		Archived:         entity.ArchivedAt != nil,
 		CanEdit:          true,

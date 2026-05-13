@@ -592,6 +592,7 @@ func TestEntityIndexUsesSchemaColumnsAndSorts(t *testing.T) {
 		"1 NPC",
 		`href="/entities/` + intString(npc.ID) + `">Mira Tannen</a>`,
 		`href="/entities/` + intString(docks.ID) + `">Bramwell Docks</a>`,
+		`class="row-thumb row-thumb-placeholder"`,
 		"Campaign created",
 	} {
 		if !strings.Contains(body, want) {
@@ -718,6 +719,147 @@ func TestEntityDetailRendersWikilinks(t *testing.T) {
 	}
 }
 
+func TestEntityDetailRendersBacklinks(t *testing.T) {
+	ctx := context.Background()
+	app, store, manager := newTestApp(t, ctx)
+	createCampaignForTest(t, ctx, store)
+
+	pell := createEntityForTest(t, ctx, store, storage.EntityTypeNPC, "Pell Tannen", "alive")
+	manor := createEntityForTestWithSections(t, ctx, store, storage.EntityTypeLocation, "Bramwell Manor", "intact", map[string]string{
+		"identity": "Pell is hiding in [[Pell Tannen]]'s old manor.",
+	})
+	mira := createEntityForTestWithSections(t, ctx, store, storage.EntityTypeNPC, "Mira Tannen", "alive", map[string]string{
+		"identity": "Mira is looking for [[Pell Tannen]].",
+	})
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/entities/"+intString(pell.ID), nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("detail status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		`<h2>Connections:</h2>`,
+		`<h3 class="backlink-type">Location</h3>`,
+		`href="/entities/` + intString(manor.ID) + `">Bramwell Manor</a>`,
+		`<h3 class="backlink-type">NPC</h3>`,
+		`href="/entities/` + intString(mira.ID) + `">Mira Tannen</a>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("detail body missing backlink markup %q:\n%s", want, body)
+		}
+	}
+	assertAppearsInOrder(t, body, `<h3 class="backlink-type">Location</h3>`, `<h3 class="backlink-type">NPC</h3>`)
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/entities/"+intString(mira.ID), nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("mira detail status = %d", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), `<p>No links yet.</p>`) {
+		t.Fatalf("empty backlinks section missing:\n%s", rec.Body.String())
+	}
+}
+
+func TestSearchPageRendersFTSResults(t *testing.T) {
+	ctx := context.Background()
+	app, store, manager := newTestApp(t, ctx)
+	createCampaignForTest(t, ctx, store)
+
+	mira := createEntityForTestWithSections(t, ctx, store, storage.EntityTypeNPC, "Mira Tannen", "alive", map[string]string{
+		"identity": "Apothecary in Bramwell who knows the docks.",
+	})
+	createEntityWithContentForTest(t, ctx, store, storage.EntityTypeSession, "Manual Search Note", "", []byte(`{
+		"source": "manual",
+		"description": "Apothecary draft note without a session number.",
+		"number": null
+	}`))
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/wiki", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("wiki status = %d", rec.Code)
+	}
+	for _, want := range []string{
+		`class="header-search"`,
+		`action="/search"`,
+		`placeholder="Search entities"`,
+	} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Fatalf("wiki header missing search markup %q:\n%s", want, rec.Body.String())
+		}
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/search?q=apothecary", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("search status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		`<h1>Search</h1>`,
+		`value="apothecary"`,
+		`data-focus-end`,
+		`href="/entities/` + intString(mira.ID) + `">Mira Tannen</a>`,
+		`<span>/ Alive</span>`,
+		`<mark>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("search body missing %q:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, "Manual Search Note") {
+		t.Fatalf("search body should hide manual sessions:\n%s", body)
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/search?q=zzznothing", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("empty search status = %d", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), "No matching pages.") {
+		t.Fatalf("empty search body missing no-results message:\n%s", rec.Body.String())
+	}
+}
+
+func TestRenderSearchSnippetStripsWikilinkMarkup(t *testing.T) {
+	got := renderSearchSnippet(`Found near [[House Veshren|the __THREADKEEP_SEARCH_HIGHLIGHT_START__house__THREADKEEP_SEARCH_HIGHLIGHT_END__]] and [[Veshren Manor]].`)
+	for _, unwanted := range []string{"[[", "]]", "House Veshren|"} {
+		if strings.Contains(got, unwanted) {
+			t.Fatalf("snippet contains wikilink markup %q: %s", unwanted, got)
+		}
+	}
+	for _, want := range []string{"the <mark>house</mark>", "Veshren Manor"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("snippet missing %q: %s", want, got)
+		}
+	}
+
+	for _, snippet := range []string{
+		`Lyra walked back into the story. [[Mira...`,
+		`Found near House Veshren]] and the docks.`,
+		`Found near [[House Veshren|the manor...`,
+		`...House Veshren|the manor]] and the docks.`,
+	} {
+		got = renderSearchSnippet(snippet)
+		for _, unwanted := range []string{"[[", "]]", "House Veshren|"} {
+			if strings.Contains(got, unwanted) {
+				t.Fatalf("partial snippet contains wikilink markup %q: %s", unwanted, got)
+			}
+		}
+	}
+}
+
 func TestEntityDetailRendersFieldLinksAndFormattedDates(t *testing.T) {
 	ctx := context.Background()
 	app, store, manager := newTestApp(t, ctx)
@@ -809,15 +951,22 @@ func TestHTMXWorkspaceShellAndStaticAsset(t *testing.T) {
 	body := rec.Body.String()
 	for _, want := range []string{
 		`<script src="/static/htmx.min.js" defer></script>`,
+		`<html lang="en" data-theme="dark">`,
 		`hx-boost="true"`,
 		`hx-target="#app-shell"`,
 		`hx-select="#app-shell"`,
 		`<div id="app-shell">`,
 		`<main id="workspace">`,
 		`threadkeep.theme`,
-		`data-theme-toggle`,
+		`data-theme-choice`,
+		`<div class="header-primary">`,
+		`<nav class="header-nav" aria-label="Primary">`,
+		`<div class="header-actions">`,
+		`class="header-search"`,
 		`<details class="new-menu">`,
-		`<summary>New...</summary>`,
+		`<summary>New</summary>`,
+		`href="/wiki">Home</a>`,
+		`href="/settings">Settings</a>`,
 		`href="/entities/lore_concept/new"`,
 		`<h2>Browse</h2>`,
 		`<nav class="browse-list"`,
@@ -836,6 +985,9 @@ func TestHTMXWorkspaceShellAndStaticAsset(t *testing.T) {
 	}
 	if strings.Contains(body, `<h2>Create</h2>`) {
 		t.Fatalf("wiki body still contains create sidebar:\n%s", body)
+	}
+	if strings.Contains(body, `data-theme-toggle`) || strings.Contains(body, `<summary>New...</summary>`) || strings.Contains(body, `href="/wiki">Wiki</a>`) {
+		t.Fatalf("wiki body still contains old header controls:\n%s", body)
 	}
 	if strings.Contains(body, `<h2>Entity Counts</h2>`) {
 		t.Fatalf("wiki body still contains old entity counts heading:\n%s", body)
@@ -858,6 +1010,33 @@ func TestHTMXWorkspaceShellAndStaticAsset(t *testing.T) {
 	}
 }
 
+func TestSettingsPageRendersThemeControls(t *testing.T) {
+	ctx := context.Background()
+	app, store, manager := newTestApp(t, ctx)
+	createCampaignForTest(t, ctx, store)
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/settings", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("settings status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		`<h1>Settings</h1>`,
+		`<h2>Appearance</h2>`,
+		`data-theme-choice="dark"`,
+		`data-theme-choice="light"`,
+		`theme !== "dark" && theme !== "light"`,
+		`theme = "dark"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("settings body missing %q:\n%s", want, body)
+		}
+	}
+}
+
 func TestAuthHeaderVisibilityUsesSwappedShell(t *testing.T) {
 	ctx := context.Background()
 	app, store, manager := newTestApp(t, ctx)
@@ -876,8 +1055,8 @@ func TestAuthHeaderVisibilityUsesSwappedShell(t *testing.T) {
 	if strings.Contains(body, `href="/wiki"`) || strings.Contains(body, "Sign out") {
 		t.Fatalf("logged-out header exposed authenticated navigation:\n%s", body)
 	}
-	if !strings.Contains(body, "data-theme-toggle") {
-		t.Fatalf("logged-out header missing theme toggle:\n%s", body)
+	if strings.Contains(body, `data-theme-toggle`) || strings.Contains(body, `href="/settings"`) {
+		t.Fatalf("logged-out header exposed removed or authenticated controls:\n%s", body)
 	}
 
 	rec = httptest.NewRecorder()
@@ -893,8 +1072,8 @@ func TestAuthHeaderVisibilityUsesSwappedShell(t *testing.T) {
 			t.Fatalf("authenticated wiki body missing %q:\n%s", want, body)
 		}
 	}
-	if !strings.Contains(body, "data-theme-toggle") {
-		t.Fatalf("authenticated header missing theme toggle:\n%s", body)
+	if strings.Contains(body, "data-theme-toggle") {
+		t.Fatalf("authenticated header still contains removed theme toggle:\n%s", body)
 	}
 }
 

@@ -185,6 +185,37 @@ CREATE INDEX IF NOT EXISTS idx_attachments_campaign_id ON attachments(campaign_i
 CREATE INDEX IF NOT EXISTS idx_attachments_hash ON attachments(hash);
 `,
 	},
+	{
+		version: "007_backlinks",
+		sql: `
+CREATE TABLE IF NOT EXISTS entity_links (
+	id INTEGER PRIMARY KEY,
+	campaign_id INTEGER NOT NULL DEFAULT 1,
+	source_entity_id INTEGER NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
+	target_entity_id INTEGER NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
+	target_text TEXT NOT NULL,
+	created_at TEXT NOT NULL,
+	UNIQUE(source_entity_id, target_entity_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_entity_links_campaign_id ON entity_links(campaign_id);
+CREATE INDEX IF NOT EXISTS idx_entity_links_source_entity_id ON entity_links(source_entity_id);
+CREATE INDEX IF NOT EXISTS idx_entity_links_target_entity_id ON entity_links(target_entity_id);
+`,
+	},
+	{
+		version: "008_search_fts",
+		sql: `
+CREATE VIRTUAL TABLE IF NOT EXISTS entity_search USING fts5(
+	campaign_id UNINDEXED,
+	entity_id UNINDEXED,
+	name,
+	type,
+	status,
+	body
+);
+`,
+	},
 }
 
 func (s *SQLite) migrate(ctx context.Context) error {

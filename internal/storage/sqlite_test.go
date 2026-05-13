@@ -50,6 +50,8 @@ func TestSQLiteMigrate(t *testing.T) {
 		"claim_provenance",
 		"entity_lifecycle",
 		"knowledge_facts",
+		"entity_links",
+		"entity_search",
 	} {
 		if !tableExists(ctx, t, store, table) {
 			t.Fatalf("expected table %q to exist", table)

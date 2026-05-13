@@ -41,6 +41,8 @@ make test
 make lint
 make stop
 make llm-smoke
+make backlinks
+make search-index
 make templ
 make templ-watch
 ```
@@ -54,6 +56,12 @@ different port directly, run `make stop ADDR=8081`.
 `make llm-smoke` checks the OpenAI-compatible `/v1/models`,
 `/v1/chat/completions`, and `/v1/embeddings` endpoints when LM Studio or a
 compatible server is running.
+
+`make backlinks` rebuilds the explicit wikilink backlink index for the current
+database.
+
+`make search-index` rebuilds the SQLite FTS entity search index for the current
+database.
 
 Developer seed data can be loaded from the sample campaign:
 

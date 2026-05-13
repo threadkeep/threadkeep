@@ -17,6 +17,7 @@ import (
 type PageData struct {
 	Title       string
 	CreateLinks []CreateLink
+	SearchQuery string
 }
 
 type CreateLink struct {
@@ -68,6 +69,22 @@ type WikiPageData struct {
 	RecentSessionColumns []IndexColumn
 	RecentSessions       []IndexRow
 	RecentActivity       []ActivityItem
+}
+
+type SearchPageData struct {
+	PageData
+	Query    string
+	Searched bool
+	Results  []SearchResultView
+}
+
+type SearchResultView struct {
+	URL         string
+	Name        string
+	TypeName    string
+	Status      string
+	SnippetHTML string
+	ThumbURL    string
 }
 
 type EntityIndexPageData struct {
@@ -128,6 +145,7 @@ type EntityDetailPageData struct {
 	TypeName         string
 	Fields           []FieldView
 	Sections         []SectionView
+	BacklinkGroups   []BacklinkGroup
 	ImageURL         string
 	Archived         bool
 	CanEdit          bool
@@ -145,6 +163,17 @@ type SectionView struct {
 	Label string
 	HTML  string
 	Empty bool
+}
+
+type BacklinkView struct {
+	URL     string
+	Name    string
+	Retired bool
+}
+
+type BacklinkGroup struct {
+	TypeName  string
+	Backlinks []BacklinkView
 }
 
 type EntityFormPageData struct {
@@ -267,6 +296,82 @@ func sectionViews(def schemapkg.EntityType, entity storage.Entity, allEntities [
 			Label: displayLabel(id),
 			HTML:  renderMarkdown(text, linkIndex),
 			Empty: strings.TrimSpace(text) == "",
+		})
+	}
+	return views
+}
+
+func (a *App) backlinkGroups(backlinks []storage.EntityBacklink) []BacklinkGroup {
+	sorted := append([]storage.EntityBacklink(nil), backlinks...)
+	sort.SliceStable(sorted, func(i, j int) bool {
+		left := sorted[i]
+		right := sorted[j]
+		leftRank := backlinkTypeRank(left.SourceEntityType)
+		rightRank := backlinkTypeRank(right.SourceEntityType)
+		if leftRank != rightRank {
+			return leftRank < rightRank
+		}
+		leftTypeName := a.entityTypeName(left.SourceEntityType)
+		rightTypeName := a.entityTypeName(right.SourceEntityType)
+		if leftTypeName != rightTypeName {
+			return leftTypeName < rightTypeName
+		}
+		if left.SourceEntityName != right.SourceEntityName {
+			return left.SourceEntityName < right.SourceEntityName
+		}
+		return left.SourceEntityID < right.SourceEntityID
+	})
+
+	groups := make([]BacklinkGroup, 0)
+	for _, backlink := range sorted {
+		typeName := a.entityTypeName(backlink.SourceEntityType)
+		view := BacklinkView{
+			URL:     "/entities/" + strconv.FormatInt(backlink.SourceEntityID, 10),
+			Name:    backlink.SourceEntityName,
+			Retired: backlink.SourceArchivedAt != nil,
+		}
+		if len(groups) == 0 || groups[len(groups)-1].TypeName != typeName {
+			groups = append(groups, BacklinkGroup{TypeName: typeName})
+		}
+		last := len(groups) - 1
+		groups[last].Backlinks = append(groups[last].Backlinks, view)
+	}
+	return groups
+}
+
+func backlinkTypeRank(entityType storage.EntityType) int {
+	switch entityType {
+	case storage.EntityTypeFaction:
+		return 0
+	case storage.EntityTypeLocation:
+		return 1
+	case storage.EntityTypeItem:
+		return 2
+	case storage.EntityTypePlotThread:
+		return 3
+	case storage.EntityTypeNPC:
+		return 4
+	case storage.EntityTypePC:
+		return 5
+	case storage.EntityTypeSession:
+		return 6
+	case storage.EntityTypeLoreConcept:
+		return 7
+	default:
+		return 100
+	}
+}
+
+func (a *App) searchResultViews(results []storage.SearchResult, images map[int64]string) []SearchResultView {
+	views := make([]SearchResultView, 0, len(results))
+	for _, result := range results {
+		views = append(views, SearchResultView{
+			URL:         "/entities/" + strconv.FormatInt(result.Entity.ID, 10),
+			Name:        result.Entity.Name,
+			TypeName:    a.entityTypeName(result.Entity.Type),
+			Status:      statusLabel(result.Entity.Status),
+			SnippetHTML: renderSearchSnippet(result.Snippet),
+			ThumbURL:    thumbURL(images[result.Entity.ID]),
 		})
 	}
 	return views
@@ -855,6 +960,68 @@ func renderInline(input string, links map[string]storage.Entity) string {
 	}
 	out.WriteString(html.EscapeString(input[last:]))
 	return out.String()
+}
+
+func renderSearchSnippet(snippet string) string {
+	snippet = strings.TrimSpace(snippet)
+	if snippet == "" {
+		return ""
+	}
+	snippet = stripSnippetWikilinkMarkup(snippet)
+	escaped := html.EscapeString(snippet)
+	escaped = strings.ReplaceAll(escaped, "__THREADKEEP_SEARCH_HIGHLIGHT_START__", "<mark>")
+	escaped = strings.ReplaceAll(escaped, "__THREADKEEP_SEARCH_HIGHLIGHT_END__", "</mark>")
+	return escaped
+}
+
+func stripSnippetWikilinkMarkup(snippet string) string {
+	stripped := wikilinkPattern.ReplaceAllStringFunc(snippet, func(raw string) string {
+		target := strings.TrimSuffix(strings.TrimPrefix(raw, "[["), "]]")
+		_, label := splitWikilinkTarget(target)
+		return label
+	})
+	return stripPartialSnippetWikilinks(stripped)
+}
+
+func stripPartialSnippetWikilinks(snippet string) string {
+	var out strings.Builder
+	remaining := snippet
+	for {
+		start := strings.Index(remaining, "[[")
+		if start == -1 {
+			out.WriteString(stripDanglingClosingSnippetWikilinks(remaining))
+			return out.String()
+		}
+		out.WriteString(stripDanglingClosingSnippetWikilinks(remaining[:start]))
+		remaining = remaining[start+2:]
+		end := strings.Index(remaining, "]]")
+		if end == -1 {
+			_, label := splitWikilinkTarget(remaining)
+			out.WriteString(label)
+			return out.String()
+		}
+		_, label := splitWikilinkTarget(remaining[:end])
+		out.WriteString(label)
+		remaining = remaining[end+2:]
+	}
+}
+
+func stripDanglingClosingSnippetWikilinks(snippet string) string {
+	for {
+		end := strings.Index(snippet, "]]")
+		if end == -1 {
+			return snippet
+		}
+		prefix := snippet[:end]
+		replacement := prefix
+		if strings.HasPrefix(prefix, "...") {
+			fragment := strings.TrimPrefix(prefix, "...")
+			if pipe := strings.LastIndex(fragment, "|"); pipe != -1 {
+				replacement = "..." + strings.TrimSpace(fragment[pipe+1:])
+			}
+		}
+		snippet = replacement + snippet[end+2:]
+	}
 }
 
 func splitWikilinkTarget(target string) (string, string) {

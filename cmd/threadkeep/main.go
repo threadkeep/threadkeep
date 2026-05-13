@@ -69,7 +69,7 @@ func main() {
 		}
 	default:
 		fmt.Fprintf(os.Stderr, "unknown command %q\n", cmd)
-		fmt.Fprintln(os.Stderr, "usage: threadkeep [serve|migrate|llm-smoke|schema dump [campaign-root]|dev seed <path> [--campaign 1]|dev stop [addr-or-port]]")
+		fmt.Fprintln(os.Stderr, "usage: threadkeep [serve|migrate|llm-smoke|schema dump [campaign-root]|dev seed <path> [--campaign 1]|dev backlinks|dev search-index|dev stop [addr-or-port]]")
 		os.Exit(2)
 	}
 }
@@ -230,13 +230,25 @@ func schemaCommand(cfg config.Config, args []string) error {
 
 func devCommand(ctx context.Context, cfg config.Config, args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: threadkeep dev [seed <path> [--campaign 1]|stop [addr-or-port]]")
+		return fmt.Errorf("usage: threadkeep dev [seed <path> [--campaign 1]|backlinks|search-index|stop [addr-or-port]]")
 	}
 	if args[0] == "stop" {
 		return stopDevServer(cfg, args[1:])
 	}
+	if args[0] == "backlinks" {
+		if len(args) != 1 {
+			return fmt.Errorf("usage: threadkeep dev backlinks")
+		}
+		return rebuildBacklinksCommand(ctx, cfg)
+	}
+	if args[0] == "search-index" {
+		if len(args) != 1 {
+			return fmt.Errorf("usage: threadkeep dev search-index")
+		}
+		return rebuildSearchIndexCommand(ctx, cfg)
+	}
 	if args[0] != "seed" {
-		return fmt.Errorf("usage: threadkeep dev [seed <path> [--campaign 1]|stop [addr-or-port]]")
+		return fmt.Errorf("usage: threadkeep dev [seed <path> [--campaign 1]|backlinks|search-index|stop [addr-or-port]]")
 	}
 	path, campaignID, err := parseDevSeedArgs(args[1:])
 	if err != nil {
@@ -277,6 +289,52 @@ func devCommand(ctx context.Context, cfg config.Config, args []string) error {
 	if result.ImagesAttached > 0 {
 		fmt.Printf("images: %d\n", result.ImagesAttached)
 	}
+	fmt.Printf("db: %s\n", sqliteStore.Path())
+	return nil
+}
+
+func rebuildBacklinksCommand(ctx context.Context, cfg config.Config) error {
+	loadedSchema, err := loadCampaignSchema(cfg)
+	if err != nil {
+		return err
+	}
+	sqliteStore, err := storage.OpenSQLiteWithSchema(ctx, cfg.DBPath, loadedSchema.Schema)
+	if err != nil {
+		return err
+	}
+	var store storage.Backend = sqliteStore
+	defer store.Close()
+	if err := store.Migrate(ctx); err != nil {
+		return err
+	}
+	count, err := store.RebuildBacklinks(ctx)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("rebuilt backlinks: %d\n", count)
+	fmt.Printf("db: %s\n", sqliteStore.Path())
+	return nil
+}
+
+func rebuildSearchIndexCommand(ctx context.Context, cfg config.Config) error {
+	loadedSchema, err := loadCampaignSchema(cfg)
+	if err != nil {
+		return err
+	}
+	sqliteStore, err := storage.OpenSQLiteWithSchema(ctx, cfg.DBPath, loadedSchema.Schema)
+	if err != nil {
+		return err
+	}
+	var store storage.Backend = sqliteStore
+	defer store.Close()
+	if err := store.Migrate(ctx); err != nil {
+		return err
+	}
+	count, err := store.RebuildSearchIndex(ctx)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("rebuilt search index: %d\n", count)
 	fmt.Printf("db: %s\n", sqliteStore.Path())
 	return nil
 }

@@ -136,6 +136,36 @@ type AttachmentFilter struct {
 	Kind     AttachmentKind
 }
 
+type EntityBacklink struct {
+	ID               int64
+	SourceEntityID   int64
+	TargetEntityID   int64
+	SourceEntityType EntityType
+	SourceEntityName string
+	SourceArchivedAt *time.Time
+	TargetText       string
+	CreatedAt        time.Time
+}
+
+type BacklinkFilter struct {
+	SourceEntityID  int64
+	TargetEntityID  int64
+	IncludeArchived bool
+}
+
+type SearchInput struct {
+	Query           string
+	Type            EntityType
+	IncludeArchived bool
+	Limit           int
+}
+
+type SearchResult struct {
+	Entity  Entity
+	Snippet string
+	Rank    float64
+}
+
 type CampaignInput struct {
 	Name          string
 	System        string

@@ -377,10 +377,15 @@ func updateEntityTx(ctx context.Context, tx *sql.Tx, effective schemaForValidati
 	if err := recordEntityClaimsTx(ctx, tx, id, input.ModifiedInSessionID, json.RawMessage(oldContent), content); err != nil {
 		return Entity{}, err
 	}
-
 	entity, err := scanEntity(tx.QueryRowContext(ctx, entitySelectSQL+` WHERE id = ? AND campaign_id = ?;`, id, singleCampaignID))
 	if err != nil {
 		return Entity{}, fmt.Errorf("read updated entity: %w", err)
+	}
+	if err := indexEntitySearchTx(ctx, tx, entity); err != nil {
+		return Entity{}, err
+	}
+	if _, err := rebuildBacklinksTx(ctx, tx); err != nil {
+		return Entity{}, err
 	}
 	return entity, nil
 }
@@ -464,10 +469,15 @@ func createEntityTx(ctx context.Context, tx *sql.Tx, effective schemaForValidati
 	if err := recordEntityClaimsTx(ctx, tx, id, createdInSessionID, nil, content); err != nil {
 		return Entity{}, err
 	}
-
 	entity, err := scanEntity(tx.QueryRowContext(ctx, entitySelectSQL+` WHERE id = ? AND campaign_id = ?;`, id, singleCampaignID))
 	if err != nil {
 		return Entity{}, fmt.Errorf("read inserted entity: %w", err)
+	}
+	if err := indexEntitySearchTx(ctx, tx, entity); err != nil {
+		return Entity{}, err
+	}
+	if _, err := rebuildBacklinksTx(ctx, tx); err != nil {
+		return Entity{}, err
 	}
 	return entity, nil
 }

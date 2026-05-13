@@ -2,7 +2,7 @@ package web
 
 templ Layout(data PageData, authed bool) {
 	<!DOCTYPE html>
-	<html lang="en">
+	<html lang="en" data-theme="dark">
 		<head>
 			<meta charset="utf-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
@@ -11,31 +11,28 @@ templ Layout(data PageData, authed bool) {
 				(function() {
 					var key = "threadkeep.theme";
 					var root = document.documentElement;
-					function systemTheme() {
-						return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-					}
 					function storedTheme() {
 						try {
-							return window.localStorage.getItem(key) || "";
+							var theme = window.localStorage.getItem(key) || "";
+							return theme === "dark" || theme === "light" ? theme : "";
 						} catch (err) {
 							return "";
 						}
 					}
 					function applyTheme(theme) {
 						if (theme !== "dark" && theme !== "light") {
-							theme = systemTheme();
+							theme = "dark";
 						}
 						root.setAttribute("data-theme", theme);
 						root.style.colorScheme = theme;
 						return theme;
 					}
-					function syncThemeButtons() {
+					function syncThemeControls() {
 						var theme = root.getAttribute("data-theme") || applyTheme(storedTheme());
-						var next = theme === "dark" ? "Light" : "Dark";
-						document.querySelectorAll("[data-theme-toggle]").forEach(function(button) {
-							button.textContent = next;
-							button.setAttribute("aria-label", "Switch to " + next.toLowerCase() + " mode");
-							button.setAttribute("title", "Switch to " + next.toLowerCase() + " mode");
+						document.querySelectorAll("[data-theme-choice]").forEach(function(button) {
+							var active = button.getAttribute("data-theme-choice") === theme;
+							button.classList.toggle("is-active", active);
+							button.setAttribute("aria-pressed", active ? "true" : "false");
 						});
 					}
 					applyTheme(storedTheme());
@@ -44,20 +41,20 @@ templ Layout(data PageData, authed bool) {
 						if (!(target instanceof Element)) {
 							return;
 						}
-						var button = target.closest("[data-theme-toggle]");
-						if (!button) {
+						var choice = target.closest("[data-theme-choice]");
+						if (choice) {
+							event.preventDefault();
+							var selected = choice.getAttribute("data-theme-choice");
+							try {
+								window.localStorage.setItem(key, selected);
+							} catch (err) {}
+							applyTheme(selected);
+							syncThemeControls();
 							return;
 						}
-						event.preventDefault();
-						var next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
-						try {
-							window.localStorage.setItem(key, next);
-						} catch (err) {}
-						applyTheme(next);
-						syncThemeButtons();
 					});
-					document.addEventListener("DOMContentLoaded", syncThemeButtons);
-					document.addEventListener("htmx:afterSwap", syncThemeButtons);
+					document.addEventListener("DOMContentLoaded", syncThemeControls);
+					document.addEventListener("htmx:afterSwap", syncThemeControls);
 				})();
 				(function() {
 					var current = null;
@@ -159,6 +156,21 @@ templ Layout(data PageData, authed bool) {
 					document.addEventListener("DOMContentLoaded", bindAll);
 					document.addEventListener("htmx:afterSwap", bindAll);
 				})();
+				(function() {
+					function focusEnd() {
+						var input = document.querySelector("[data-focus-end]");
+						if (!input) {
+							return;
+						}
+						input.focus();
+						if (typeof input.setSelectionRange === "function") {
+							var end = input.value.length;
+							input.setSelectionRange(end, end);
+						}
+					}
+					document.addEventListener("DOMContentLoaded", focusEnd);
+					document.addEventListener("htmx:afterSwap", focusEnd);
+				})();
 			</script>
 			<script src="/static/htmx.min.js" defer></script>
 				<style>
@@ -177,7 +189,7 @@ templ Layout(data PageData, authed bool) {
 						--radius: 6px;
 						--content-wide: 1180px;
 						--content-prose: 720px;
-						--bg: #f5f0e6;
+						--bg: #f3edde;
 						--panel: #fbf6ec;
 						--surface: #f0e8d9;
 						--surface-subtle: #f8f2e8;
@@ -279,6 +291,12 @@ templ Layout(data PageData, authed bool) {
 						justify-content: space-between;
 						gap: var(--space-4);
 					}
+					.header-primary {
+						display: flex;
+						align-items: center;
+						gap: var(--space-5);
+						min-width: 0;
+					}
 					.brand {
 						font-family: var(--font-serif);
 						font-size: 20px;
@@ -288,15 +306,26 @@ templ Layout(data PageData, authed bool) {
 						text-decoration: none;
 					}
 					.brand:hover { background: transparent; color: var(--text); }
-					nav { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; }
-					nav a, .new-menu summary {
+					.header-nav {
+						display: flex;
+						gap: var(--space-2);
+						align-items: center;
+						flex-wrap: wrap;
+					}
+					.header-nav > a,
+					.header-nav > .new-menu > summary {
 						color: var(--muted);
+						display: inline-flex;
+						align-items: center;
 						font-size: 14px;
+						line-height: 1;
+						min-height: 28px;
 						text-decoration: none;
 						border-left: 2px solid transparent;
-						padding-left: var(--space-2);
+						padding: 0 var(--space-2);
 					}
-					nav a:hover, .new-menu summary:hover {
+					.header-nav > a:hover,
+					.header-nav > .new-menu > summary:hover {
 						background: var(--accent-soft);
 						border-left-color: var(--accent-line);
 						color: var(--text);
@@ -306,10 +335,7 @@ templ Layout(data PageData, authed bool) {
 					}
 					.new-menu summary {
 						cursor: pointer;
-						display: inline-flex;
-						align-items: center;
 						list-style: none;
-						min-height: 28px;
 					}
 					.new-menu summary::-webkit-details-marker {
 						display: none;
@@ -318,6 +344,13 @@ templ Layout(data PageData, authed bool) {
 						background: var(--accent-soft);
 						border-left-color: var(--accent-line);
 						color: var(--text);
+					}
+					.new-menu summary::after {
+						content: "▾";
+						margin-left: var(--space-1);
+						color: var(--muted);
+						font-size: 11px;
+						line-height: 1;
 					}
 					.new-menu-items {
 						position: absolute;
@@ -335,10 +368,44 @@ templ Layout(data PageData, authed bool) {
 						display: block;
 						padding: var(--space-2) var(--space-3);
 						color: var(--text);
-						border-left-color: transparent;
+						font-size: 14px;
+						text-decoration: none;
+						border-left: 2px solid transparent;
 					}
-					.header-actions { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; justify-content: flex-end; }
-					.theme-toggle { min-width: 64px; }
+					.header-actions {
+						display: flex;
+						gap: var(--space-3);
+						align-items: center;
+						flex: 0 1 470px;
+						flex-wrap: nowrap;
+						justify-content: flex-end;
+						min-width: 0;
+					}
+					.header-actions .inline {
+						flex: 0 0 auto;
+					}
+					.header-search {
+						flex: 1 1 240px;
+						max-width: 340px;
+						min-width: 180px;
+						margin-inline: 0;
+					}
+					.header-search input[type="search"] {
+						width: 100%;
+						min-height: 32px;
+						border: 1px solid var(--line);
+						border-radius: var(--radius);
+						background: transparent;
+						color: var(--text);
+						font-family: var(--font-sans);
+						font-size: 14px;
+						padding: 5px 12px;
+					}
+					.header-search input[type="search"]:focus {
+						border-color: var(--accent-line);
+						outline: 2px solid var(--focus);
+						outline-offset: 2px;
+					}
 					main {
 						max-width: var(--content-wide);
 						margin: 0 auto;
@@ -431,9 +498,6 @@ templ Layout(data PageData, authed bool) {
 					.index-table th:last-child, .index-table td:last-child {
 						padding-right: 0;
 					}
-					.index-table tbody tr:hover td {
-						background: var(--surface-subtle);
-					}
 					.index-cell-muted {
 						color: var(--muted);
 						font-size: 14px;
@@ -518,9 +582,6 @@ templ Layout(data PageData, authed bool) {
 					.home-index-table th:last-child, .home-index-table td:last-child {
 						padding-right: 0;
 					}
-					.home-index-table tbody tr:hover td {
-						background: var(--surface-subtle);
-					}
 					.home-index-table tbody td {
 						border-bottom: 0;
 					}
@@ -600,7 +661,14 @@ templ Layout(data PageData, authed bool) {
 						color: var(--danger-ink);
 					}
 					.button.danger:hover, button.danger:hover { background: var(--danger); border-color: var(--line); color: var(--danger-ink); }
-					a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+					a:focus-visible, button:focus-visible, summary:focus-visible {
+						outline: 2px solid var(--focus);
+						outline-offset: 2px;
+					}
+					input:focus-visible, select:focus-visible, textarea:focus-visible {
+						outline: none;
+					}
+					.header-search input[type="search"]:focus-visible {
 						outline: 2px solid var(--focus);
 						outline-offset: 2px;
 					}
@@ -625,23 +693,21 @@ templ Layout(data PageData, authed bool) {
 					}
 					input[type="text"], input[type="password"], input[type="number"], input[type="date"], select, textarea {
 						width: 100%;
-						border: 0;
-						border-bottom: 1px solid var(--line-strong);
-						border-radius: 0;
+						border: 1px solid transparent;
+						border-bottom-color: var(--line-strong);
+						border-radius: var(--radius);
 						background: transparent;
 						color: var(--text);
 						font-family: var(--font-sans);
 						font-size: 16px;
 						line-height: 1.4;
-						padding: 5px 0 6px;
+						padding: 6px;
 						transition: background-color 150ms ease, border-color 150ms ease;
 					}
-					input[type="text"]:hover, input[type="password"]:hover, input[type="number"]:hover, input[type="date"]:hover, select:hover, textarea:hover {
-						background: var(--surface-subtle);
-						border-bottom-color: var(--accent-line);
-					}
+					input[type="text"]:hover, input[type="password"]:hover, input[type="number"]:hover, input[type="date"]:hover, select:hover, textarea:hover,
 					input[type="text"]:focus, input[type="password"]:focus, input[type="number"]:focus, input[type="date"]:focus, select:focus, textarea:focus {
-						border-bottom-color: var(--accent);
+						background: var(--surface-subtle);
+						border-color: var(--accent-line);
 					}
 					input::placeholder, textarea::placeholder {
 						color: var(--muted);
@@ -763,6 +829,123 @@ templ Layout(data PageData, authed bool) {
 						background: var(--link-hover-bg);
 						text-decoration-color: var(--accent-strong);
 					}
+					.backlink-list {
+						margin-bottom: 0;
+						font-family: var(--font-sans);
+						font-size: 15px;
+						line-height: 1.5;
+					}
+					.backlink-groups {
+						display: grid;
+						gap: var(--space-4);
+					}
+					.backlink-group h3 {
+						margin: 0 0 var(--space-2);
+					}
+					.backlink-type,
+					.backlink-retired {
+						color: var(--muted);
+						font-family: var(--font-sans);
+						font-size: 10px;
+						font-weight: 700;
+						letter-spacing: 0.08em;
+						text-transform: uppercase;
+					}
+					.backlink-retired {
+						margin-left: var(--space-2);
+					}
+					.search-page {
+						max-width: var(--content-wide);
+						margin: 0 auto;
+					}
+					.search-form-large {
+						display: flex;
+						gap: var(--space-3);
+						margin-bottom: var(--space-6);
+					}
+					.search-form-large input[type="search"] {
+						flex: 1 1 auto;
+						border: 1px solid transparent;
+						border-bottom-color: var(--line-strong);
+						border-radius: var(--radius);
+						background: transparent;
+						color: var(--text);
+						font-family: var(--font-sans);
+						font-size: 18px;
+						padding: 6px;
+						transition: background-color 150ms ease, border-color 150ms ease;
+					}
+					.search-form-large input[type="search"]:hover,
+					.search-form-large input[type="search"]:focus {
+						background: var(--surface-subtle);
+						border-color: var(--accent-line);
+					}
+					.settings-page {
+						max-width: var(--content-prose);
+						margin: 0 auto;
+					}
+					.theme-options {
+						display: flex;
+						gap: var(--space-2);
+						flex-wrap: wrap;
+					}
+					.theme-options button.is-active {
+						background: var(--accent);
+						border-color: var(--accent);
+						color: var(--accent-ink);
+					}
+					.search-results {
+						display: grid;
+						gap: var(--space-3);
+					}
+					.search-result {
+						display: grid;
+						grid-template-columns: auto minmax(0, 1fr);
+						gap: var(--space-3);
+						padding: var(--space-4) 0;
+						border-top: 1px solid var(--line);
+					}
+					.search-result:first-child {
+						border-top: 0;
+					}
+					.search-result-thumb {
+						width: 42px;
+						height: 42px;
+						object-fit: cover;
+						border-radius: 5px;
+						background: var(--surface-subtle);
+					}
+					.search-result-placeholder {
+						width: 42px;
+						height: 42px;
+						border-radius: 5px;
+						background: var(--surface-subtle);
+						border: 1px solid var(--line);
+					}
+					.search-result h2 {
+						margin-bottom: var(--space-1);
+						font-size: 20px;
+					}
+					.search-result-meta {
+						margin: 0 0 var(--space-2);
+						color: var(--muted);
+						font-size: 12px;
+						font-weight: 700;
+						letter-spacing: 0.08em;
+						text-transform: uppercase;
+					}
+					.search-snippet {
+						margin: 0;
+						color: var(--text);
+						font-family: var(--font-serif);
+						font-size: 16px;
+						line-height: 1.55;
+					}
+					mark {
+						background: var(--accent-soft);
+						color: var(--text);
+						padding: 0 2px;
+					}
 					.fields-section {
 						padding-bottom: var(--space-7);
 						border-bottom: 1px solid var(--line);
@@ -858,7 +1041,10 @@ templ Layout(data PageData, authed bool) {
 						margin-bottom: var(--space-5);
 					}
 					@media (max-width: 760px) {
-						.header-inner { align-items: flex-start; flex-direction: column; }
+						.header-inner { align-items: stretch; flex-direction: column; }
+						.header-primary { align-items: flex-start; flex-wrap: wrap; gap: var(--space-3); }
+						.header-actions { flex: none; flex-wrap: wrap; justify-content: flex-start; }
+						.header-search { width: 100%; max-width: none; margin-inline: 0; }
 						main { padding: var(--space-5) var(--space-4) var(--space-7); }
 						.grid { grid-template-columns: 1fr; }
 						.page-head { flex-direction: column; }
@@ -903,6 +1089,9 @@ templ Layout(data PageData, authed bool) {
 						vertical-align: middle;
 						margin-right: var(--space-2);
 						background: var(--surface-subtle);
+					}
+					.row-thumb-placeholder {
+						border: 1px solid var(--line);
 					}
 					.image-field {
 						margin: 0;
@@ -966,15 +1155,14 @@ templ Layout(data PageData, authed bool) {
 				<div id="app-shell">
 					<header>
 						<div class="header-inner">
-							<a class="brand" href="/">Threadkeep</a>
-							<div class="header-actions">
-								<button class="secondary theme-toggle" type="button" data-theme-toggle aria-label="Switch theme">Dark</button>
+							<div class="header-primary">
+								<a class="brand" href="/">Threadkeep</a>
 								if authed {
-									<nav>
-										<a href="/wiki">Wiki</a>
+									<nav class="header-nav" aria-label="Primary">
+										<a href="/wiki">Home</a>
 										if len(data.CreateLinks) > 0 {
 											<details class="new-menu">
-												<summary>New...</summary>
+												<summary>New</summary>
 												<div class="new-menu-items">
 													for _, link := range data.CreateLinks {
 														<a href={ templ.URL("/entities/" + link.TypeID + "/new") }>{ link.Label }</a>
@@ -982,12 +1170,20 @@ templ Layout(data PageData, authed bool) {
 												</div>
 											</details>
 										}
-										<form class="inline" method="post" action="/logout">
-											<button class="secondary" type="submit">Sign out</button>
-										</form>
+										<a href="/settings">Settings</a>
 									</nav>
 								}
 							</div>
+							if authed {
+								<div class="header-actions">
+									<form class="header-search" method="get" action="/search">
+										<input type="search" name="q" value={ data.SearchQuery } placeholder="Search entities" aria-label="Search entities"/>
+									</form>
+									<form class="inline" method="post" action="/logout">
+										<button class="secondary" type="submit">Sign out</button>
+									</form>
+								</div>
+							}
 						</div>
 					</header>
 				<main id="workspace">
@@ -1159,6 +1355,79 @@ templ WikiPage(data WikiPageData) {
 	}
 }
 
+templ SettingsPage(data PageData) {
+	@Layout(data, true) {
+		<article class="settings-page">
+			<div class="page-head">
+				<div>
+					<h1>Settings</h1>
+					<p class="muted">Adjust local display preferences for this browser.</p>
+				</div>
+			</div>
+			<div class="panel">
+				<div class="panel-body">
+					<h2>Appearance</h2>
+					<p class="muted">Choose the Threadkeep theme for this browser.</p>
+					<div class="theme-options" role="group" aria-label="Theme">
+						<button class="secondary" type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+						<button class="secondary" type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+					</div>
+				</div>
+			</div>
+		</article>
+	}
+}
+
+templ SearchPage(data SearchPageData) {
+	@Layout(data.PageData, true) {
+		<article class="search-page">
+			<div class="page-head">
+				<div>
+					<h1>Search</h1>
+					if data.Query != "" {
+						<p class="muted">Results for “{ data.Query }”</p>
+					} else {
+						<p class="muted">Search entity pages and session logs.</p>
+					}
+				</div>
+			</div>
+			<form class="search-form-large" method="get" action="/search">
+				<input type="search" name="q" value={ data.Query } placeholder="Search entities" data-focus-end/>
+				<button type="submit">Search</button>
+			</form>
+			if !data.Searched {
+				<p class="empty">Enter a query to search the wiki.</p>
+			} else if len(data.Results) == 0 {
+				<p class="empty">No matching pages.</p>
+			} else {
+				<div class="search-results">
+					for _, result := range data.Results {
+						<article class="search-result">
+							if result.ThumbURL != "" {
+								<img class="search-result-thumb" src={ result.ThumbURL } loading="lazy" alt=""/>
+							} else {
+								<div class="search-result-placeholder" aria-hidden="true"></div>
+							}
+							<div>
+								<h2><a href={ templ.URL(result.URL) }>{ result.Name }</a></h2>
+								<p class="search-result-meta">
+									{ result.TypeName }
+									if result.Status != "" {
+										<span> / { result.Status }</span>
+									}
+								</p>
+								if result.SnippetHTML != "" {
+									<p class="search-snippet">@templ.Raw(result.SnippetHTML)</p>
+								}
+							</div>
+						</article>
+					}
+				</div>
+			}
+		</article>
+	}
+}
+
 templ CampaignFormPage(data CampaignFormPageData) {
 	@Layout(data.PageData, true) {
 		<article class="entity-form-page">
@@ -1217,8 +1486,12 @@ templ HomeIndexRows(columns []IndexColumn, rows []IndexRow) {
 					<tr>
 						for _, cell := range row.Cells {
 							<td class={ homeIndexCellClass(cell) }>
-								if cell.ID == "name" && row.ThumbURL != "" {
-									<img class="row-thumb" src={ row.ThumbURL } loading="lazy" alt=""/>
+								if cell.ID == "name" {
+									if row.ThumbURL != "" {
+										<img class="row-thumb" src={ row.ThumbURL } loading="lazy" alt=""/>
+									} else {
+										<span class="row-thumb row-thumb-placeholder" aria-hidden="true"></span>
+									}
 								}
 								@templ.Raw(cell.HTML)
 							</td>
@@ -1272,8 +1545,12 @@ templ EntityIndexTable(columns []IndexColumn, rows []IndexRow) {
 					<tr>
 						for _, cell := range row.Cells {
 							<td>
-								if cell.ID == "name" && row.ThumbURL != "" {
-									<img class="row-thumb" src={ row.ThumbURL } loading="lazy" alt=""/>
+								if cell.ID == "name" {
+									if row.ThumbURL != "" {
+										<img class="row-thumb" src={ row.ThumbURL } loading="lazy" alt=""/>
+									} else {
+										<span class="row-thumb row-thumb-placeholder" aria-hidden="true"></span>
+									}
 								}
 								if cell.Muted {
 									<span class="index-cell-muted">@templ.Raw(cell.HTML)</span>
@@ -1348,6 +1625,30 @@ templ EntityDetailPage(data EntityDetailPageData) {
 						</div>
 					}
 				}
+				<div class="section backlinks-section">
+					<h2>Connections:</h2>
+					if len(data.BacklinkGroups) == 0 {
+						<p>No links yet.</p>
+					} else {
+						<div class="backlink-groups">
+							for _, group := range data.BacklinkGroups {
+								<section class="backlink-group">
+									<h3 class="backlink-type">{ group.TypeName }</h3>
+									<ul class="backlink-list">
+										for _, backlink := range group.Backlinks {
+											<li>
+												<a href={ templ.URL(backlink.URL) }>{ backlink.Name }</a>
+												if backlink.Retired {
+													<span class="backlink-retired">retired</span>
+												}
+											</li>
+										}
+									</ul>
+								</section>
+							}
+						</div>
+					}
+				</div>
 			</div>
 		</article>
 	}
