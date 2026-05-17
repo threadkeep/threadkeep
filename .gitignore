@@ -1,20 +1,52 @@
 /AGENTS.md
 /CLAUDE.md
 /threadkeep.json
+/threadkeep.local.json
+/threadkeep.*.local.json
+
+# Local environment/config
+.env
+.env.*
+!.env.example
 
 # Local build outputs
 /threadkeep
 /bin/
 /tmp/
 /.cache/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+
+# Go workspace/test artifacts
+/go.work
+/go.work.sum
+coverage.out
+coverage.html
+*.coverprofile
+*.prof
+*.pprof
 
 # Campaign/runtime data
 data/
 *.db
 *.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
 uploads/
 entities/
-schema/.effective.yaml
+**/schema/.effective.yaml
+
+# Logs
+*.log
 
 # Editor/OS noise
 .DS_Store
+Thumbs.db
+/.codex/
