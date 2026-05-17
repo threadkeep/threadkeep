@@ -36,7 +36,7 @@ func TestSQLiteMigrate(t *testing.T) {
 		t.Fatalf("iterate migrations: %v", err)
 	}
 
-	for _, expected := range []string{"phase0", "001_phase1_storage", "002_phase1_deprecated_state", "003_phase1_entity_lifecycle"} {
+	for _, expected := range []string{"phase0", "001_phase1_storage", "002_phase1_deprecated_state", "003_phase1_entity_lifecycle", "008_search_fts"} {
 		if !slices.Contains(versions, expected) {
 			t.Fatalf("migration versions = %#v, want %q", versions, expected)
 		}
@@ -102,6 +102,12 @@ func TestCreateCampaignSeedsInitialManualSession(t *testing.T) {
 	session := sessions[0]
 	if session.Name != "Campaign created" {
 		t.Fatalf("initial session name = %q", session.Name)
+	}
+	if campaign.ActiveSessionID != session.ID || updated.ActiveSessionID != session.ID {
+		t.Fatalf("active session ids = (%d, %d), want %d", campaign.ActiveSessionID, updated.ActiveSessionID, session.ID)
+	}
+	if session.Status == nil || *session.Status != SessionStatusDraft {
+		t.Fatalf("initial session status = %#v, want draft", session.Status)
 	}
 	if session.CreatedInSessionID != session.ID || session.LastModifiedInSessionID != session.ID {
 		t.Fatalf("initial session provenance = (%d, %d), want self id %d", session.CreatedInSessionID, session.LastModifiedInSessionID, session.ID)
@@ -235,17 +241,16 @@ func TestWithTxRollsBackCampaignCreation(t *testing.T) {
 	}
 }
 
-func TestCreateEntityRequiresSessionProvenance(t *testing.T) {
+func TestCreateEntityUsesActiveSessionProvenance(t *testing.T) {
 	ctx, store := openMigratedSQLite(t)
 	initialSession := createCampaignAndInitialSession(t, ctx, store)
 
 	status := "alive"
 	npc, err := store.CreateEntity(ctx, EntityInput{
-		Type:               EntityTypeNPC,
-		Name:               "Mira Tannen",
-		Status:             &status,
-		CreatedInSessionID: initialSession.ID,
-		Content:            []byte(`{"identity":{"role":"apothecary"}}`),
+		Type:    EntityTypeNPC,
+		Name:    "Mira Tannen",
+		Status:  &status,
+		Content: []byte(`{"identity":{"role":"apothecary"}}`),
 	})
 	if err != nil {
 		t.Fatalf("create npc: %v", err)
@@ -280,6 +285,23 @@ func TestCreateEntityRequiresSessionProvenance(t *testing.T) {
 		t.Fatalf("npcs = %#v, want one npc id %d", npcs, npc.ID)
 	}
 
+	playSession := createPlaySession(t, ctx, store, "Session 1")
+	if _, err := store.SetActiveSession(ctx, playSession.ID); err != nil {
+		t.Fatalf("set active session: %v", err)
+	}
+	updated, err := store.UpdateEntity(ctx, npc.ID, EntityUpdateInput{
+		Name:      npc.Name,
+		NameKnown: true,
+		Status:    npc.Status,
+		Content:   npc.Content,
+	})
+	if err != nil {
+		t.Fatalf("update npc with active provenance: %v", err)
+	}
+	if updated.LastModifiedInSessionID != playSession.ID {
+		t.Fatalf("updated last modified session = %d, want %d", updated.LastModifiedInSessionID, playSession.ID)
+	}
+
 	if _, err := store.CreateEntity(ctx, EntityInput{
 		Type:               EntityTypeItem,
 		Name:               "Bad Provenance",
@@ -305,7 +327,7 @@ func TestAllDefaultEntityTypesSupportPhase1Lifecycle(t *testing.T) {
 		{EntityTypeFaction, "Faction", strPtr("active")},
 		{EntityTypeItem, "Item", strPtr("in_use")},
 		{EntityTypePlotThread, "Plot Thread", strPtr("open")},
-		{EntityTypeSession, "Session Entity", nil},
+		{EntityTypeSession, "Session Entity", strPtr(SessionStatusDraft)},
 		{EntityTypeLoreConcept, "Lore Concept", strPtr("established")},
 	}
 
@@ -509,8 +531,8 @@ func TestDefaultEntityStatusValidation(t *testing.T) {
 		Type:   EntityTypeSession,
 		Name:   "Invalid Session Status",
 		Status: &sessionStatus,
-	}); err == nil || !strings.Contains(err.Error(), "session status must be null") {
-		t.Fatalf("session status err = %v, want session status must be null", err)
+	}); err == nil || !strings.Contains(err.Error(), "not valid") {
+		t.Fatalf("session status err = %v, want not valid", err)
 	}
 
 	customStatus := "slumbering"
@@ -569,8 +591,8 @@ func TestUpdateEntityStatusValidation(t *testing.T) {
 		Status:              &sessionStatus,
 		Content:             playSession.Content,
 		ModifiedInSessionID: playSession.ID,
-	}); err == nil || !strings.Contains(err.Error(), "session status must be null") {
-		t.Fatalf("update session status err = %v, want session status must be null", err)
+	}); err == nil || !strings.Contains(err.Error(), "not valid") {
+		t.Fatalf("update session status err = %v, want not valid", err)
 	}
 }
 
@@ -874,8 +896,8 @@ func TestCreateSessionUsesSelfProvenance(t *testing.T) {
 	if session.CreatedInSessionID != session.ID || session.LastModifiedInSessionID != session.ID {
 		t.Fatalf("session provenance = (%d, %d), want self id %d", session.CreatedInSessionID, session.LastModifiedInSessionID, session.ID)
 	}
-	if session.Status != nil {
-		t.Fatalf("session status = %#v, want nil", session.Status)
+	if session.Status == nil || *session.Status != SessionStatusDraft {
+		t.Fatalf("session status = %#v, want draft", session.Status)
 	}
 }
 

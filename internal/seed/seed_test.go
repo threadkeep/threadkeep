@@ -167,8 +167,8 @@ Existing campaign location.
 	if err != nil {
 		t.Fatalf("list sessions: %v", err)
 	}
-	if len(sessions) != 2 {
-		t.Fatalf("sessions len = %d, want campaign created plus seed load", len(sessions))
+	if len(sessions) != 1 {
+		t.Fatalf("sessions len = %d, want only campaign created", len(sessions))
 	}
 }
 

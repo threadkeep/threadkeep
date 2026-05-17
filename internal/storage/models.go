@@ -21,6 +21,11 @@ const (
 	EntityTypeLoreConcept EntityType = "lore_concept"
 )
 
+const (
+	SessionStatusDraft     = "draft"
+	SessionStatusCompleted = "completed"
+)
+
 type Visibility string
 
 const (
@@ -100,13 +105,14 @@ type EntityLifecycleFilter struct {
 }
 
 type Campaign struct {
-	ID            int64
-	Name          string
-	System        string
-	Premise       string
-	SchemaVersion int
-	ImageHash     string
-	CreatedAt     time.Time
+	ID              int64
+	Name            string
+	System          string
+	Premise         string
+	SchemaVersion   int
+	ImageHash       string
+	ActiveSessionID int64
+	CreatedAt       time.Time
 }
 
 type AttachmentKind string

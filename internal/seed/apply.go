@@ -2,10 +2,8 @@ package seed
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"github.com/threadkeep/threadkeep/internal/imagepipeline"
 	schemapkg "github.com/threadkeep/threadkeep/internal/schema"
@@ -74,11 +72,7 @@ func Seed(ctx context.Context, backend storage.Backend, effective schemapkg.Sche
 			result.EntitiesCreated++
 
 			if image, ok := processed.entityImages[key]; ok {
-				attachSession := seedSession
-				if createdEntity.Type == storage.EntityTypeSession {
-					attachSession = createdEntity
-				}
-				if _, _, err := tx.AttachEntityImage(ctx, createdEntity.ID, attachSession.ID, storage.AttachmentInput{
+				if _, _, err := tx.AttachEntityImage(ctx, createdEntity.ID, seedSession.ID, storage.AttachmentInput{
 					Hash:        image.Hash,
 					ContentType: image.ContentType,
 					SizeBytes:   int64(len(image.DisplayBytes)),
@@ -237,25 +231,13 @@ func prepareSeedSession(ctx context.Context, tx storage.Tx, parsed parsedCampaig
 		return storage.Entity{}, nil, false, fmt.Errorf("initial campaign session was not created")
 	}
 
-	if _, err := tx.GetCampaign(ctx); err != nil {
+	campaign, err := tx.GetCampaign(ctx)
+	if err != nil {
 		return storage.Entity{}, nil, false, fmt.Errorf("load existing campaign: %w", err)
 	}
-	sessionContent, err := json.Marshal(map[string]any{
-		"source":      "manual",
-		"description": "Developer seed load",
-		"input_path":  filepath.Clean(path),
-		"number":      nil,
-	})
+	session, err := tx.GetEntity(ctx, campaign.ActiveSessionID)
 	if err != nil {
-		return storage.Entity{}, nil, false, err
-	}
-	session, err := tx.CreateEntity(ctx, storage.EntityInput{
-		Type:    storage.EntityTypeSession,
-		Name:    "Seed load",
-		Content: sessionContent,
-	})
-	if err != nil {
-		return storage.Entity{}, nil, false, fmt.Errorf("create seed load session: %w", err)
+		return storage.Entity{}, nil, false, fmt.Errorf("load active session: %w", err)
 	}
 	existing, err := tx.ListEntities(ctx, storage.EntityFilter{IncludeArchived: true})
 	if err != nil {

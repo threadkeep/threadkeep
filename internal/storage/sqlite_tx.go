@@ -41,6 +41,10 @@ func (t *SQLiteTx) UpdateCampaign(ctx context.Context, input CampaignUpdateInput
 	return updateCampaignTx(ctx, t.tx, input)
 }
 
+func (t *SQLiteTx) SetActiveSession(ctx context.Context, sessionID int64) (Campaign, error) {
+	return setActiveSessionTx(ctx, t.tx, sessionID)
+}
+
 func (t *SQLiteTx) CreateEntity(ctx context.Context, input EntityInput) (Entity, error) {
 	return createEntityTx(ctx, t.tx, t.schema, input)
 }

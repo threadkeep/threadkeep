@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -47,8 +46,12 @@ func (a *App) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /entities/{type}/new", a.withAuth(a.handleCreateEntity))
 	mux.HandleFunc("GET /entities/{id}", a.withAuth(a.handleEntityDetail))
 	mux.HandleFunc("GET /entities/{id}/edit", a.withAuth(a.handleEditEntity))
+	mux.HandleFunc("GET /entities/{id}/notes", a.withAuth(a.handleSessionNotes))
 	mux.HandleFunc("POST /entities/{id}", a.withAuth(a.handleUpdateEntity))
-	mux.HandleFunc("POST /entities/{id}/retire", a.withAuth(a.handleRetireEntity))
+	mux.HandleFunc("POST /entities/{id}/raw-notes", a.withAuth(a.handleUpdateSessionRawNotes))
+	mux.HandleFunc("POST /entities/{id}/set-active", a.withAuth(a.handleSetActiveSession))
+	mux.HandleFunc("POST /entities/{id}/complete", a.withAuth(a.handleCompleteSession))
+	mux.HandleFunc("POST /entities/{id}/archive", a.withAuth(a.handleArchiveEntity))
 	mux.HandleFunc("POST /entities/{id}/restore", a.withAuth(a.handleRestoreEntity))
 	mux.HandleFunc("POST /entities/{id}/image", a.withAuth(a.handleUploadEntityImage))
 	mux.HandleFunc("POST /entities/{id}/image/delete", a.withAuth(a.handleRemoveEntityImage))
@@ -205,7 +208,7 @@ func (a *App) handleWiki(w http.ResponseWriter, r *http.Request) {
 	threadColumns := a.indexColumnsFor(storage.EntityTypePlotThread)
 	sessionColumns := a.indexColumnsFor(storage.EntityTypeSession)
 	data := WikiPageData{
-		PageData:             a.pageData(campaign.Name),
+		PageData:             a.pageData(r.Context(), campaign.Name),
 		Campaign:             campaign,
 		PremiseHTML:          renderMarkdown(campaign.Premise, newLinkIndex(entities)),
 		BannerURL:            displayImageURL(campaign.ImageHash),
@@ -224,7 +227,11 @@ func (a *App) handleSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
-	results, err := a.store.SearchEntities(r.Context(), storage.SearchInput{Query: query})
+	includeArchived := r.URL.Query().Get("include_archived") == "1"
+	results, err := a.store.SearchEntities(r.Context(), storage.SearchInput{
+		Query:           query,
+		IncludeArchived: includeArchived,
+	})
 	if err != nil {
 		a.serverError(w, err)
 		return
@@ -234,18 +241,19 @@ func (a *App) handleSearch(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, err)
 		return
 	}
-	page := a.pageData("Search")
+	page := a.pageData(r.Context(), "Search")
 	page.SearchQuery = query
 	a.render(w, r, SearchPage(SearchPageData{
-		PageData: page,
-		Query:    query,
-		Searched: query != "",
-		Results:  a.searchResultViews(results, images),
+		PageData:        page,
+		Query:           query,
+		IncludeArchived: includeArchived,
+		Searched:        query != "",
+		Results:         a.searchResultViews(results, images),
 	}))
 }
 
 func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
-	a.render(w, r, SettingsPage(a.pageData("Settings")))
+	a.render(w, r, SettingsPage(a.pageData(r.Context(), "Settings")))
 }
 
 func (a *App) loadEntityImageHashes(ctx context.Context) (map[int64]string, error) {
@@ -266,7 +274,7 @@ func (a *App) handleEditCampaign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.render(w, r, CampaignFormPage(CampaignFormPageData{
-		PageData: a.pageData("Edit Campaign"),
+		PageData: a.pageData(r.Context(), "Edit Campaign"),
 		Values: CampaignFormValues{
 			Name:    campaign.Name,
 			System:  campaign.System,
@@ -291,7 +299,7 @@ func (a *App) handleUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 	}
 	renderFormError := func(message string, imageURL string) {
 		a.render(w, r, CampaignFormPage(CampaignFormPageData{
-			PageData: a.pageData("Edit Campaign"),
+			PageData: a.pageData(r.Context(), "Edit Campaign"),
 			Values:   values,
 			ImageURL: imageURL,
 			Error:    message,
@@ -365,7 +373,7 @@ func (a *App) handleNewEntity(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, err)
 		return
 	}
-	data.PageData = a.pageData("New " + a.entityTypeName(entityType))
+	data.PageData = a.pageData(r.Context(), "New "+a.entityTypeName(entityType))
 	data.IsNew = true
 	a.render(w, r, EntityFormPage(data))
 }
@@ -389,6 +397,14 @@ func (a *App) handleCreateEntity(w http.ResponseWriter, r *http.Request) {
 		a.renderEntityFormError(w, r, campaign, entityType, nil, "/entities/"+string(entityType)+"/new", "Create "+a.entityTypeName(entityType), "New "+a.entityTypeName(entityType), err)
 		return
 	}
+	if entityType == storage.EntityTypeSession {
+		sessions, err := a.store.ListEntities(r.Context(), storage.EntityFilter{Type: storage.EntityTypeSession, IncludeArchived: true})
+		if err != nil {
+			a.serverError(w, err)
+			return
+		}
+		input.StructuredFields["number"] = nextSessionNumber(sessions)
+	}
 	content, err := marshalEntityContent(input.Sections, input.StructuredFields)
 	if err != nil {
 		a.serverError(w, err)
@@ -411,25 +427,18 @@ func (a *App) handleCreateEntity(w http.ResponseWriter, r *http.Request) {
 			ParentID:          input.ParentID,
 			Content:           content,
 		}
-		var imageSession storage.Entity
-		if entityType != storage.EntityTypeSession {
-			session, err := createManualSession(r.Context(), tx, "Created "+input.Name, "Created "+a.entityTypeName(entityType)+" "+input.Name)
-			if err != nil {
-				return err
-			}
-			entityInput.CreatedInSessionID = session.ID
-			imageSession = session
-		}
 		entity, err := tx.CreateEntity(r.Context(), entityInput)
 		if err != nil {
 			return err
 		}
 		created = entity
-		if image != nil {
-			if imageSession.ID == 0 {
-				imageSession = entity
+		if entityType == storage.EntityTypeSession && r.FormValue("activate") == "1" {
+			if _, err := tx.SetActiveSession(r.Context(), entity.ID); err != nil {
+				return err
 			}
-			if _, _, err := tx.AttachEntityImage(r.Context(), entity.ID, imageSession.ID, storage.AttachmentInput{
+		}
+		if image != nil {
+			if _, _, err := tx.AttachEntityImage(r.Context(), entity.ID, 0, storage.AttachmentInput{
 				Hash:        image.Hash,
 				ContentType: image.ContentType,
 				SizeBytes:   int64(len(image.DisplayBytes)),
@@ -473,19 +482,27 @@ func (a *App) handleEntityDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	def := a.schema.EntityTypes[string(entity.Type)]
+	isActiveSession := entity.Type == storage.EntityTypeSession && campaign.ActiveSessionID == entity.ID
+	sections := sectionViews(def, entity, allEntities)
+	session := sessionDetailView(entity, campaign, allEntities)
+	if session.IsSession {
+		sections = filterSessionSections(sections)
+	}
 	data := EntityDetailPageData{
-		PageData:         a.pageData(entity.Name),
-		Campaign:         campaign,
-		Entity:           entity,
-		Type:             string(entity.Type),
-		TypeName:         a.entityTypeName(entity.Type),
-		Fields:           fieldViews(def, entity, allEntities),
-		Sections:         sectionViews(def, entity, allEntities),
-		BacklinkGroups:   a.backlinkGroups(backlinks),
-		ImageURL:         displayImageURL(a.entityImageHash(r.Context(), entity.ID)),
-		Archived:         entity.ArchivedAt != nil,
-		CanEdit:          true,
-		CanRetireRestore: entity.Type != storage.EntityTypeSession,
+		PageData:          a.pageData(r.Context(), entity.Name),
+		Campaign:          campaign,
+		Entity:            entity,
+		Type:              string(entity.Type),
+		TypeName:          a.entityTypeName(entity.Type),
+		Fields:            fieldViews(def, entity, allEntities),
+		Sections:          sections,
+		BacklinkGroups:    a.backlinkGroups(backlinks),
+		ImageURL:          displayImageURL(a.entityImageHash(r.Context(), entity.ID)),
+		Archived:          entity.ArchivedAt != nil,
+		Session:           session,
+		IsActiveSession:   isActiveSession,
+		CanEdit:           true,
+		CanArchiveRestore: !isActiveSession,
 	}
 	a.render(w, r, EntityDetailPage(data))
 }
@@ -519,12 +536,12 @@ func (a *App) handleEntityTypeIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	entities := indexEntitiesByType(allEntities, entityType, false)
-	retired := indexEntitiesByType(allEntities, entityType, true)
+	archived := indexEntitiesByType(allEntities, entityType, true)
 	label := a.entityTypeName(entityType)
 	plural := pluralEntityTypeName(label)
 	columns := a.indexColumnsFor(entityType)
 	a.render(w, r, EntityIndexPage(EntityIndexPageData{
-		PageData:   a.pageData(plural),
+		PageData:   a.pageData(r.Context(), plural),
 		Campaign:   campaign,
 		TypeID:     string(entityType),
 		TypeName:   label,
@@ -532,7 +549,7 @@ func (a *App) handleEntityTypeIndex(w http.ResponseWriter, r *http.Request) {
 		CountLabel: entityCountLabel(len(entities), label, plural),
 		Columns:    columns,
 		Rows:       a.indexRowsFor(entityType, columns, entities, allEntities, images),
-		Retired:    a.indexRowsFor(entityType, columns, retired, allEntities, images),
+		Archived:   a.indexRowsFor(entityType, columns, archived, allEntities, images),
 	}))
 }
 
@@ -550,7 +567,7 @@ func (a *App) handleEditEntity(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, err)
 		return
 	}
-	data.PageData = a.pageData("Edit " + entity.Name)
+	data.PageData = a.pageData(r.Context(), "Edit "+entity.Name)
 	a.render(w, r, EntityFormPage(data))
 }
 
@@ -586,24 +603,19 @@ func (a *App) handleUpdateEntity(w http.ResponseWriter, r *http.Request) {
 	}
 	var prevHash string
 	err = a.store.WithTx(r.Context(), func(tx storage.Tx) error {
-		session, err := createManualSession(r.Context(), tx, "Edited "+input.Name, "Edited "+a.entityTypeName(entity.Type)+" "+input.Name)
-		if err != nil {
-			return err
-		}
 		if _, err := tx.UpdateEntity(r.Context(), entity.ID, storage.EntityUpdateInput{
-			Name:                input.Name,
-			NameKnown:           input.NameKnown,
-			Status:              input.Status,
-			CurrentLocationID:   input.CurrentLocationID,
-			ParentID:            input.ParentID,
-			Content:             content,
-			ModifiedInSessionID: session.ID,
+			Name:              input.Name,
+			NameKnown:         input.NameKnown,
+			Status:            input.Status,
+			CurrentLocationID: input.CurrentLocationID,
+			ParentID:          input.ParentID,
+			Content:           content,
 		}); err != nil {
 			return err
 		}
 		switch {
 		case image != nil:
-			_, prev, err := tx.AttachEntityImage(r.Context(), entity.ID, session.ID, storage.AttachmentInput{
+			_, prev, err := tx.AttachEntityImage(r.Context(), entity.ID, 0, storage.AttachmentInput{
 				Hash:        image.Hash,
 				ContentType: image.ContentType,
 				SizeBytes:   int64(len(image.DisplayBytes)),
@@ -613,7 +625,7 @@ func (a *App) handleUpdateEntity(w http.ResponseWriter, r *http.Request) {
 			}
 			prevHash = prev
 		case removeImage:
-			prev, err := tx.RemoveEntityImage(r.Context(), entity.ID, session.ID)
+			prev, err := tx.RemoveEntityImage(r.Context(), entity.ID, 0)
 			if err != nil && !errors.Is(err, storage.ErrNotFound) {
 				return err
 			}
@@ -632,7 +644,74 @@ func (a *App) handleUpdateEntity(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/entities/"+strconv.FormatInt(entity.ID, 10), http.StatusSeeOther)
 }
 
-func (a *App) handleRetireEntity(w http.ResponseWriter, r *http.Request) {
+func (a *App) handleSessionNotes(w http.ResponseWriter, r *http.Request) {
+	campaign, ok := a.requireCampaign(w, r)
+	if !ok {
+		return
+	}
+	entity, ok := a.loadEntityFromPath(w, r)
+	if !ok {
+		return
+	}
+	if entity.Type != storage.EntityTypeSession {
+		http.Error(w, "only sessions have notes", http.StatusBadRequest)
+		return
+	}
+	allEntities, err := a.store.ListEntities(r.Context(), storage.EntityFilter{IncludeArchived: true})
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
+	session := sessionDetailView(entity, campaign, allEntities)
+	a.render(w, r, SessionNotesPage(SessionNotesPageData{
+		PageData: a.pageData(r.Context(), "Session Notes"),
+		Campaign: campaign,
+		Entity:   entity,
+		Session:  session,
+	}))
+}
+
+func (a *App) handleUpdateSessionRawNotes(w http.ResponseWriter, r *http.Request) {
+	entity, ok := a.loadEntityFromPath(w, r)
+	if !ok {
+		return
+	}
+	if entity.Type != storage.EntityTypeSession {
+		http.Error(w, "only sessions have raw notes", http.StatusBadRequest)
+		return
+	}
+	if entity.ArchivedAt != nil {
+		http.Error(w, "archived sessions cannot be updated", http.StatusBadRequest)
+		return
+	}
+	if statusString(entity.Status) != storage.SessionStatusDraft {
+		http.Error(w, "completed session notes are read-only", http.StatusBadRequest)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		a.badRequest(w, err)
+		return
+	}
+	content, err := updateEntityContentSection(entity.Content, "raw_notes", strings.TrimSpace(r.FormValue("raw_notes")))
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
+	if _, err := a.store.UpdateEntity(r.Context(), entity.ID, storage.EntityUpdateInput{
+		Name:              entity.Name,
+		NameKnown:         entity.NameKnown,
+		Status:            entity.Status,
+		CurrentLocationID: entity.CurrentLocationID,
+		ParentID:          entity.ParentID,
+		Content:           content,
+	}); err != nil {
+		a.serverError(w, err)
+		return
+	}
+	http.Redirect(w, r, "/entities/"+strconv.FormatInt(entity.ID, 10), http.StatusSeeOther)
+}
+
+func (a *App) handleArchiveEntity(w http.ResponseWriter, r *http.Request) {
 	a.entityLifecycleAction(w, r, true)
 }
 
@@ -640,7 +719,52 @@ func (a *App) handleRestoreEntity(w http.ResponseWriter, r *http.Request) {
 	a.entityLifecycleAction(w, r, false)
 }
 
-func (a *App) entityLifecycleAction(w http.ResponseWriter, r *http.Request, retire bool) {
+func (a *App) handleSetActiveSession(w http.ResponseWriter, r *http.Request) {
+	entity, ok := a.loadEntityFromPath(w, r)
+	if !ok {
+		return
+	}
+	if entity.Type != storage.EntityTypeSession {
+		http.Error(w, "only sessions can be active", http.StatusBadRequest)
+		return
+	}
+	if _, err := a.store.SetActiveSession(r.Context(), entity.ID); err != nil {
+		a.serverError(w, err)
+		return
+	}
+	http.Redirect(w, r, "/entities/"+strconv.FormatInt(entity.ID, 10), http.StatusSeeOther)
+}
+
+func (a *App) handleCompleteSession(w http.ResponseWriter, r *http.Request) {
+	entity, ok := a.loadEntityFromPath(w, r)
+	if !ok {
+		return
+	}
+	if entity.Type != storage.EntityTypeSession {
+		http.Error(w, "only sessions can be completed", http.StatusBadRequest)
+		return
+	}
+	if entity.ArchivedAt != nil {
+		http.Error(w, "archived sessions cannot be completed", http.StatusBadRequest)
+		return
+	}
+	status := storage.SessionStatusCompleted
+	_, err := a.store.UpdateEntity(r.Context(), entity.ID, storage.EntityUpdateInput{
+		Name:              entity.Name,
+		NameKnown:         entity.NameKnown,
+		Status:            &status,
+		CurrentLocationID: entity.CurrentLocationID,
+		ParentID:          entity.ParentID,
+		Content:           entity.Content,
+	})
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
+	http.Redirect(w, r, "/entities/"+strconv.FormatInt(entity.ID, 10), http.StatusSeeOther)
+}
+
+func (a *App) entityLifecycleAction(w http.ResponseWriter, r *http.Request, archive bool) {
 	if _, ok := a.requireCampaign(w, r); !ok {
 		return
 	}
@@ -648,25 +772,11 @@ func (a *App) entityLifecycleAction(w http.ResponseWriter, r *http.Request, reti
 	if !ok {
 		return
 	}
-	if entity.Type == storage.EntityTypeSession {
-		http.Error(w, "sessions cannot be retired", http.StatusBadRequest)
-		return
-	}
-	action := "Restored "
-	description := "Restored entity "
-	if retire {
-		action = "Retired "
-		description = "Retired entity "
-	}
 	err := a.store.WithTx(r.Context(), func(tx storage.Tx) error {
-		session, err := createManualSession(r.Context(), tx, action+entity.Name, description+entity.Name)
-		if err != nil {
-			return err
+		if archive {
+			return tx.ArchiveEntity(r.Context(), entity.ID, 0)
 		}
-		if retire {
-			return tx.ArchiveEntity(r.Context(), entity.ID, session.ID)
-		}
-		return tx.RestoreEntity(r.Context(), entity.ID, session.ID)
+		return tx.RestoreEntity(r.Context(), entity.ID, 0)
 	})
 	if err != nil {
 		a.serverError(w, err)
@@ -795,22 +905,6 @@ func initialCampaignSession(ctx context.Context, tx storage.Tx) (storage.Entity,
 		}
 	}
 	return storage.Entity{}, fmt.Errorf("campaign created session was not found")
-}
-
-func createManualSession(ctx context.Context, tx storage.Tx, name string, description string) (storage.Entity, error) {
-	content, err := json.Marshal(map[string]any{
-		"source":      "manual",
-		"description": description,
-		"number":      nil,
-	})
-	if err != nil {
-		return storage.Entity{}, err
-	}
-	return tx.CreateEntity(ctx, storage.EntityInput{
-		Type:    storage.EntityTypeSession,
-		Name:    name,
-		Content: content,
-	})
 }
 
 func createInitialPC(ctx context.Context, tx storage.Tx, sessionID int64, name string) error {

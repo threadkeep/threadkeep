@@ -124,7 +124,11 @@ func createRelationshipTx(ctx context.Context, tx *sql.Tx, input RelationshipInp
 		return Relationship{}, fmt.Errorf("relationship type is required")
 	}
 	if input.CreatedInSessionID == 0 {
-		return Relationship{}, fmt.Errorf("created_in_session_id is required")
+		activeID, err := activeSessionIDTx(ctx, tx)
+		if err != nil {
+			return Relationship{}, fmt.Errorf("active session id: %w", err)
+		}
+		input.CreatedInSessionID = activeID
 	}
 	if input.LastModifiedInSessionID == 0 {
 		input.LastModifiedInSessionID = input.CreatedInSessionID
@@ -190,7 +194,11 @@ func updateRelationshipTx(ctx context.Context, tx *sql.Tx, id int64, input Relat
 		return Relationship{}, fmt.Errorf("relationship type is required")
 	}
 	if input.ModifiedInSessionID == 0 {
-		return Relationship{}, fmt.Errorf("modified_in_session_id is required")
+		activeID, err := activeSessionIDTx(ctx, tx)
+		if err != nil {
+			return Relationship{}, fmt.Errorf("active session id: %w", err)
+		}
+		input.ModifiedInSessionID = activeID
 	}
 	if input.Confidence == "" {
 		input.Confidence = ConfidenceEstablished
@@ -250,7 +258,11 @@ func deprecateRelationshipTx(ctx context.Context, tx *sql.Tx, id int64, sessionI
 		return fmt.Errorf("relationship id is required")
 	}
 	if sessionID == 0 {
-		return fmt.Errorf("session id is required")
+		activeID, err := activeSessionIDTx(ctx, tx)
+		if err != nil {
+			return fmt.Errorf("active session id: %w", err)
+		}
+		sessionID = activeID
 	}
 	if err := ensureSession(ctx, tx, sessionID); err != nil {
 		return fmt.Errorf("session id: %w", err)

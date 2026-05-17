@@ -7,6 +7,7 @@ status_vocabularies:
   faction.status: [active, fragmented, dissolved, hidden, defeated]
   item.status: [in_use, hidden, lost, destroyed, sealed]
   plot_thread.status: [open, advancing, dormant, resolved, abandoned]
+  session.status: [draft, completed]
   lore_concept.status: [established, hypothesized, retconned]
 
 confidence_levels: [established, hypothesized, suspected, speculative]
@@ -116,9 +117,10 @@ entity_types:
   session:
     display_name: Session
     folder_aliases: [sessions]
-    index_columns: [number, name, date]
-    sections: [identity, summary, player_recap, participants, key_events, unresolved, affected_entities]
-    required_sections: [identity, summary, player_recap]
+    index_columns: [name, status, date]
+    sections: [identity, dm_notes, raw_notes, summary, player_recap, participants, key_events, unresolved, affected_entities]
+    required_sections: [identity]
+    status_vocabulary: session.status
     structured_fields:
       - name: number
         type: integer

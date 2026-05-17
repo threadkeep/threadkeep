@@ -330,6 +330,11 @@ templ Layout(data PageData, authed bool) {
 						border-left-color: var(--accent-line);
 						color: var(--text);
 					}
+					.active-session-link {
+						gap: var(--space-2);
+						color: var(--text) !important;
+						font-weight: 700;
+					}
 					.new-menu {
 						position: relative;
 					}
@@ -371,6 +376,34 @@ templ Layout(data PageData, authed bool) {
 						font-size: 14px;
 						text-decoration: none;
 						border-left: 2px solid transparent;
+					}
+					.new-menu-items form {
+						margin: 0;
+					}
+					.new-menu-items button {
+						display: block;
+						width: 100%;
+						min-height: auto;
+						padding: var(--space-2) var(--space-3);
+						border: 0;
+						border-left: 2px solid transparent;
+						border-radius: 0;
+						background: transparent;
+						color: var(--text);
+						font-family: var(--font-sans);
+						font-size: 14px;
+						font-weight: 400;
+						line-height: 1.45;
+						text-align: left;
+					}
+					.new-menu-items a:hover,
+					.new-menu-items button:hover {
+						background: var(--accent-soft);
+						border-left-color: var(--accent-line);
+						color: var(--text);
+					}
+					.new-menu-items button.menu-danger {
+						color: var(--danger);
 					}
 					.header-actions {
 						display: flex;
@@ -661,6 +694,14 @@ templ Layout(data PageData, authed bool) {
 						color: var(--danger-ink);
 					}
 					.button.danger:hover, button.danger:hover { background: var(--danger); border-color: var(--line); color: var(--danger-ink); }
+					button:disabled,
+					button:disabled:hover {
+						background: var(--secondary-bg);
+						border-color: var(--line);
+						color: var(--muted);
+						cursor: not-allowed;
+						opacity: 0.72;
+					}
 					a:focus-visible, button:focus-visible, summary:focus-visible {
 						outline: 2px solid var(--focus);
 						outline-offset: 2px;
@@ -708,6 +749,15 @@ templ Layout(data PageData, authed bool) {
 					input[type="text"]:focus, input[type="password"]:focus, input[type="number"]:focus, input[type="date"]:focus, select:focus, textarea:focus {
 						background: var(--surface-subtle);
 						border-color: var(--accent-line);
+					}
+					input[readonly],
+					input[readonly]:hover,
+					input[readonly]:focus {
+						background: transparent;
+						border-color: transparent;
+						border-bottom-color: var(--line);
+						color: var(--muted);
+						cursor: default;
 					}
 					input::placeholder, textarea::placeholder {
 						color: var(--muted);
@@ -769,7 +819,7 @@ templ Layout(data PageData, authed bool) {
 						color: var(--muted);
 						font-style: italic;
 					}
-					.retired-link {
+					.archived-link {
 						color: var(--muted);
 						font-style: italic;
 						text-decoration-color: var(--line-strong);
@@ -780,6 +830,12 @@ templ Layout(data PageData, authed bool) {
 					}
 					.entity-detail .page-head, .entity-form-page .page-head {
 						margin-bottom: var(--space-6);
+					}
+					.entity-title-line {
+						display: flex;
+						align-items: center;
+						gap: var(--space-3);
+						flex-wrap: wrap;
 					}
 					.entity-kicker {
 						margin: var(--space-2) 0 0;
@@ -800,6 +856,35 @@ templ Layout(data PageData, authed bool) {
 						text-decoration-color: var(--accent-strong);
 					}
 					.entity-kicker span::before { content: " / "; }
+					.session-state-badge {
+						display: inline-flex;
+						align-items: center;
+						min-height: 24px;
+						padding: 2px var(--space-2);
+						border: 1px solid var(--line);
+						border-radius: 999px;
+						background: var(--surface-subtle);
+						color: var(--muted);
+						font-family: var(--font-sans);
+						font-size: 12px;
+						font-weight: 700;
+						line-height: 1;
+					}
+					.session-state-draft {
+						background: var(--accent-soft);
+						border-color: var(--accent-line);
+						color: var(--accent-strong);
+					}
+					.session-state-completed {
+						background: var(--surface-subtle);
+						border-color: var(--line-strong);
+						color: var(--text);
+					}
+					.session-state-archived {
+						background: var(--archive-bg);
+						border-color: var(--archive-border);
+						color: var(--archive-text);
+					}
 					.section {
 						padding: var(--space-6) 0;
 						border-top: 1px solid var(--line);
@@ -843,7 +928,7 @@ templ Layout(data PageData, authed bool) {
 						margin: 0 0 var(--space-2);
 					}
 					.backlink-type,
-					.backlink-retired {
+					.backlink-archived {
 						color: var(--muted);
 						font-family: var(--font-sans);
 						font-size: 10px;
@@ -851,7 +936,7 @@ templ Layout(data PageData, authed bool) {
 						letter-spacing: 0.08em;
 						text-transform: uppercase;
 					}
-					.backlink-retired {
+					.backlink-archived {
 						margin-left: var(--space-2);
 					}
 					.search-page {
@@ -860,6 +945,8 @@ templ Layout(data PageData, authed bool) {
 					}
 					.search-form-large {
 						display: flex;
+						align-items: center;
+						flex-wrap: wrap;
 						gap: var(--space-3);
 						margin-bottom: var(--space-6);
 					}
@@ -874,6 +961,11 @@ templ Layout(data PageData, authed bool) {
 						font-size: 18px;
 						padding: 6px;
 						transition: background-color 150ms ease, border-color 150ms ease;
+					}
+					.search-archive-toggle {
+						flex: 0 0 auto;
+						color: var(--muted);
+						font-size: 14px;
 					}
 					.search-form-large input[type="search"]:hover,
 					.search-form-large input[type="search"]:focus {
@@ -947,12 +1039,17 @@ templ Layout(data PageData, authed bool) {
 						padding: 0 2px;
 					}
 					.fields-section {
-						padding-bottom: var(--space-7);
+						padding-bottom: var(--space-6);
 						border-bottom: 1px solid var(--line);
 					}
 					.fields-section + .section {
 						border-top: 0;
 						padding-top: var(--space-6);
+					}
+					.session-notes-editor textarea {
+						height: 65vh;
+						min-height: 14rem;
+						border-color: var(--line-strong);
 					}
 					.field-list {
 						display: grid;
@@ -1069,7 +1166,7 @@ templ Layout(data PageData, authed bool) {
 						object-fit: cover;
 					}
 					.entity-image {
-						margin: 0 0 var(--space-5);
+						margin: 0 0 var(--space-6);
 					}
 					.entity-image img {
 						display: block;
@@ -1162,15 +1259,21 @@ templ Layout(data PageData, authed bool) {
 										<a href="/wiki">Home</a>
 										if len(data.CreateLinks) > 0 {
 											<details class="new-menu">
-												<summary>New</summary>
+												<summary>Entities</summary>
 												<div class="new-menu-items">
 													for _, link := range data.CreateLinks {
-														<a href={ templ.URL("/entities/" + link.TypeID + "/new") }>{ link.Label }</a>
+														<a href={ templ.URL("/entities/" + link.TypeID) }>{ link.Label }</a>
 													}
 												</div>
 											</details>
 										}
 										<a href="/settings">Settings</a>
+										if data.ActiveSession.ID != 0 {
+											<a class="active-session-link" href={ templ.URL(data.ActiveSession.URL) }>
+												<span class="active-session-label">{ data.ActiveSession.Label }</span>
+												<span class={ data.ActiveSession.BadgeClass }>{ data.ActiveSession.BadgeText }</span>
+											</a>
+										}
 									</nav>
 								}
 							</div>
@@ -1393,6 +1496,10 @@ templ SearchPage(data SearchPageData) {
 			</div>
 			<form class="search-form-large" method="get" action="/search">
 				<input type="search" name="q" value={ data.Query } placeholder="Search entities" data-focus-end/>
+				<label class="check search-archive-toggle" for="include_archived">
+					<input id="include_archived" type="checkbox" name="include_archived" value="1" checked?={ data.IncludeArchived }/>
+					Include archived
+				</label>
 				<button type="submit">Search</button>
 			</form>
 			if !data.Searched {
@@ -1414,6 +1521,9 @@ templ SearchPage(data SearchPageData) {
 									{ result.TypeName }
 									if result.Status != "" {
 										<span> / { result.Status }</span>
+									}
+									if result.Archived {
+										<span> / Archived</span>
 									}
 								</p>
 								if result.SnippetHTML != "" {
@@ -1520,10 +1630,10 @@ templ EntityIndexPage(data EntityIndexPageData) {
 			} else {
 				@EntityIndexTable(data.Columns, data.Rows)
 			}
-			if len(data.Retired) > 0 {
+			if len(data.Archived) > 0 {
 				<div class="section">
-					<h2>Retired</h2>
-					@EntityIndexTable(data.Columns, data.Retired)
+					<h2>Archived</h2>
+					@EntityIndexTable(data.Columns, data.Archived)
 				</div>
 			}
 		</article>
@@ -1571,33 +1681,72 @@ templ EntityDetailPage(data EntityDetailPageData) {
 		<article class="entity-detail">
 			<div class="page-head">
 				<div>
-					<h1>{ data.Entity.Name }</h1>
+					<div class="entity-title-line">
+						<h1>{ data.Entity.Name }</h1>
+						if data.Session.IsSession {
+							<span class={ data.Session.BadgeClass }>{ data.Session.BadgeText }</span>
+						}
+					</div>
 					<p class="entity-kicker">
 						<a href={ templ.URL("/entities/" + data.Type) }>{ data.TypeName }</a>
+						if data.IsActiveSession {
+							<span>active</span>
+						}
 						if data.Archived {
-							<span>retired</span>
+							<span>archived</span>
 						}
 					</p>
 				</div>
 				<div class="actions">
-					if data.CanEdit {
-						<a class="button secondary" href={ templ.URL("/entities/" + intString(data.Entity.ID) + "/edit") }>Edit</a>
-					}
-					if data.CanRetireRestore {
-						if data.Archived {
-							<form class="inline" method="post" action={ templ.URL("/entities/" + intString(data.Entity.ID) + "/restore") }>
-								<button type="submit">Restore</button>
-							</form>
-						} else {
-							<form class="inline" method="post" action={ templ.URL("/entities/" + intString(data.Entity.ID) + "/retire") }>
-								<button class="danger" type="submit">Retire</button>
-							</form>
-						}
-					}
+					<details class="new-menu">
+						<summary class="button secondary">Actions</summary>
+						<div class="new-menu-items">
+							if data.CanEdit {
+								<a href={ templ.URL("/entities/" + intString(data.Entity.ID) + "/edit") }>Edit</a>
+							}
+							if data.Session.IsSession {
+								<a href={ templ.URL("/entities/" + intString(data.Entity.ID) + "/notes") }>Notes</a>
+								if data.Session.CanComplete {
+									<form method="post" action={ templ.URL("/entities/" + intString(data.Entity.ID) + "/complete") }>
+										<button type="submit">Complete session</button>
+									</form>
+								}
+								if data.Session.CanSetActive {
+									<form method="post" action={ templ.URL("/entities/" + intString(data.Entity.ID) + "/set-active") }>
+										<button type="submit">Set as active</button>
+									</form>
+								}
+								if data.Session.CanArchive {
+									<form method="post" action={ templ.URL("/entities/" + intString(data.Entity.ID) + "/archive") }>
+										<button class="menu-danger" type="submit">Archive</button>
+									</form>
+								}
+								if data.Session.CanRestore {
+									<form method="post" action={ templ.URL("/entities/" + intString(data.Entity.ID) + "/restore") }>
+										<button type="submit">Restore</button>
+									</form>
+								}
+							} else if data.CanArchiveRestore {
+								if data.Archived {
+									<form method="post" action={ templ.URL("/entities/" + intString(data.Entity.ID) + "/restore") }>
+										<button type="submit">Restore</button>
+									</form>
+								} else {
+									<form method="post" action={ templ.URL("/entities/" + intString(data.Entity.ID) + "/archive") }>
+										<button class="menu-danger" type="submit">Archive</button>
+									</form>
+								}
+							}
+						</div>
+					</details>
 				</div>
 			</div>
 			if data.Archived {
-				<div class="archived-banner">This page is retired. It remains readable so campaign history and wikilinks stay intact.</div>
+				if data.Type == "session" {
+					<div class="archived-banner">This session is archived. It remains readable so campaign history and wikilinks stay intact.</div>
+				} else {
+					<div class="archived-banner">This page is archived. It remains readable so campaign history and wikilinks stay intact.</div>
+				}
 			}
 			if data.ImageURL != "" {
 				<figure class="entity-image">
@@ -1638,8 +1787,8 @@ templ EntityDetailPage(data EntityDetailPageData) {
 										for _, backlink := range group.Backlinks {
 											<li>
 												<a href={ templ.URL(backlink.URL) }>{ backlink.Name }</a>
-												if backlink.Retired {
-													<span class="backlink-retired">retired</span>
+												if backlink.Archived {
+													<span class="backlink-archived">archived</span>
 												}
 											</li>
 										}
@@ -1650,6 +1799,53 @@ templ EntityDetailPage(data EntityDetailPageData) {
 					}
 				</div>
 			</div>
+		</article>
+	}
+}
+
+templ SessionNotesPage(data SessionNotesPageData) {
+	@Layout(data.PageData, true) {
+		<article class="entity-form-page">
+			<div class="page-head">
+				<div>
+					<div class="entity-title-line">
+						<h1>Session notes</h1>
+					</div>
+					<p class="entity-kicker">
+						<a href={ templ.URL("/entities/" + intString(data.Entity.ID)) }>{ data.Entity.Name }</a>
+						if data.Session.IsActive {
+							<span>active</span>
+						}
+					</p>
+				</div>
+				<div class="actions">
+					<a class="button secondary" href={ templ.URL("/entities/" + intString(data.Entity.ID)) }>Cancel</a>
+				</div>
+			</div>
+			if data.Session.IsDraft && !data.Session.IsArchived {
+				<form class="form document-form session-notes-editor" method="post" action={ templ.URL("/entities/" + intString(data.Entity.ID) + "/raw-notes") }>
+					<div class="section">
+						<textarea id="raw_notes" name="raw_notes" rows={ intString(int64(data.Session.RawNotesRows)) } placeholder="Add notes, fragments, or pasted play logs..." aria-label="Session notes">{ data.Session.RawNotes }</textarea>
+					</div>
+					<div class="actions section">
+						<button type="submit">Save</button>
+						<a class="button secondary" href={ templ.URL("/entities/" + intString(data.Entity.ID)) }>Cancel</a>
+					</div>
+				</form>
+			} else {
+				<div class="entity-document prose">
+					<div class="section">
+						if data.Session.HasRawNotes {
+							@templ.Raw(data.Session.RawNotesHTML)
+						} else {
+							<p class="empty">No notes recorded.</p>
+						}
+					</div>
+					<div class="actions section">
+						<a class="button secondary" href={ templ.URL("/entities/" + intString(data.Entity.ID)) }>Cancel</a>
+					</div>
+				</div>
+			}
 		</article>
 	}
 }
@@ -1672,10 +1868,12 @@ templ EntityFormPage(data EntityFormPageData) {
 				if data.Error != "" {
 					<div class="error">{ data.Error }</div>
 				}
-				@InlineImageField(InlineImageProps{
-					CurrentURL: data.ImageURL,
-					Hint:       "JPEG, PNG, GIF, or WebP, up to 10 MB.",
-				})
+				if !(data.IsNew && data.IsSession) {
+					@InlineImageField(InlineImageProps{
+						CurrentURL: data.ImageURL,
+						Hint:       "JPEG, PNG, GIF, or WebP, up to 10 MB.",
+					})
+				}
 				<div class="section">
 					<div class="field">
 						<label for="name">Name</label>
@@ -1689,14 +1887,30 @@ templ EntityFormPage(data EntityFormPageData) {
 						</dl>
 					}
 				</div>
-				for _, section := range data.Sections {
-					<div class="section">
-						<label class="form-section-label" for={ section.FieldName }>{ section.Label }</label>
-						<textarea id={ section.FieldName } name={ section.FieldName } rows={ intString(int64(section.Rows)) } placeholder={ section.Placeholder } required?={ section.Required }>{ section.Value }</textarea>
-					</div>
+				if data.IsNew && data.IsSession {
+					for _, section := range data.Sections {
+						if section.ID == "identity" {
+							<div class="section">
+								<label class="form-section-label" for={ section.FieldName }>{ section.Label }</label>
+								<textarea id={ section.FieldName } name={ section.FieldName } rows={ intString(int64(section.Rows)) } placeholder={ section.Placeholder } required?={ section.Required }>{ section.Value }</textarea>
+							</div>
+						}
+					}
+				} else {
+					for _, section := range data.Sections {
+						<div class="section">
+							<label class="form-section-label" for={ section.FieldName }>{ section.Label }</label>
+							<textarea id={ section.FieldName } name={ section.FieldName } rows={ intString(int64(section.Rows)) } placeholder={ section.Placeholder } required?={ section.Required }>{ section.Value }</textarea>
+						</div>
+					}
 				}
 				<div class="actions section">
-					<button type="submit">{ data.SubmitLabel }</button>
+					if data.IsNew && data.IsSession {
+						<button type="submit" name="activate" value="1">Create and Activate</button>
+						<button class="secondary" type="submit">{ data.SubmitLabel }</button>
+					} else {
+						<button type="submit">{ data.SubmitLabel }</button>
+					}
 					if !data.IsNew {
 						<a class="button secondary" href={ templ.URL(data.CancelURL) }>{ data.CancelLabel }</a>
 					}
@@ -1759,7 +1973,7 @@ templ FormFieldControl(field FormField) {
 		<div class="edit-field-row">
 			<dt><label for={ field.Name }>{ field.Label }</label></dt>
 			<dd>
-				<input id={ field.Name } name={ field.Name } type={ field.Kind } value={ field.Value } required?={ field.Required }/>
+				<input id={ field.Name } name={ field.Name } type={ field.Kind } value={ field.Value } required?={ field.Required } readonly?={ field.ReadOnly } aria-readonly?={ field.ReadOnly }/>
 			</dd>
 		</div>
 	}

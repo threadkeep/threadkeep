@@ -187,12 +187,17 @@ func parseEntityFile(root string, path string, effective schemapkg.Schema, alias
 		}
 	}
 
+	status := cleanStringPtr(fm.Status)
+	if status == nil && entityType == storage.EntityTypeSession {
+		status = seedStringPtr(storage.SessionStatusCompleted)
+	}
+
 	return parsedEntity{
 		Path:                path,
 		Type:                entityType,
 		Name:                name,
 		NameKnown:           fm.NameKnown,
-		Status:              cleanStringPtr(fm.Status),
+		Status:              status,
 		CurrentLocationName: currentLocation,
 		ParentName:          parent,
 		Sections:            sections,
@@ -201,6 +206,10 @@ func parseEntityFile(root string, path string, effective schemapkg.Schema, alias
 		Wikilinks:           uniqueStrings(links),
 		PrimaryImageSource:  imageSource,
 	}, warnings, nil
+}
+
+func seedStringPtr(value string) *string {
+	return &value
 }
 
 func resolveImageSource(referencingFile string, value string) (string, error) {

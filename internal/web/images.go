@@ -91,11 +91,7 @@ func (a *App) handleUploadEntityImage(w http.ResponseWriter, r *http.Request) {
 
 	var prevHash string
 	err = a.store.WithTx(r.Context(), func(tx storage.Tx) error {
-		session, err := createManualSession(r.Context(), tx, "Updated "+entity.Name+" image", "Updated image for "+entity.Name)
-		if err != nil {
-			return err
-		}
-		_, prev, err := tx.AttachEntityImage(r.Context(), entity.ID, session.ID, storage.AttachmentInput{
+		_, prev, err := tx.AttachEntityImage(r.Context(), entity.ID, 0, storage.AttachmentInput{
 			Hash:        result.Hash,
 			ContentType: result.ContentType,
 			SizeBytes:   int64(len(result.DisplayBytes)),
@@ -127,11 +123,7 @@ func (a *App) handleRemoveEntityImage(w http.ResponseWriter, r *http.Request) {
 
 	var prevHash string
 	err := a.store.WithTx(r.Context(), func(tx storage.Tx) error {
-		session, err := createManualSession(r.Context(), tx, "Removed "+entity.Name+" image", "Removed image for "+entity.Name)
-		if err != nil {
-			return err
-		}
-		prev, err := tx.RemoveEntityImage(r.Context(), entity.ID, session.ID)
+		prev, err := tx.RemoveEntityImage(r.Context(), entity.ID, 0)
 		if err != nil {
 			return err
 		}

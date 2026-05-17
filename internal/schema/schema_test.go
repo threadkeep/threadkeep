@@ -21,14 +21,17 @@ func TestLoadDefaultSchema(t *testing.T) {
 	if got := strings.Join(effective.EntityTypes["npc"].IndexColumns, ","); got != "name,status,current_location,last_touched" {
 		t.Fatalf("npc index columns = %q", got)
 	}
-	if got := strings.Join(effective.EntityTypes["session"].IndexColumns, ","); got != "number,name,date" {
+	if got := strings.Join(effective.EntityTypes["session"].IndexColumns, ","); got != "name,status,date" {
 		t.Fatalf("session index columns = %q", got)
 	}
 	if err := effective.ValidateEntityStatus("npc", strPtr("alive")); err != nil {
 		t.Fatalf("validate npc status: %v", err)
 	}
-	if err := effective.ValidateEntityStatus("session", strPtr("recorded")); err == nil || !strings.Contains(err.Error(), "session status must be null") {
-		t.Fatalf("session status err = %v, want must be null", err)
+	if err := effective.ValidateEntityStatus("session", strPtr("draft")); err != nil {
+		t.Fatalf("validate session status: %v", err)
+	}
+	if err := effective.ValidateEntityStatus("session", strPtr("recorded")); err == nil || !strings.Contains(err.Error(), "not valid") {
+		t.Fatalf("session status err = %v, want not valid", err)
 	}
 	if prompt := effective.PromptFragment(); !strings.Contains(prompt, "Entity types:") || !strings.Contains(prompt, "dead_npc_speaking") {
 		t.Fatalf("prompt fragment missing expected content:\n%s", prompt)

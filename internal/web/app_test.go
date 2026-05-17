@@ -183,25 +183,25 @@ func TestNPCLifecycle(t *testing.T) {
 	}
 
 	rec = httptest.NewRecorder()
-	req = httptest.NewRequest(http.MethodPost, "/entities/"+intString(npc.ID)+"/retire", nil)
+	req = httptest.NewRequest(http.MethodPost, "/entities/"+intString(npc.ID)+"/archive", nil)
 	req.AddCookie(manager.LoginCookie())
 	app.ServeHTTP(rec, req)
 	if rec.Code != http.StatusSeeOther {
-		t.Fatalf("retire status = %d, body = %s", rec.Code, rec.Body.String())
+		t.Fatalf("archive status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 	live, err := store.ListEntities(ctx, storage.EntityFilter{Type: storage.EntityTypeNPC})
 	if err != nil {
 		t.Fatalf("list live npcs: %v", err)
 	}
 	if len(live) != 0 {
-		t.Fatalf("live npcs after retire = %d, want 0", len(live))
+		t.Fatalf("live npcs after archive = %d, want 0", len(live))
 	}
-	retired, err := store.ListEntities(ctx, storage.EntityFilter{Type: storage.EntityTypeNPC, ArchivedOnly: true})
+	archived, err := store.ListEntities(ctx, storage.EntityFilter{Type: storage.EntityTypeNPC, ArchivedOnly: true})
 	if err != nil {
-		t.Fatalf("list retired npcs: %v", err)
+		t.Fatalf("list archived npcs: %v", err)
 	}
-	if len(retired) != 1 {
-		t.Fatalf("retired npcs = %d, want 1", len(retired))
+	if len(archived) != 1 {
+		t.Fatalf("archived npcs = %d, want 1", len(archived))
 	}
 
 	rec = httptest.NewRecorder()
@@ -286,7 +286,7 @@ func TestAllDefaultEntityTypesCanBeCreated(t *testing.T) {
 			name:       "Arrival",
 			values: url.Values{
 				"name":                 {"Arrival"},
-				"field_number":         {"1"},
+				"field_number":         {"99"},
 				"section_identity":     {"Session 1."},
 				"section_summary":      {"The party arrived."},
 				"section_player_recap": {"Previously, the party arrived."},
@@ -334,15 +334,46 @@ func TestSessionCreateUsesSelfProvenanceInWeb(t *testing.T) {
 	app, store, manager := newTestApp(t, ctx)
 	createCampaignForTest(t, ctx, store)
 
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/entities/session/new", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("new session form status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		`<label for="name">Name</label>`,
+		`<label for="field_status">Status</label>`,
+		`<label for="field_number">Number</label>`,
+		`<input id="field_number" name="field_number" type="number" value="1" readonly aria-readonly>`,
+		`<label for="field_real_date">Real Date</label>`,
+		`<label for="field_in_world_date">In World Date</label>`,
+		`id="section_identity"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("new session form missing %q:\n%s", want, body)
+		}
+	}
+	for _, unwanted := range []string{
+		`<section class="image-field"`,
+		`id="section_raw_notes"`,
+		`id="section_summary"`,
+	} {
+		if strings.Contains(body, unwanted) {
+			t.Fatalf("new session form should not include %q:\n%s", unwanted, body)
+		}
+	}
+
 	form := url.Values{
 		"name":                 {"Arrival"},
-		"field_number":         {"1"},
+		"field_number":         {"99"},
 		"section_identity":     {"Session 1."},
 		"section_summary":      {"The party arrived."},
 		"section_player_recap": {"Previously, the party arrived."},
 	}
-	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, "/entities/session/new", strings.NewReader(form.Encode()))
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/entities/session/new", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.AddCookie(manager.LoginCookie())
 	app.ServeHTTP(rec, req)
@@ -372,9 +403,346 @@ func TestSessionCreateUsesSelfProvenanceInWeb(t *testing.T) {
 	if created.CreatedInSessionID != created.ID || created.LastModifiedInSessionID != created.ID {
 		t.Fatalf("session provenance = (%d, %d), want self id %d", created.CreatedInSessionID, created.LastModifiedInSessionID, created.ID)
 	}
+	if number, ok := sessionNumber(created); !ok || number != 1 {
+		t.Fatalf("created session number = (%d, %v), want 1", number, ok)
+	}
+	if identity := sectionText(parseEntityContent(created.Content).Sections["identity"]); identity != "Session 1." {
+		t.Fatalf("created session identity = %q, want Session 1.", identity)
+	}
 }
 
-func TestNonNPCEditAndRetire(t *testing.T) {
+func TestSessionCanBeCreatedActivatedAndCompleted(t *testing.T) {
+	ctx := context.Background()
+	app, store, manager := newTestApp(t, ctx)
+	createCampaignForTest(t, ctx, store)
+
+	form := url.Values{
+		"name":             {"The Harbor Reveal"},
+		"field_number":     {"17"},
+		"section_identity": {"Session 1."},
+		"activate":         {"1"},
+	}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/entities/session/new", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("create and activate status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	campaign, err := store.GetCampaign(ctx)
+	if err != nil {
+		t.Fatalf("get campaign: %v", err)
+	}
+	session, err := store.GetEntity(ctx, campaign.ActiveSessionID)
+	if err != nil {
+		t.Fatalf("get active session: %v", err)
+	}
+	if session.Name != "The Harbor Reveal" {
+		t.Fatalf("active session = %q, want The Harbor Reveal", session.Name)
+	}
+	if session.Status == nil || *session.Status != storage.SessionStatusDraft {
+		t.Fatalf("new active session status = %#v, want draft", session.Status)
+	}
+	if number, ok := sessionNumber(session); !ok || number != 1 {
+		t.Fatalf("new active session number = (%d, %v), want 1", number, ok)
+	}
+
+	editForm := url.Values{
+		"name":             {"The Harbor Reveal"},
+		"field_status":     {storage.SessionStatusDraft},
+		"field_number":     {"99"},
+		"section_identity": {"Session 1."},
+	}
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/entities/"+intString(session.ID), strings.NewReader(editForm.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("edit session status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	session, err = store.GetEntity(ctx, session.ID)
+	if err != nil {
+		t.Fatalf("get edited session: %v", err)
+	}
+	if number, ok := sessionNumber(session); !ok || number != 1 {
+		t.Fatalf("edited session number = (%d, %v), want preserved 1", number, ok)
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/entities/"+intString(session.ID), nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("session detail status = %d", rec.Code)
+	}
+	for _, want := range []string{"The Harbor Reveal", "active", `<a class="active-session-link" href="/entities/` + intString(session.ID) + `">`, `<span class="active-session-label">S1: The Harbor Reveal</span>`, `<span class="session-state-badge session-state-draft">Draft</span>`, `<summary class="button secondary">Actions</summary>`, `href="/entities/` + intString(session.ID) + `/edit">Edit</a>`, `href="/entities/` + intString(session.ID) + `/notes">Notes</a>`, `action="/entities/` + intString(session.ID) + `/complete"`, "Complete session"} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Fatalf("active session detail missing %q:\n%s", want, rec.Body.String())
+		}
+	}
+	for _, unwanted := range []string{"While this session is active", "Dismiss", "When you're done, finalize this session", "Ingest session", "You're working in this session", "Set as active", "Archive"} {
+		if strings.Contains(rec.Body.String(), unwanted) {
+			t.Fatalf("session detail should not include %q:\n%s", unwanted, rec.Body.String())
+		}
+	}
+	if strings.Contains(rec.Body.String(), `id="raw_notes"`) {
+		t.Fatalf("session detail should not render raw notes editor:\n%s", rec.Body.String())
+	}
+
+	inactiveForm := url.Values{
+		"name":             {"The Follow-up Draft"},
+		"section_identity": {"Session 2."},
+	}
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/entities/session/new", strings.NewReader(inactiveForm.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("create inactive draft session status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	sessions, err := store.ListEntities(ctx, storage.EntityFilter{Type: storage.EntityTypeSession, IncludeArchived: true})
+	if err != nil {
+		t.Fatalf("list sessions: %v", err)
+	}
+	var inactiveDraft storage.Entity
+	for _, candidate := range sessions {
+		if candidate.Name == "The Follow-up Draft" {
+			inactiveDraft = candidate
+			break
+		}
+	}
+	if inactiveDraft.ID == 0 {
+		t.Fatalf("inactive draft session was not created")
+	}
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/entities/"+intString(inactiveDraft.ID), nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("inactive draft session detail status = %d", rec.Code)
+	}
+	for _, want := range []string{`<summary class="button secondary">Actions</summary>`, `href="/entities/` + intString(inactiveDraft.ID) + `/edit">Edit</a>`, `href="/entities/` + intString(inactiveDraft.ID) + `/notes">Notes</a>`, `action="/entities/` + intString(inactiveDraft.ID) + `/complete"`, "Complete session", `action="/entities/` + intString(inactiveDraft.ID) + `/set-active"`, "Set as active"} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Fatalf("inactive draft session detail missing %q:\n%s", want, rec.Body.String())
+		}
+	}
+	for _, unwanted := range []string{"Draft session", "You're working in this session", "Archive"} {
+		if strings.Contains(rec.Body.String(), unwanted) {
+			t.Fatalf("inactive draft session should not include %q:\n%s", unwanted, rec.Body.String())
+		}
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/entities/"+intString(session.ID)+"/notes", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("session notes page status = %d", rec.Code)
+	}
+	for _, want := range []string{`<h1>Session notes</h1>`, `textarea id="raw_notes" name="raw_notes" rows="28"`, `aria-label="Session notes"`, "Save", `href="/entities/` + intString(session.ID) + `">Cancel</a>`} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Fatalf("session notes page missing %q:\n%s", want, rec.Body.String())
+		}
+	}
+	if strings.Contains(rec.Body.String(), `<h1>Session notes</h1><span`) {
+		t.Fatalf("session notes heading should not include a status badge:\n%s", rec.Body.String())
+	}
+	for _, unwanted := range []string{`<label class="form-section-label" for="raw_notes">Notes</label>`, "Complete session"} {
+		if strings.Contains(rec.Body.String(), unwanted) {
+			t.Fatalf("session notes page should not include %q:\n%s", unwanted, rec.Body.String())
+		}
+	}
+
+	notesForm := url.Values{
+		"raw_notes": {"A masked patron interrupted the reveal."},
+	}
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/entities/"+intString(session.ID)+"/raw-notes", strings.NewReader(notesForm.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("save raw notes status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/entities/"+intString(session.ID)+"/edit", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("session edit form status = %d", rec.Code)
+	}
+	for _, unwanted := range []string{`id="section_raw_notes"`, `name="section_raw_notes"`, "A masked patron interrupted the reveal."} {
+		if strings.Contains(rec.Body.String(), unwanted) {
+			t.Fatalf("session edit form should not include raw notes %q:\n%s", unwanted, rec.Body.String())
+		}
+	}
+
+	editForm = url.Values{
+		"name":             {"The Harbor Reveal"},
+		"field_status":     {storage.SessionStatusDraft},
+		"field_number":     {"99"},
+		"section_identity": {"Session 1, edited without touching notes."},
+	}
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/entities/"+intString(session.ID), strings.NewReader(editForm.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("edit session with notes status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	session, err = store.GetEntity(ctx, session.ID)
+	if err != nil {
+		t.Fatalf("get session after notes-preserving edit: %v", err)
+	}
+	if notes := sectionText(parseEntityContent(session.Content).Sections["raw_notes"]); notes != "A masked patron interrupted the reveal." {
+		t.Fatalf("raw notes after normal edit = %q, want preserved notes", notes)
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/entities/"+intString(session.ID), nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("session detail with notes status = %d", rec.Code)
+	}
+	if strings.Contains(rec.Body.String(), "A masked patron interrupted the reveal.") {
+		t.Fatalf("session detail should not render raw notes text:\n%s", rec.Body.String())
+	}
+	for _, want := range []string{`action="/entities/` + intString(session.ID) + `/complete"`, "Complete session"} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Fatalf("draft session detail with notes missing %q:\n%s", want, rec.Body.String())
+		}
+	}
+	for _, unwanted := range []string{"Ingest session", "Use AI to update the wiki and generate a summary", "Or finalize manually"} {
+		if strings.Contains(rec.Body.String(), unwanted) {
+			t.Fatalf("session detail with notes should not include %q:\n%s", unwanted, rec.Body.String())
+		}
+	}
+
+	notesForm = url.Values{
+		"raw_notes": {"A masked patron interrupted the reveal.\nThe patron carried a silver key."},
+	}
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/entities/"+intString(session.ID)+"/raw-notes", strings.NewReader(notesForm.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("save notes before completion status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/entities/"+intString(session.ID)+"/complete", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("complete session status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	completed, err := store.GetEntity(ctx, session.ID)
+	if err != nil {
+		t.Fatalf("get completed session: %v", err)
+	}
+	if completed.Status == nil || *completed.Status != storage.SessionStatusCompleted {
+		t.Fatalf("completed session status = %#v, want completed", completed.Status)
+	}
+	if notes := sectionText(parseEntityContent(completed.Content).Sections["raw_notes"]); !strings.Contains(notes, "silver key") {
+		t.Fatalf("completed raw notes = %q, want saved completion notes", notes)
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/entities/"+intString(session.ID), nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("completed session detail status = %d", rec.Code)
+	}
+	for _, want := range []string{`<span class="session-state-badge session-state-completed">Completed</span>`, `<summary class="button secondary">Actions</summary>`, `href="/entities/` + intString(session.ID) + `/edit">Edit</a>`, `href="/entities/` + intString(session.ID) + `/notes">Notes</a>`} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Fatalf("completed session detail missing %q:\n%s", want, rec.Body.String())
+		}
+	}
+	for _, unwanted := range []string{"Completed ", "Set as active", "Archive", "<summary>Raw notes</summary>"} {
+		if strings.Contains(rec.Body.String(), unwanted) {
+			t.Fatalf("active completed detail should not include %q:\n%s", unwanted, rec.Body.String())
+		}
+	}
+
+	notesForm = url.Values{
+		"raw_notes": {"Inactive session wrapped."},
+	}
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/entities/"+intString(inactiveDraft.ID)+"/raw-notes", strings.NewReader(notesForm.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("save inactive draft notes status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/entities/"+intString(inactiveDraft.ID)+"/complete", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("complete inactive draft status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/entities/"+intString(inactiveDraft.ID), nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("inactive completed session detail status = %d", rec.Code)
+	}
+	for _, want := range []string{`<span class="session-state-badge session-state-completed">Completed</span>`, `href="/entities/` + intString(inactiveDraft.ID) + `/edit">Edit</a>`, `href="/entities/` + intString(inactiveDraft.ID) + `/notes">Notes</a>`, `action="/entities/` + intString(inactiveDraft.ID) + `/set-active"`, "Set as active", `action="/entities/` + intString(inactiveDraft.ID) + `/archive"`, "Archive"} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Fatalf("inactive completed session detail missing %q:\n%s", want, rec.Body.String())
+		}
+	}
+	for _, unwanted := range []string{"Completed ", "Archived session", "<summary>Raw notes</summary>"} {
+		if strings.Contains(rec.Body.String(), unwanted) {
+			t.Fatalf("inactive completed detail should not include %q:\n%s", unwanted, rec.Body.String())
+		}
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/entities/"+intString(session.ID)+"/notes", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("completed session notes status = %d", rec.Code)
+	}
+	for _, want := range []string{"<h1>Session notes</h1>", "The patron carried a silver key.", "Cancel"} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Fatalf("completed notes page missing %q:\n%s", want, rec.Body.String())
+		}
+	}
+	if strings.Contains(rec.Body.String(), `id="raw_notes"`) {
+		t.Fatalf("completed notes page should render notes as prose, not a textarea:\n%s", rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), `<h1>Session notes</h1><span`) {
+		t.Fatalf("completed notes heading should not include a status badge:\n%s", rec.Body.String())
+	}
+	for _, unwanted := range []string{"<h2>Notes</h2>", "Save</button>", "Complete session</button>"} {
+		if strings.Contains(rec.Body.String(), unwanted) {
+			t.Fatalf("completed notes page should not include %q:\n%s", unwanted, rec.Body.String())
+		}
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/entities/"+intString(session.ID)+"/raw-notes", strings.NewReader(url.Values{"raw_notes": {"Changed."}}.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("completed notes update status = %d, want bad request", rec.Code)
+	}
+}
+
+func TestNonNPCEditAndArchive(t *testing.T) {
 	ctx := context.Background()
 	app, store, manager := newTestApp(t, ctx)
 	createCampaignForTest(t, ctx, store)
@@ -399,6 +767,24 @@ func TestNonNPCEditAndRetire(t *testing.T) {
 	}
 	location := locations[0]
 
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/entities/"+intString(location.ID), nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("location detail status = %d", rec.Code)
+	}
+	for _, want := range []string{`<summary class="button secondary">Actions</summary>`, `href="/entities/` + intString(location.ID) + `/edit">Edit</a>`, `action="/entities/` + intString(location.ID) + `/archive"`, "Archive"} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Fatalf("location detail missing %q:\n%s", want, rec.Body.String())
+		}
+	}
+	for _, unwanted := range []string{"Notes</a>", "Set as active", "Retire"} {
+		if strings.Contains(rec.Body.String(), unwanted) {
+			t.Fatalf("location detail should not include %q:\n%s", unwanted, rec.Body.String())
+		}
+	}
+
 	editForm := url.Values{
 		"name":                {"Bramwell"},
 		"field_status":        {"damaged"},
@@ -422,18 +808,34 @@ func TestNonNPCEditAndRetire(t *testing.T) {
 	}
 
 	rec = httptest.NewRecorder()
-	req = httptest.NewRequest(http.MethodPost, "/entities/"+intString(location.ID)+"/retire", nil)
+	req = httptest.NewRequest(http.MethodPost, "/entities/"+intString(location.ID)+"/archive", nil)
 	req.AddCookie(manager.LoginCookie())
 	app.ServeHTTP(rec, req)
 	if rec.Code != http.StatusSeeOther {
-		t.Fatalf("retire location status = %d, body = %s", rec.Code, rec.Body.String())
+		t.Fatalf("archive location status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	retired, err := store.ListEntities(ctx, storage.EntityFilter{Type: storage.EntityTypeLocation, ArchivedOnly: true})
+	archived, err := store.ListEntities(ctx, storage.EntityFilter{Type: storage.EntityTypeLocation, ArchivedOnly: true})
 	if err != nil {
-		t.Fatalf("list retired locations: %v", err)
+		t.Fatalf("list archived locations: %v", err)
 	}
-	if len(retired) != 1 {
-		t.Fatalf("retired locations = %d, want 1", len(retired))
+	if len(archived) != 1 {
+		t.Fatalf("archived locations = %d, want 1", len(archived))
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/entities/"+intString(location.ID), nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("archived location detail status = %d", rec.Code)
+	}
+	for _, want := range []string{`<summary class="button secondary">Actions</summary>`, `href="/entities/` + intString(location.ID) + `/edit">Edit</a>`, `action="/entities/` + intString(location.ID) + `/restore"`, "Restore"} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Fatalf("archived location detail missing %q:\n%s", want, rec.Body.String())
+		}
+	}
+	if strings.Contains(rec.Body.String(), `action="/entities/`+intString(location.ID)+`/archive"`) || strings.Contains(rec.Body.String(), "Retire") {
+		t.Fatalf("archived location detail should not include archive action or retire text:\n%s", rec.Body.String())
 	}
 }
 
@@ -493,10 +895,13 @@ func TestWikiUsesNaturalTypeAndRecentSessionOrdering(t *testing.T) {
 	if !strings.Contains(body[recentIndex:], `href="/entities/session/new">New</a>`) {
 		t.Fatalf("recent sessions missing new-session action:\n%s", body)
 	}
-	assertAppearsInOrder(t, body[recentIndex:], "<th>Number</th>", "<th>Name</th>", "<th>Date</th>")
+	assertAppearsInOrder(t, body[recentIndex:], "<th>Name</th>", "<th>Status</th>", "<th>Date</th>")
+	if strings.Contains(body[recentIndex:], "<th>Number</th>") {
+		t.Fatalf("recent sessions should not show number column:\n%s", body)
+	}
 	assertAppearsInOrder(t, body[recentIndex:], "Ambush", "Meeting", "Arrival")
-	if strings.Contains(body[recentIndex:], initialSession.Name) {
-		t.Fatalf("recent sessions should hide manual sessions:\n%s", body)
+	if strings.Contains(body[recentIndex:], `>`+initialSession.Name+`</a></td>`) {
+		t.Fatalf("recent sessions should hide campaign-created session rows:\n%s", body)
 	}
 	activeIndex := strings.Index(body, "<h2>Active Threads</h2>")
 	if activeIndex == -1 {
@@ -608,10 +1013,13 @@ func TestEntityIndexUsesSchemaColumnsAndSorts(t *testing.T) {
 		t.Fatalf("session index status = %d", rec.Code)
 	}
 	body = rec.Body.String()
-	assertAppearsInOrder(t, body, "Number", "Name", "Date")
+	assertAppearsInOrder(t, body, "Name", "Status", "Date")
+	if strings.Contains(body, "<th>Number</th>") {
+		t.Fatalf("session index should not show number column:\n%s", body)
+	}
 	assertAppearsInOrder(t, body, "The Bramwell Job", "Arrival in Bramwell")
-	if strings.Contains(body, "Campaign created") {
-		t.Fatalf("session index should hide manual sessions:\n%s", body)
+	if strings.Contains(body, `>Campaign created</a></td>`) {
+		t.Fatalf("session index should hide campaign-created session rows:\n%s", body)
 	}
 	for _, want := range []string{
 		"<h1>Sessions</h1>",
@@ -768,11 +1176,17 @@ func TestEntityDetailRendersBacklinks(t *testing.T) {
 func TestSearchPageRendersFTSResults(t *testing.T) {
 	ctx := context.Background()
 	app, store, manager := newTestApp(t, ctx)
-	createCampaignForTest(t, ctx, store)
+	initialSession := createCampaignForTest(t, ctx, store)
 
 	mira := createEntityForTestWithSections(t, ctx, store, storage.EntityTypeNPC, "Mira Tannen", "alive", map[string]string{
 		"identity": "Apothecary in Bramwell who knows the docks.",
 	})
+	archivedNPC := createEntityForTestWithSections(t, ctx, store, storage.EntityTypeNPC, "Archived Apothecary", "alive", map[string]string{
+		"identity": "Apothecary from a closed side plot.",
+	})
+	if err := store.ArchiveEntity(ctx, archivedNPC.ID, initialSession.ID); err != nil {
+		t.Fatalf("archive search fixture: %v", err)
+	}
 	createEntityWithContentForTest(t, ctx, store, storage.EntityTypeSession, "Manual Search Note", "", []byte(`{
 		"source": "manual",
 		"description": "Apothecary draft note without a session number.",
@@ -808,6 +1222,9 @@ func TestSearchPageRendersFTSResults(t *testing.T) {
 		`<h1>Search</h1>`,
 		`value="apothecary"`,
 		`data-focus-end`,
+		`id="include_archived"`,
+		`name="include_archived" value="1"`,
+		`Include archived`,
 		`href="/entities/` + intString(mira.ID) + `">Mira Tannen</a>`,
 		`<span>/ Alive</span>`,
 		`<mark>`,
@@ -818,6 +1235,27 @@ func TestSearchPageRendersFTSResults(t *testing.T) {
 	}
 	if strings.Contains(body, "Manual Search Note") {
 		t.Fatalf("search body should hide manual sessions:\n%s", body)
+	}
+	if strings.Contains(body, "Archived Apothecary") || strings.Contains(body, `checked`) {
+		t.Fatalf("default search should hide archived results and leave toggle unchecked:\n%s", body)
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/search?q=apothecary&include_archived=1", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("search with archived status = %d", rec.Code)
+	}
+	body = rec.Body.String()
+	for _, want := range []string{
+		`id="include_archived" type="checkbox" name="include_archived" value="1" checked`,
+		`href="/entities/` + intString(archivedNPC.ID) + `">Archived Apothecary</a>`,
+		`<span>/ Archived</span>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("search with archived body missing %q:\n%s", want, body)
+		}
 	}
 
 	rec = httptest.NewRecorder()
@@ -964,10 +1402,10 @@ func TestHTMXWorkspaceShellAndStaticAsset(t *testing.T) {
 		`<div class="header-actions">`,
 		`class="header-search"`,
 		`<details class="new-menu">`,
-		`<summary>New</summary>`,
+		`<summary>Entities</summary>`,
 		`href="/wiki">Home</a>`,
 		`href="/settings">Settings</a>`,
-		`href="/entities/lore_concept/new"`,
+		`href="/entities/lore_concept"`,
 		`<h2>Browse</h2>`,
 		`<nav class="browse-list"`,
 		`<div class="browse-row">`,
@@ -986,7 +1424,7 @@ func TestHTMXWorkspaceShellAndStaticAsset(t *testing.T) {
 	if strings.Contains(body, `<h2>Create</h2>`) {
 		t.Fatalf("wiki body still contains create sidebar:\n%s", body)
 	}
-	if strings.Contains(body, `data-theme-toggle`) || strings.Contains(body, `<summary>New...</summary>`) || strings.Contains(body, `href="/wiki">Wiki</a>`) {
+	if strings.Contains(body, `data-theme-toggle`) || strings.Contains(body, `<summary>New</summary>`) || strings.Contains(body, `href="/wiki">Wiki</a>`) {
 		t.Fatalf("wiki body still contains old header controls:\n%s", body)
 	}
 	if strings.Contains(body, `<h2>Entity Counts</h2>`) {
@@ -1210,6 +1648,8 @@ func createEntityWithContentForTest(t *testing.T, ctx context.Context, store sto
 		}
 		input.CreatedInSessionID = sessions[0].ID
 		input.Status = &status
+	} else if status != "" {
+		input.Status = &status
 	}
 	created, err := store.CreateEntity(ctx, input)
 	if err != nil {
@@ -1234,6 +1674,7 @@ func createSessionForTest(t *testing.T, ctx context.Context, store storage.Backe
 	created, err := store.CreateEntity(ctx, storage.EntityInput{
 		Type:    storage.EntityTypeSession,
 		Name:    name,
+		Status:  strPtr(storage.SessionStatusCompleted),
 		Content: content,
 	})
 	if err != nil {
@@ -1255,4 +1696,8 @@ func assertAppearsInOrder(t *testing.T, body string, values ...string) {
 		}
 		last = index
 	}
+}
+
+func strPtr(value string) *string {
+	return &value
 }

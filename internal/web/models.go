@@ -15,14 +15,24 @@ import (
 )
 
 type PageData struct {
-	Title       string
-	CreateLinks []CreateLink
-	SearchQuery string
+	Title         string
+	CreateLinks   []CreateLink
+	SearchQuery   string
+	ActiveSession ActiveSessionView
 }
 
 type CreateLink struct {
 	TypeID string
 	Label  string
+}
+
+type ActiveSessionView struct {
+	ID         int64
+	Label      string
+	Status     string
+	BadgeText  string
+	BadgeClass string
+	URL        string
 }
 
 type OnboardingPageData struct {
@@ -73,9 +83,10 @@ type WikiPageData struct {
 
 type SearchPageData struct {
 	PageData
-	Query    string
-	Searched bool
-	Results  []SearchResultView
+	Query           string
+	IncludeArchived bool
+	Searched        bool
+	Results         []SearchResultView
 }
 
 type SearchResultView struct {
@@ -83,6 +94,7 @@ type SearchResultView struct {
 	Name        string
 	TypeName    string
 	Status      string
+	Archived    bool
 	SnippetHTML string
 	ThumbURL    string
 }
@@ -96,7 +108,7 @@ type EntityIndexPageData struct {
 	CountLabel string
 	Columns    []IndexColumn
 	Rows       []IndexRow
-	Retired    []IndexRow
+	Archived   []IndexRow
 }
 
 type IndexColumn struct {
@@ -139,17 +151,45 @@ type ActivityItem struct {
 
 type EntityDetailPageData struct {
 	PageData
-	Campaign         storage.Campaign
-	Entity           storage.Entity
-	Type             string
-	TypeName         string
-	Fields           []FieldView
-	Sections         []SectionView
-	BacklinkGroups   []BacklinkGroup
-	ImageURL         string
-	Archived         bool
-	CanEdit          bool
-	CanRetireRestore bool
+	Campaign          storage.Campaign
+	Entity            storage.Entity
+	Type              string
+	TypeName          string
+	Fields            []FieldView
+	Sections          []SectionView
+	BacklinkGroups    []BacklinkGroup
+	ImageURL          string
+	Archived          bool
+	Session           SessionDetailView
+	IsActiveSession   bool
+	CanEdit           bool
+	CanArchiveRestore bool
+}
+
+type SessionNotesPageData struct {
+	PageData
+	Campaign storage.Campaign
+	Entity   storage.Entity
+	Session  SessionDetailView
+}
+
+type SessionDetailView struct {
+	IsSession    bool
+	IsActive     bool
+	IsDraft      bool
+	IsCompleted  bool
+	IsArchived   bool
+	Label        string
+	BadgeText    string
+	BadgeClass   string
+	RawNotes     string
+	RawNotesHTML string
+	RawNotesRows int
+	HasRawNotes  bool
+	CanSetActive bool
+	CanComplete  bool
+	CanArchive   bool
+	CanRestore   bool
 }
 
 type FieldView struct {
@@ -166,9 +206,9 @@ type SectionView struct {
 }
 
 type BacklinkView struct {
-	URL     string
-	Name    string
-	Retired bool
+	URL      string
+	Name     string
+	Archived bool
 }
 
 type BacklinkGroup struct {
@@ -193,6 +233,7 @@ type EntityFormPageData struct {
 	ImageURL    string
 	Error       string
 	IsNew       bool
+	IsSession   bool
 }
 
 type FormField struct {
@@ -202,6 +243,7 @@ type FormField struct {
 	Value     string
 	Checked   bool
 	Required  bool
+	ReadOnly  bool
 	Options   []FormOption
 	Promoted  bool
 	FieldType string
@@ -267,6 +309,12 @@ func marshalEntityContent(sections map[string]string, structuredFields map[strin
 	return data, nil
 }
 
+func updateEntityContentSection(raw json.RawMessage, sectionID string, value string) (json.RawMessage, error) {
+	content := parseEntityContent(raw)
+	content.Sections[sectionID] = value
+	return json.Marshal(content)
+}
+
 func sectionViews(def schemapkg.EntityType, entity storage.Entity, allEntities []storage.Entity) []SectionView {
 	content := parseEntityContent(entity.Content)
 	linkIndex := newLinkIndex(allEntities)
@@ -301,6 +349,97 @@ func sectionViews(def schemapkg.EntityType, entity storage.Entity, allEntities [
 	return views
 }
 
+func sessionDetailView(entity storage.Entity, campaign storage.Campaign, allEntities []storage.Entity) SessionDetailView {
+	if entity.Type != storage.EntityTypeSession {
+		return SessionDetailView{}
+	}
+	content := parseEntityContent(entity.Content)
+	rawNotes := strings.TrimSpace(sectionText(content.Sections["raw_notes"]))
+	isArchived := entity.ArchivedAt != nil
+	status := strings.ToLower(statusString(entity.Status))
+	if status == "" {
+		status = storage.SessionStatusDraft
+	}
+	isDraft := status == storage.SessionStatusDraft
+	isCompleted := status == storage.SessionStatusCompleted
+	label := sessionShortLabel(entity, content)
+	stateLabel, badgeClass := sessionStateBadge(entity.Status, isArchived)
+	return SessionDetailView{
+		IsSession:    true,
+		IsActive:     campaign.ActiveSessionID == entity.ID,
+		IsDraft:      isDraft,
+		IsCompleted:  isCompleted,
+		IsArchived:   isArchived,
+		Label:        label,
+		BadgeText:    stateLabel,
+		BadgeClass:   badgeClass,
+		RawNotes:     rawNotes,
+		RawNotesHTML: renderMarkdown(rawNotes, newLinkIndex(allEntities)),
+		RawNotesRows: sessionNotesRows(rawNotes),
+		HasRawNotes:  rawNotes != "",
+		CanSetActive: !isArchived && campaign.ActiveSessionID != entity.ID,
+		CanComplete:  !isArchived && !isCompleted,
+		CanArchive:   !isArchived && isCompleted && campaign.ActiveSessionID != entity.ID,
+		CanRestore:   isArchived,
+	}
+}
+
+func sessionStateBadge(status *string, archived bool) (string, string) {
+	state := strings.ToLower(statusString(status))
+	if state == "" {
+		state = storage.SessionStatusDraft
+	}
+	label := displayLabel(state)
+	class := "session-state-badge session-state-" + state
+	if archived {
+		label = "Archived"
+		class = "session-state-badge session-state-archived"
+	}
+	return label, class
+}
+
+func sessionNotesRows(value string) int {
+	value = strings.TrimSpace(value)
+	rows := 0
+	if value == "" {
+		rows = 28
+	} else {
+		for _, line := range strings.Split(value, "\n") {
+			line = strings.TrimSpace(line)
+			if line == "" {
+				rows++
+				continue
+			}
+			rows += (len(line) + 71) / 72
+		}
+	}
+	if rows < 28 {
+		return 28
+	}
+	if rows > 44 {
+		return 44
+	}
+	return rows
+}
+
+func sessionShortLabel(entity storage.Entity, content entityContent) string {
+	if _, label, ok := sessionNumberParts(content, entity.Content); ok {
+		return "Session " + label
+	}
+	return entity.Name
+}
+
+func filterSessionSections(sections []SectionView) []SectionView {
+	filtered := sections[:0]
+	for _, section := range sections {
+		if section.ID == "raw_notes" {
+			continue
+		}
+		filtered = append(filtered, section)
+	}
+	return filtered
+}
+
 func (a *App) backlinkGroups(backlinks []storage.EntityBacklink) []BacklinkGroup {
 	sorted := append([]storage.EntityBacklink(nil), backlinks...)
 	sort.SliceStable(sorted, func(i, j int) bool {
@@ -326,9 +465,9 @@ func (a *App) backlinkGroups(backlinks []storage.EntityBacklink) []BacklinkGroup
 	for _, backlink := range sorted {
 		typeName := a.entityTypeName(backlink.SourceEntityType)
 		view := BacklinkView{
-			URL:     "/entities/" + strconv.FormatInt(backlink.SourceEntityID, 10),
-			Name:    backlink.SourceEntityName,
-			Retired: backlink.SourceArchivedAt != nil,
+			URL:      "/entities/" + strconv.FormatInt(backlink.SourceEntityID, 10),
+			Name:     backlink.SourceEntityName,
+			Archived: backlink.SourceArchivedAt != nil,
 		}
 		if len(groups) == 0 || groups[len(groups)-1].TypeName != typeName {
 			groups = append(groups, BacklinkGroup{TypeName: typeName})
@@ -370,6 +509,7 @@ func (a *App) searchResultViews(results []storage.SearchResult, images map[int64
 			Name:        result.Entity.Name,
 			TypeName:    a.entityTypeName(result.Entity.Type),
 			Status:      statusLabel(result.Entity.Status),
+			Archived:    result.Entity.ArchivedAt != nil,
 			SnippetHTML: renderSearchSnippet(result.Snippet),
 			ThumbURL:    thumbURL(images[result.Entity.ID]),
 		})
@@ -400,6 +540,21 @@ func formSections(def schemapkg.EntityType, entity *storage.Entity) []FormSectio
 		})
 	}
 	return sections
+}
+
+func filterFormSections(sections []FormSection, excluded ...string) []FormSection {
+	exclude := make(map[string]bool, len(excluded))
+	for _, id := range excluded {
+		exclude[id] = true
+	}
+	filtered := sections[:0]
+	for _, section := range sections {
+		if exclude[section.ID] {
+			continue
+		}
+		filtered = append(filtered, section)
+	}
+	return filtered
 }
 
 func sectionPlaceholder(label string) string {

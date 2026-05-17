@@ -49,16 +49,24 @@ func (a *App) parseEntityForm(r *http.Request, entityType storage.EntityType, ex
 	}
 	if _, ok := a.schema.StatusVocabularyForEntity(string(entityType)); ok && !hasStructuredField(def, "status") {
 		raw := strings.TrimSpace(r.FormValue("field_status"))
-		if raw != "" {
-			status := raw
-			input.Status = &status
+		if raw == "" {
+			raw = defaultStatusValue(a.schema, string(entityType))
 		}
+		status := raw
+		input.Status = &status
 	}
 
 	for _, field := range def.StructuredFields {
 		raw := strings.TrimSpace(r.FormValue("field_" + field.Name))
 		switch {
+		case entityType == storage.EntityTypeSession && field.Name == "number":
+			if existing != nil {
+				preserveExistingSessionNumber(input.StructuredFields, *existing)
+			}
 		case field.Name == "status" && field.Type == "status":
+			if raw == "" {
+				raw = defaultStatusValue(a.schema, string(entityType))
+			}
 			if raw != "" {
 				status := raw
 				input.Status = &status
@@ -107,7 +115,17 @@ func (a *App) parseEntityForm(r *http.Request, entityType storage.EntityType, ex
 		}
 	}
 
+	existingSections := map[string]any(nil)
+	if existing != nil {
+		existingSections = parseEntityContent(existing.Content).Sections
+	}
 	for _, section := range def.Sections {
+		if entityType == storage.EntityTypeSession && section == "raw_notes" {
+			if existing != nil {
+				input.Sections[section] = sectionText(existingSections[section])
+			}
+			continue
+		}
 		input.Sections[section] = strings.TrimSpace(r.FormValue("section_" + section))
 	}
 	required := make(map[string]bool, len(def.RequiredSections))
@@ -121,6 +139,19 @@ func (a *App) parseEntityForm(r *http.Request, entityType storage.EntityType, ex
 	}
 
 	return input, nil
+}
+
+func preserveExistingSessionNumber(structuredFields map[string]any, existing storage.Entity) {
+	value := structuredValue(parseEntityContent(existing.Content), "number")
+	if value == "" {
+		return
+	}
+	number, err := strconv.Atoi(value)
+	if err != nil {
+		structuredFields["number"] = value
+		return
+	}
+	structuredFields["number"] = number
 }
 
 func optionalEntityID(raw string, field string) (*int64, error) {
@@ -152,6 +183,10 @@ func (a *App) entityFormData(ctx context.Context, campaign storage.Campaign, ent
 		TypeName:    a.entityTypeName(entityType),
 		Fields:      a.formFields(def, entityType, entity, allEntities),
 		Sections:    formSections(def, entity),
+		IsSession:   entityType == storage.EntityTypeSession,
+	}
+	if entityType == storage.EntityTypeSession {
+		data.Sections = filterFormSections(data.Sections, "raw_notes")
 	}
 	if entity != nil {
 		data.Entity = *entity
@@ -193,6 +228,13 @@ func (a *App) formField(field schemapkg.StructuredField, entityType storage.Enti
 		formField.Options = statusOptions(a.schema, string(entityType))
 	}
 	switch {
+	case entityType == storage.EntityTypeSession && field.Name == "number":
+		formField.ReadOnly = true
+		if entity != nil {
+			formField.Value = formValue(content.StructuredFields[field.Name])
+		} else {
+			formField.Value = strconv.Itoa(nextSessionNumber(allEntities))
+		}
 	case field.Name == "status" && field.Type == "status":
 		formField.Value = defaultStatusValue(a.schema, string(entityType))
 		if entity != nil {
@@ -382,11 +424,14 @@ func (a *App) renderEntityFormError(w http.ResponseWriter, r *http.Request, camp
 		a.serverError(w, loadErr)
 		return
 	}
-	data.PageData = a.pageData(title)
+	data.PageData = a.pageData(r.Context(), title)
 	data.Error = userFacingError(err)
 	data.IsNew = entity == nil
 	data.Name = strings.TrimSpace(r.FormValue("name"))
 	for i := range data.Fields {
+		if data.Fields[i].ReadOnly {
+			continue
+		}
 		if data.Fields[i].Kind == "checkbox" {
 			data.Fields[i].Checked = r.FormValue(data.Fields[i].Name) == "on"
 		} else {
@@ -420,7 +465,7 @@ func (a *App) entityGroups(entities []storage.Entity) []EntityGroup {
 	return groups
 }
 
-func (a *App) allRetiredGroups(ctx context.Context) ([]EntityGroup, error) {
+func (a *App) allArchivedGroups(ctx context.Context) ([]EntityGroup, error) {
 	all := make([]storage.Entity, 0)
 	for _, id := range a.entityTypeIDs() {
 		entities, err := a.store.ListEntities(ctx, storage.EntityFilter{Type: storage.EntityType(id), ArchivedOnly: true})
@@ -454,10 +499,32 @@ func (a *App) entityCounts(entities []storage.Entity) []EntityTypeCount {
 	return counts
 }
 
-func (a *App) pageData(title string) PageData {
-	return PageData{
+func (a *App) pageData(ctx context.Context, title string) PageData {
+	data := PageData{
 		Title:       title,
 		CreateLinks: a.createLinks(),
+	}
+	campaign, err := a.store.GetCampaign(ctx)
+	if err != nil || campaign.ActiveSessionID == 0 {
+		return data
+	}
+	session, err := a.store.GetEntity(ctx, campaign.ActiveSessionID)
+	if err != nil || session.Type != storage.EntityTypeSession {
+		return data
+	}
+	data.ActiveSession = activeSessionView(session)
+	return data
+}
+
+func activeSessionView(session storage.Entity) ActiveSessionView {
+	badgeText, badgeClass := sessionStateBadge(session.Status, session.ArchivedAt != nil)
+	return ActiveSessionView{
+		ID:         session.ID,
+		Label:      activeSessionLabel(session),
+		Status:     badgeText,
+		BadgeText:  badgeText,
+		BadgeClass: badgeClass,
+		URL:        "/entities/" + strconv.FormatInt(session.ID, 10),
 	}
 }
 
@@ -585,6 +652,47 @@ func isNumberedSession(entity storage.Entity) bool {
 	return ok
 }
 
+func nextSessionNumber(entities []storage.Entity) int {
+	numbered := 0
+	used := make(map[int]bool)
+	for _, entity := range entities {
+		if entity.Type != storage.EntityTypeSession {
+			continue
+		}
+		number, ok := sessionNumber(entity)
+		if !ok {
+			continue
+		}
+		numbered++
+		used[number] = true
+	}
+	next := numbered + 1
+	for used[next] {
+		next++
+	}
+	return next
+}
+
+func sessionLabel(entity storage.Entity) string {
+	if _, label, ok := sessionNumberParts(parseEntityContent(entity.Content), entity.Content); ok {
+		if strings.TrimSpace(entity.Name) != "" {
+			return "Session " + label + ": " + entity.Name
+		}
+		return "Session " + label
+	}
+	return entity.Name
+}
+
+func activeSessionLabel(entity storage.Entity) string {
+	if _, label, ok := sessionNumberParts(parseEntityContent(entity.Content), entity.Content); ok {
+		if strings.TrimSpace(entity.Name) != "" {
+			return "S" + label + ": " + entity.Name
+		}
+		return "S" + label
+	}
+	return entity.Name
+}
+
 type entityActivity struct {
 	event    string
 	occurred time.Time
@@ -647,7 +755,7 @@ func lifecycleActivityLabel(event storage.EntityLifecycleEventType) string {
 	case storage.EntityLifecycleCreated:
 		return "added"
 	case storage.EntityLifecycleArchived:
-		return "retired"
+		return "archived"
 	case storage.EntityLifecycleRestored:
 		return "restored"
 	default:

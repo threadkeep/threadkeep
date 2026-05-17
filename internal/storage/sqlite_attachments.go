@@ -120,7 +120,11 @@ func attachEntityImageTx(ctx context.Context, tx *sql.Tx, entityID int64, sessio
 		return Attachment{}, "", fmt.Errorf("entity id is required")
 	}
 	if sessionID == 0 {
-		return Attachment{}, "", fmt.Errorf("session id is required")
+		activeID, err := activeSessionIDTx(ctx, tx)
+		if err != nil {
+			return Attachment{}, "", fmt.Errorf("active session id: %w", err)
+		}
+		sessionID = activeID
 	}
 	if strings.TrimSpace(input.Hash) == "" {
 		return Attachment{}, "", fmt.Errorf("attachment hash is required")
@@ -180,7 +184,11 @@ func removeEntityImageTx(ctx context.Context, tx *sql.Tx, entityID int64, sessio
 		return "", fmt.Errorf("entity id is required")
 	}
 	if sessionID == 0 {
-		return "", fmt.Errorf("session id is required")
+		activeID, err := activeSessionIDTx(ctx, tx)
+		if err != nil {
+			return "", fmt.Errorf("active session id: %w", err)
+		}
+		sessionID = activeID
 	}
 	if err := ensureSession(ctx, tx, sessionID); err != nil {
 		return "", fmt.Errorf("session id: %w", err)

@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS campaign (
 	name TEXT NOT NULL,
 	system TEXT NOT NULL DEFAULT '',
 	schema_version INTEGER NOT NULL,
+	active_session_id INTEGER REFERENCES entities(id),
 	created_at TEXT NOT NULL
 );
 

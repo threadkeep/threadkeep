@@ -112,7 +112,11 @@ func createKnowledgeFactTx(ctx context.Context, tx *sql.Tx, input KnowledgeFactI
 		return KnowledgeFact{}, fmt.Errorf("knowledge fact is required")
 	}
 	if input.CreatedInSessionID == 0 {
-		return KnowledgeFact{}, fmt.Errorf("created_in_session_id is required")
+		activeID, err := activeSessionIDTx(ctx, tx)
+		if err != nil {
+			return KnowledgeFact{}, fmt.Errorf("active session id: %w", err)
+		}
+		input.CreatedInSessionID = activeID
 	}
 	if input.LastModifiedInSessionID == 0 {
 		input.LastModifiedInSessionID = input.CreatedInSessionID
@@ -161,7 +165,11 @@ func updateKnowledgeFactTx(ctx context.Context, tx *sql.Tx, id int64, input Know
 		return KnowledgeFact{}, fmt.Errorf("knowledge fact is required")
 	}
 	if input.ModifiedInSessionID == 0 {
-		return KnowledgeFact{}, fmt.Errorf("modified_in_session_id is required")
+		activeID, err := activeSessionIDTx(ctx, tx)
+		if err != nil {
+			return KnowledgeFact{}, fmt.Errorf("active session id: %w", err)
+		}
+		input.ModifiedInSessionID = activeID
 	}
 	if input.Confidence == "" {
 		input.Confidence = ConfidenceEstablished
@@ -207,7 +215,11 @@ func deprecateKnowledgeFactTx(ctx context.Context, tx *sql.Tx, id int64, session
 		return fmt.Errorf("knowledge fact id is required")
 	}
 	if sessionID == 0 {
-		return fmt.Errorf("session id is required")
+		activeID, err := activeSessionIDTx(ctx, tx)
+		if err != nil {
+			return fmt.Errorf("active session id: %w", err)
+		}
+		sessionID = activeID
 	}
 	if err := ensureSession(ctx, tx, sessionID); err != nil {
 		return fmt.Errorf("session id: %w", err)

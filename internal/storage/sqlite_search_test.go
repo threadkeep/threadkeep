@@ -127,6 +127,7 @@ func TestSearchEntitiesRemovesSessionWhenNumberCleared(t *testing.T) {
 	if _, err := store.UpdateEntity(ctx, session.ID, EntityUpdateInput{
 		Name:                session.Name,
 		NameKnown:           true,
+		Status:              session.Status,
 		Content:             []byte(`{"source":"manual","description":"A moonlit note without a session number.","number":null}`),
 		ModifiedInSessionID: session.ID,
 	}); err != nil {
