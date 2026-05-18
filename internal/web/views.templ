@@ -97,6 +97,187 @@ templ Layout(data PageData, authed bool) {
 					document.addEventListener("htmx:beforeSwap", close);
 				})();
 				(function() {
+					var showTimer = null;
+					var hideTimer = null;
+					var activeLink = null;
+					var card = null;
+					function previewsDisabled() {
+						return window.matchMedia && (
+							window.matchMedia("(hover: none)").matches ||
+							window.matchMedia("(pointer: coarse)").matches ||
+							window.matchMedia("(max-width: 760px)").matches
+						);
+					}
+					function previewData() {
+						var node = document.getElementById("wikilink-preview-data");
+						if (!node) {
+							return {};
+						}
+						if (node._wikilinkPreviewData) {
+							return node._wikilinkPreviewData;
+						}
+						try {
+							node._wikilinkPreviewData = JSON.parse(node.getAttribute("data-preview-json") || node.textContent || "{}");
+						} catch (err) {
+							node._wikilinkPreviewData = {};
+						}
+						return node._wikilinkPreviewData;
+					}
+					function removeCard() {
+						if (!card) {
+							return;
+						}
+						var old = card;
+						card = null;
+						old.classList.remove("is-visible");
+						window.setTimeout(function() {
+							if (old.parentNode) {
+								old.parentNode.removeChild(old);
+							}
+						}, 140);
+					}
+					function closePreview() {
+						window.clearTimeout(showTimer);
+						window.clearTimeout(hideTimer);
+						activeLink = null;
+						removeCard();
+					}
+					function cancelHide() {
+						window.clearTimeout(hideTimer);
+					}
+					function scheduleHide() {
+						window.clearTimeout(showTimer);
+						window.clearTimeout(hideTimer);
+						hideTimer = window.setTimeout(closePreview, 250);
+					}
+					function buildPreview(data, fallbackURL) {
+						var preview = document.createElement("a");
+						preview.classList.add("wikilink-preview");
+						preview.href = data.url || fallbackURL;
+						preview.setAttribute("aria-label", "Open " + (data.name || "entity"));
+						var inner = document.createElement("div");
+						inner.classList.add("wikilink-preview-inner");
+						if (data.thumbnail_url) {
+							var image = document.createElement("img");
+							image.classList.add("wikilink-preview-thumb");
+							image.src = data.thumbnail_url;
+							image.alt = "";
+							image.loading = "lazy";
+							inner.appendChild(image);
+						} else {
+							inner.classList.add("wikilink-preview-no-image");
+						}
+						var body = document.createElement("div");
+						body.classList.add("wikilink-preview-body");
+						var title = document.createElement("div");
+						title.classList.add("wikilink-preview-title");
+						title.textContent = data.name || "";
+						body.appendChild(title);
+						if (data.meta) {
+							var meta = document.createElement("div");
+							meta.classList.add("wikilink-preview-meta");
+							meta.textContent = data.meta;
+							body.appendChild(meta);
+						}
+						if (data.excerpt) {
+							var excerpt = document.createElement("p");
+							excerpt.classList.add("wikilink-preview-excerpt");
+							excerpt.textContent = data.excerpt;
+							body.appendChild(excerpt);
+						}
+						inner.appendChild(body);
+						preview.appendChild(inner);
+						preview.addEventListener("mouseenter", cancelHide);
+						preview.addEventListener("mouseleave", scheduleHide);
+						return preview;
+					}
+					function positionPreview(link) {
+						if (!card) {
+							return;
+						}
+						var margin = 12;
+						var gap = 8;
+						var width = Math.min(340, window.innerWidth - margin * 2);
+						var rect = link.getBoundingClientRect();
+						card.style.width = width + "px";
+						card.style.left = "0px";
+						card.style.top = "0px";
+						var cardRect = card.getBoundingClientRect();
+						var left = rect.left;
+						if (left + width + margin > window.innerWidth) {
+							left = window.innerWidth - width - margin;
+						}
+						if (left < margin) {
+							left = margin;
+						}
+						var below = rect.bottom + gap;
+						var above = rect.top - cardRect.height - gap;
+						var top = below;
+						if (window.innerHeight - below < cardRect.height + margin && above >= margin) {
+							top = above;
+						}
+						card.style.left = (left + window.scrollX) + "px";
+						card.style.top = (top + window.scrollY) + "px";
+					}
+					function showFor(link) {
+						if (previewsDisabled()) {
+							closePreview();
+							return;
+						}
+						window.clearTimeout(showTimer);
+						window.clearTimeout(hideTimer);
+						activeLink = link;
+						showTimer = window.setTimeout(function() {
+							if (activeLink !== link) {
+								return;
+							}
+							var id = link.getAttribute("data-wikilink-preview");
+							var data = previewData()[id];
+							if (!data) {
+								return;
+							}
+							removeCard();
+							card = buildPreview(data, link.href);
+							document.body.appendChild(card);
+							positionPreview(link);
+							window.requestAnimationFrame(function() {
+								if (card) {
+									card.classList.add("is-visible");
+								}
+							});
+						}, 300);
+					}
+					document.addEventListener("mouseover", function(event) {
+						var target = event.target;
+						if (!(target instanceof Element)) {
+							return;
+						}
+						var link = target.closest("[data-wikilink-preview]");
+						if (!link || link.contains(event.relatedTarget)) {
+							return;
+						}
+						showFor(link);
+					});
+					document.addEventListener("mouseout", function(event) {
+						var target = event.target;
+						if (!(target instanceof Element)) {
+							return;
+						}
+						var link = target.closest("[data-wikilink-preview]");
+						if (!link || link.contains(event.relatedTarget)) {
+							return;
+						}
+						if (card && card.contains(event.relatedTarget)) {
+							cancelHide();
+							return;
+						}
+						scheduleHide();
+					});
+					window.addEventListener("resize", closePreview);
+					document.addEventListener("scroll", closePreview, true);
+					document.addEventListener("htmx:beforeSwap", closePreview);
+				})();
+				(function() {
 					function bind(section) {
 						if (section.dataset.imageFieldBound === "1") {
 							return;
@@ -914,6 +1095,80 @@ templ Layout(data PageData, authed bool) {
 						background: var(--link-hover-bg);
 						text-decoration-color: var(--accent-strong);
 					}
+					.wikilink-preview {
+						position: absolute;
+						z-index: 45;
+						display: block;
+						max-width: calc(100vw - 24px);
+						padding: var(--space-3);
+						background: var(--panel);
+						border: 1px solid var(--line);
+						border-radius: 4px;
+						box-shadow: 0 10px 28px rgb(42 37 32 / 0.16);
+						color: var(--text);
+						text-decoration: none;
+						opacity: 0;
+						pointer-events: auto;
+						transform: translateY(-3px);
+						transition: opacity 120ms ease, transform 120ms ease;
+					}
+					:root[data-theme="dark"] .wikilink-preview {
+						box-shadow: none;
+					}
+					.wikilink-preview:hover {
+						background: var(--panel);
+						color: var(--text);
+						text-decoration: none;
+					}
+					.wikilink-preview.is-visible {
+						opacity: 1;
+						transform: translateY(0);
+					}
+					.wikilink-preview-inner {
+						display: grid;
+						grid-template-columns: 64px minmax(0, 1fr);
+						gap: var(--space-3);
+						align-items: start;
+					}
+					.wikilink-preview-no-image {
+						grid-template-columns: minmax(0, 1fr);
+					}
+					.wikilink-preview-thumb {
+						width: 64px;
+						height: 64px;
+						object-fit: cover;
+						border-radius: 4px;
+						background: var(--surface-subtle);
+					}
+					.wikilink-preview-body {
+						min-width: 0;
+					}
+					.wikilink-preview-title {
+						color: var(--text);
+						font-family: var(--font-serif);
+						font-size: 18px;
+						font-weight: 700;
+						line-height: 1.2;
+					}
+					.wikilink-preview-meta {
+						margin-top: var(--space-1);
+						color: var(--muted);
+						font-family: var(--font-sans);
+						font-size: 12px;
+						font-weight: 600;
+						line-height: 1.35;
+					}
+					.wikilink-preview-excerpt {
+						display: -webkit-box;
+						margin: var(--space-2) 0 0;
+						overflow: hidden;
+						color: var(--text);
+						font-family: var(--font-serif);
+						font-size: 15px;
+						line-height: 1.45;
+						-webkit-box-orient: vertical;
+						-webkit-line-clamp: 3;
+					}
 					.backlink-list {
 						margin-bottom: 0;
 						font-family: var(--font-sans);
@@ -1153,6 +1408,11 @@ templ Layout(data PageData, authed bool) {
 						}
 						.table:not(.index-table):not(.home-index-table) th:nth-child(3), .table:not(.index-table):not(.home-index-table) td:nth-child(3) { display: none; }
 					}
+					@media (max-width: 760px), (hover: none), (pointer: coarse) {
+						.wikilink-preview {
+							display: none !important;
+						}
+					}
 					.campaign-banner {
 						margin: 0 0 var(--space-5);
 						border-radius: var(--radius);
@@ -1292,6 +1552,11 @@ templ Layout(data PageData, authed bool) {
 				<main id="workspace">
 					{ children... }
 				</main>
+				if data.PreviewJSON != "" {
+					<script id="wikilink-preview-data" type="application/json" data-preview-json={ data.PreviewJSON }></script>
+				} else {
+					<script id="wikilink-preview-data" type="application/json" data-preview-json="{}"></script>
+				}
 			</div>
 		</body>
 	</html>
@@ -1446,7 +1711,7 @@ templ WikiPage(data WikiPageData) {
 						<div class="activity-list">
 							for _, activity := range data.RecentActivity {
 								<div class="activity-item">
-									<a href={ templ.URL("/entities/" + intString(activity.Entity.ID)) }>{ activity.Entity.Name }</a>
+									<a data-wikilink-preview={ intString(activity.Entity.ID) } href={ templ.URL("/entities/" + intString(activity.Entity.ID)) }>{ activity.Entity.Name }</a>
 									<span>{ activity.Event } { activity.Timestamp }</span>
 								</div>
 							}

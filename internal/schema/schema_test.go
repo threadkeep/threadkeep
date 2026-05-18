@@ -24,6 +24,12 @@ func TestLoadDefaultSchema(t *testing.T) {
 	if got := strings.Join(effective.EntityTypes["session"].IndexColumns, ","); got != "name,status,date" {
 		t.Fatalf("session index columns = %q", got)
 	}
+	if got := effective.EntityTypes["npc"].PrimarySection; got != "identity" {
+		t.Fatalf("npc primary section = %q, want identity", got)
+	}
+	if got := effective.EntityTypes["plot_thread"].PrimarySection; got != "summary" {
+		t.Fatalf("plot thread primary section = %q, want summary", got)
+	}
 	if err := effective.ValidateEntityStatus("npc", strPtr("alive")); err != nil {
 		t.Fatalf("validate npc status: %v", err)
 	}
@@ -66,6 +72,7 @@ entity_types:
   npc:
     add_sections: [noble_titles]
     index_columns: [name, noble_title, status]
+    primary_section: noble_titles
     add_fields:
       - name: noble_title
         type: string
@@ -74,6 +81,7 @@ entity_types:
       display_name: Deity
       folder_aliases: [deities]
       index_columns: [name, status, domains]
+      primary_section: domains
       sections: [identity, domains, worshippers, history, dm_notes]
       required_sections: [identity]
       status_vocabulary: deity.status
@@ -124,8 +132,14 @@ tone:
 	if got := strings.Join(loaded.Schema.EntityTypes["npc"].IndexColumns, ","); got != "name,noble_title,status" {
 		t.Fatalf("custom npc index columns = %q", got)
 	}
+	if got := loaded.Schema.EntityTypes["npc"].PrimarySection; got != "noble_titles" {
+		t.Fatalf("custom npc primary section = %q, want noble_titles", got)
+	}
 	if got := strings.Join(loaded.Schema.EntityTypes["deity"].IndexColumns, ","); got != "name,status,domains" {
 		t.Fatalf("custom deity index columns = %q", got)
+	}
+	if got := loaded.Schema.EntityTypes["deity"].PrimarySection; got != "domains" {
+		t.Fatalf("custom deity primary section = %q, want domains", got)
 	}
 	if containsRule(loaded.Schema.ContinuityRules, "implicit_entity_long_referenced") {
 		t.Fatal("disabled continuity rule still present")
@@ -143,6 +157,21 @@ tone:
 	}
 	if filepath.Base(path) != ".effective.yaml" {
 		t.Fatalf("effective path = %s", path)
+	}
+}
+
+func TestSchemaRejectsInvalidPrimarySection(t *testing.T) {
+	effective, err := LoadDefault()
+	if err != nil {
+		t.Fatalf("load default: %v", err)
+	}
+	npc := effective.EntityTypes["npc"]
+	npc.PrimarySection = "rumors"
+	effective.EntityTypes["npc"] = npc
+
+	err = effective.Validate()
+	if err == nil || !strings.Contains(err.Error(), `unknown primary section "rumors"`) {
+		t.Fatalf("validate err = %v, want unknown primary section", err)
 	}
 }
 

@@ -46,6 +46,7 @@ type entityTypeOverride struct {
 	AddFields            []StructuredField       `yaml:"add_fields"`
 	FolderAliases        []string                `yaml:"folder_aliases"`
 	IndexColumns         []string                `yaml:"index_columns"`
+	PrimarySection       *string                 `yaml:"primary_section"`
 	StatusVocabulary     *string                 `yaml:"status_vocabulary"`
 	DisplayName          *string                 `yaml:"display_name"`
 	RelationshipsAllowed []RelationshipAllowance `yaml:"relationships_allowed"`
@@ -160,6 +161,9 @@ func applyEntityTypeCustomization(effective *Schema, path string, data []byte) (
 		def.RelationshipsAllowed = append(def.RelationshipsAllowed, override.RelationshipsAllowed...)
 		if override.IndexColumns != nil {
 			def.IndexColumns = uniqueStrings(override.IndexColumns)
+		}
+		if override.PrimarySection != nil {
+			def.PrimarySection = strings.TrimSpace(*override.PrimarySection)
 		}
 		if override.StatusVocabulary != nil {
 			def.StatusVocabulary = strings.TrimSpace(*override.StatusVocabulary)

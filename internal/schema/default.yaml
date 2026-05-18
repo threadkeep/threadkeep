@@ -26,6 +26,7 @@ entity_types:
     display_name: NPC
     folder_aliases: [npcs]
     index_columns: [name, status, current_location, last_touched]
+    primary_section: identity
     sections: [identity, appearance, voice_notes, current_state, relationships, session_history, knowledge_state, dm_notes]
     required_sections: [identity]
     status_vocabulary: npc.status
@@ -45,6 +46,7 @@ entity_types:
     display_name: PC
     folder_aliases: [pcs]
     index_columns: [name, status, player]
+    primary_section: identity
     sections: [identity, knowledge_state, relationships, character_notes, session_history]
     required_sections: [identity, knowledge_state]
     status_vocabulary: pc.status
@@ -60,6 +62,7 @@ entity_types:
     display_name: Location
     folder_aliases: [locations]
     index_columns: [name, status, parent]
+    primary_section: identity
     sections: [identity, description, current_state, history, relationships, dm_notes]
     required_sections: [identity]
     status_vocabulary: location.status
@@ -75,6 +78,7 @@ entity_types:
     display_name: Faction
     folder_aliases: [factions]
     index_columns: [name, status, stance]
+    primary_section: identity
     sections: [identity, goals, structure, relationships, history, dm_notes]
     required_sections: [identity, goals]
     status_vocabulary: faction.status
@@ -90,6 +94,7 @@ entity_types:
     display_name: Item
     folder_aliases: [items]
     index_columns: [name, current_custodian, status]
+    primary_section: identity
     sections: [identity, properties, custodial_history, history, dm_notes]
     required_sections: [identity]
     status_vocabulary: item.status
@@ -105,6 +110,7 @@ entity_types:
     display_name: Plot Thread
     folder_aliases: [plot_threads]
     index_columns: [name, status, priority]
+    primary_section: summary
     sections: [summary, stakes, events, open_questions, involved_entities, dm_notes]
     required_sections: [summary]
     status_vocabulary: plot_thread.status
@@ -118,6 +124,7 @@ entity_types:
     display_name: Session
     folder_aliases: [sessions]
     index_columns: [name, status, date]
+    primary_section: identity
     sections: [identity, dm_notes, raw_notes, summary, player_recap, participants, key_events, unresolved, affected_entities]
     required_sections: [identity]
     status_vocabulary: session.status
@@ -133,6 +140,7 @@ entity_types:
     display_name: Lore Concept
     folder_aliases: [lore]
     index_columns: [name, category, status]
+    primary_section: identity
     sections: [identity, description, established_via, related_entities, dm_notes, player_facing]
     required_sections: [identity]
     status_vocabulary: lore_concept.status

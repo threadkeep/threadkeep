@@ -19,6 +19,7 @@ type PageData struct {
 	CreateLinks   []CreateLink
 	SearchQuery   string
 	ActiveSession ActiveSessionView
+	PreviewJSON   string
 }
 
 type CreateLink struct {
@@ -922,7 +923,12 @@ func cssToken(value string) string {
 }
 
 func entityLinkHTML(entity storage.Entity) string {
-	return `<a href="/entities/` + strconv.FormatInt(entity.ID, 10) + `">` + html.EscapeString(entity.Name) + `</a>`
+	return entityPreviewAnchorHTML(entity, entity.Name)
+}
+
+func entityPreviewAnchorHTML(entity storage.Entity, label string) string {
+	id := strconv.FormatInt(entity.ID, 10)
+	return `<a data-wikilink-preview="` + id + `" href="/entities/` + id + `">` + html.EscapeString(label) + `</a>`
 }
 
 func structuredValue(content entityContent, field string) string {
@@ -983,7 +989,7 @@ func entityRefLabel(id int64, entities map[int64]storage.Entity) string {
 
 func entityRefHTML(id int64, entities map[int64]storage.Entity) string {
 	if entity, ok := entities[id]; ok {
-		return `<a href="/entities/` + strconv.FormatInt(entity.ID, 10) + `">` + html.EscapeString(entity.Name) + `</a>`
+		return entityPreviewAnchorHTML(entity, entity.Name)
 	}
 	return html.EscapeString("entity #" + strconv.FormatInt(id, 10))
 }
@@ -1001,7 +1007,7 @@ func renderRefFieldInline(value string, links map[string]storage.Entity) string 
 		return renderInline(value, links)
 	}
 	if entity, ok := links[comparableName(value)]; ok {
-		return `<a href="/entities/` + strconv.FormatInt(entity.ID, 10) + `">` + html.EscapeString(value) + `</a>`
+		return entityPreviewAnchorHTML(entity, value)
 	}
 	return renderInline(value, links)
 }
@@ -1101,11 +1107,7 @@ func renderInline(input string, links map[string]storage.Entity) string {
 		target := input[match[2]:match[3]]
 		name, label := splitWikilinkTarget(target)
 		if entity, ok := links[comparableName(name)]; ok {
-			out.WriteString(`<a href="/entities/`)
-			out.WriteString(strconv.FormatInt(entity.ID, 10))
-			out.WriteString(`">`)
-			out.WriteString(html.EscapeString(label))
-			out.WriteString(`</a>`)
+			out.WriteString(entityPreviewAnchorHTML(entity, label))
 		} else {
 			out.WriteString(`<span class="unresolved">[[`)
 			out.WriteString(html.EscapeString(label))

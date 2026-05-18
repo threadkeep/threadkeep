@@ -2,6 +2,8 @@ package web
 
 import (
 	"context"
+	"encoding/json"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -916,6 +918,13 @@ func TestWikiUsesNaturalTypeAndRecentSessionOrdering(t *testing.T) {
 	if strings.Contains(body[activeIndex:recentIndex], "High Priority") {
 		t.Fatalf("active threads should not append priority label:\n%s", body)
 	}
+	activityIndex := strings.Index(body, "<h2>Recent Activity</h2>")
+	if activityIndex == -1 {
+		t.Fatalf("wiki body missing recent activity:\n%s", body)
+	}
+	if !strings.Contains(body[activityIndex:], `data-wikilink-preview=`) {
+		t.Fatalf("recent activity links should expose hover preview ids:\n%s", body[activityIndex:])
+	}
 
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/entities/npc", nil)
@@ -1085,14 +1094,60 @@ func TestFormPolishLabelsAndCancelTargets(t *testing.T) {
 	}
 }
 
-func TestEntityDetailRendersWikilinks(t *testing.T) {
+func TestWikiRecentActivityPreloadsHoverPreview(t *testing.T) {
 	ctx := context.Background()
 	app, store, manager := newTestApp(t, ctx)
 	createCampaignForTest(t, ctx, store)
+	recent := createEntityForTestWithSections(t, ctx, store, storage.EntityTypeNPC, "Recent Only", "alive", map[string]string{
+		"identity": "Recent activity-only entry.",
+	})
 
-	pell := createEntityForTest(t, ctx, store, storage.EntityTypeNPC, "Pell Tannen", "alive")
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/wiki", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("wiki status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	activityIndex := strings.Index(body, "<h2>Recent Activity</h2>")
+	if activityIndex == -1 {
+		t.Fatalf("wiki body missing recent activity:\n%s", body)
+	}
+	wantLink := `data-wikilink-preview="` + intString(recent.ID) + `" href="/entities/` + intString(recent.ID) + `">Recent Only</a>`
+	if !strings.Contains(body[activityIndex:], wantLink) {
+		t.Fatalf("recent activity link missing preview markup %q:\n%s", wantLink, body[activityIndex:])
+	}
+	previews := extractPreviewDataForTest(t, body)
+	preview, ok := previews[intString(recent.ID)]
+	if !ok {
+		t.Fatalf("preview data missing recent activity entry: %#v", previews)
+	}
+	if preview.Name != "Recent Only" || preview.Excerpt != "Recent activity-only entry." {
+		t.Fatalf("unexpected recent activity preview: %#v", preview)
+	}
+}
+
+func TestEntityDetailRendersWikilinks(t *testing.T) {
+	ctx := context.Background()
+	app, store, manager := newTestApp(t, ctx)
+	session := createCampaignForTest(t, ctx, store)
+
+	pell := createEntityForTestWithSections(t, ctx, store, storage.EntityTypeNPC, "Pell Tannen", "alive", map[string]string{
+		"identity": "Pell is Mira's cousin and works near [[Bramwell Docks]]. " + strings.Repeat("Keeps talking. ", 20),
+	})
+	if _, _, err := store.AttachEntityImage(ctx, pell.ID, session.ID, storage.AttachmentInput{
+		Hash:        "previewhash",
+		ContentType: "image/jpeg",
+		SizeBytes:   123,
+	}); err != nil {
+		t.Fatalf("attach preview image: %v", err)
+	}
 	mira := createEntityForTestWithSections(t, ctx, store, storage.EntityTypeNPC, "Mira Tannen", "alive", map[string]string{
-		"identity": "Mira is looking for [[Pell Tannen]].",
+		"identity": "Mira is looking for [[Pell Tannen]] and watching [[The Smuggler Network]].",
+	})
+	thread := createEntityForTestWithSections(t, ctx, store, storage.EntityTypePlotThread, "The Smuggler Network", "open", map[string]string{
+		"summary": "Smugglers watch [[Bramwell Docks]].",
 	})
 
 	rec := httptest.NewRecorder()
@@ -1102,11 +1157,38 @@ func TestEntityDetailRendersWikilinks(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("detail status = %d", rec.Code)
 	}
-	want := `href="/entities/` + intString(pell.ID) + `">Pell Tannen</a>`
-	if !strings.Contains(rec.Body.String(), want) {
-		t.Fatalf("detail body missing wikilink %q:\n%s", want, rec.Body.String())
-	}
 	body := rec.Body.String()
+	for _, want := range []string{
+		`data-wikilink-preview="` + intString(pell.ID) + `" href="/entities/` + intString(pell.ID) + `">Pell Tannen</a>`,
+		`data-wikilink-preview="` + intString(thread.ID) + `" href="/entities/` + intString(thread.ID) + `">The Smuggler Network</a>`,
+		`id="wikilink-preview-data"`,
+		`data-preview-json=`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("detail body missing wikilink preview markup %q:\n%s", want, body)
+		}
+	}
+	previews := extractPreviewDataForTest(t, body)
+	preview, ok := previews[intString(pell.ID)]
+	if !ok {
+		t.Fatalf("preview data missing Pell entry: %#v", previews)
+	}
+	if preview.Name != "Pell Tannen" || preview.Meta != "NPC · Alive" || preview.ThumbnailURL != "/uploads/previewhash-thumb.jpg" {
+		t.Fatalf("unexpected Pell preview: %#v", preview)
+	}
+	if strings.Contains(preview.Excerpt, "[[") || strings.Contains(preview.Excerpt, "]]") || !strings.Contains(preview.Excerpt, "Bramwell Docks") {
+		t.Fatalf("preview excerpt did not flatten nested wikilinks: %q", preview.Excerpt)
+	}
+	if len([]rune(preview.Excerpt)) > wikilinkPreviewExcerptLimit || !strings.HasSuffix(preview.Excerpt, "...") {
+		t.Fatalf("preview excerpt was not truncated as expected: %q", preview.Excerpt)
+	}
+	threadPreview, ok := previews[intString(thread.ID)]
+	if !ok {
+		t.Fatalf("preview data missing plot thread entry: %#v", previews)
+	}
+	if threadPreview.Meta != "Plot Thread · Open" || threadPreview.Excerpt != "Smugglers watch Bramwell Docks." {
+		t.Fatalf("plot thread preview should use summary primary section: %#v", threadPreview)
+	}
 	for _, want := range []string{
 		`<article class="entity-detail">`,
 		`<p class="entity-kicker">`,
@@ -1125,6 +1207,26 @@ func TestEntityDetailRendersWikilinks(t *testing.T) {
 			t.Fatalf("detail body contains unwanted styling %q:\n%s", unwanted, body)
 		}
 	}
+}
+
+func extractPreviewDataForTest(t *testing.T, body string) map[string]wikilinkPreviewView {
+	t.Helper()
+	marker := `data-preview-json="`
+	start := strings.Index(body, marker)
+	if start == -1 {
+		t.Fatalf("preview data attribute missing:\n%s", body)
+	}
+	start += len(marker)
+	end := strings.Index(body[start:], `"`)
+	if end == -1 {
+		t.Fatalf("preview data attribute unterminated:\n%s", body[start:])
+	}
+	raw := html.UnescapeString(body[start : start+end])
+	var previews map[string]wikilinkPreviewView
+	if err := json.Unmarshal([]byte(raw), &previews); err != nil {
+		t.Fatalf("unmarshal preview data %q: %v", raw, err)
+	}
+	return previews
 }
 
 func TestEntityDetailRendersBacklinks(t *testing.T) {

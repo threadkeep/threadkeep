@@ -207,17 +207,27 @@ func (a *App) handleWiki(w http.ResponseWriter, r *http.Request) {
 	activeThreads := activePlotThreads(entities, latestActivity, 7)
 	threadColumns := a.indexColumnsFor(storage.EntityTypePlotThread)
 	sessionColumns := a.indexColumnsFor(storage.EntityTypeSession)
+	activeThreadRows := a.indexRowsFor(storage.EntityTypePlotThread, threadColumns, activeThreads, entities, images)
+	recentSessionRows := a.indexRowsFor(storage.EntityTypeSession, sessionColumns, recentSessions(entities, 5), entities, images)
+	recentActivity := recentActivityItems(entities, latestActivity, 5)
+	page := a.pageData(r.Context(), campaign.Name)
+	page.PreviewJSON = a.wikilinkPreviewJSONForEntities(r.Context(), mergePreviewEntities(
+		previewEntitiesForText(campaign.Premise, entities),
+		previewEntitiesForIndexRows(activeThreadRows, entities),
+		previewEntitiesForIndexRows(recentSessionRows, entities),
+		previewEntitiesForActivityItems(recentActivity),
+	))
 	data := WikiPageData{
-		PageData:             a.pageData(r.Context(), campaign.Name),
+		PageData:             page,
 		Campaign:             campaign,
 		PremiseHTML:          renderMarkdown(campaign.Premise, newLinkIndex(entities)),
 		BannerURL:            displayImageURL(campaign.ImageHash),
 		Counts:               a.entityCounts(entities),
 		ActiveThreadColumns:  threadColumns,
-		ActiveThreads:        a.indexRowsFor(storage.EntityTypePlotThread, threadColumns, activeThreads, entities, images),
+		ActiveThreads:        activeThreadRows,
 		RecentSessionColumns: sessionColumns,
-		RecentSessions:       a.indexRowsFor(storage.EntityTypeSession, sessionColumns, recentSessions(entities, 5), entities, images),
-		RecentActivity:       recentActivityItems(entities, latestActivity, 5),
+		RecentSessions:       recentSessionRows,
+		RecentActivity:       recentActivity,
 	}
 	a.render(w, r, WikiPage(data))
 }
@@ -488,8 +498,10 @@ func (a *App) handleEntityDetail(w http.ResponseWriter, r *http.Request) {
 	if session.IsSession {
 		sections = filterSessionSections(sections)
 	}
+	page := a.pageData(r.Context(), entity.Name)
+	page.PreviewJSON = a.wikilinkPreviewJSONForEntities(r.Context(), previewEntitiesForEntity(entity, allEntities))
 	data := EntityDetailPageData{
-		PageData:          a.pageData(r.Context(), entity.Name),
+		PageData:          page,
 		Campaign:          campaign,
 		Entity:            entity,
 		Type:              string(entity.Type),
@@ -540,16 +552,23 @@ func (a *App) handleEntityTypeIndex(w http.ResponseWriter, r *http.Request) {
 	label := a.entityTypeName(entityType)
 	plural := pluralEntityTypeName(label)
 	columns := a.indexColumnsFor(entityType)
+	rows := a.indexRowsFor(entityType, columns, entities, allEntities, images)
+	archivedRows := a.indexRowsFor(entityType, columns, archived, allEntities, images)
+	page := a.pageData(r.Context(), plural)
+	page.PreviewJSON = a.wikilinkPreviewJSONForEntities(r.Context(), mergePreviewEntities(
+		previewEntitiesForIndexRows(rows, allEntities),
+		previewEntitiesForIndexRows(archivedRows, allEntities),
+	))
 	a.render(w, r, EntityIndexPage(EntityIndexPageData{
-		PageData:   a.pageData(r.Context(), plural),
+		PageData:   page,
 		Campaign:   campaign,
 		TypeID:     string(entityType),
 		TypeName:   label,
 		PluralName: plural,
 		CountLabel: entityCountLabel(len(entities), label, plural),
 		Columns:    columns,
-		Rows:       a.indexRowsFor(entityType, columns, entities, allEntities, images),
-		Archived:   a.indexRowsFor(entityType, columns, archived, allEntities, images),
+		Rows:       rows,
+		Archived:   archivedRows,
 	}))
 }
 
@@ -663,8 +682,10 @@ func (a *App) handleSessionNotes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	session := sessionDetailView(entity, campaign, allEntities)
+	page := a.pageData(r.Context(), "Session Notes")
+	page.PreviewJSON = a.wikilinkPreviewJSONForEntities(r.Context(), previewEntitiesForText(session.RawNotes, allEntities))
 	a.render(w, r, SessionNotesPage(SessionNotesPageData{
-		PageData: a.pageData(r.Context(), "Session Notes"),
+		PageData: page,
 		Campaign: campaign,
 		Entity:   entity,
 		Session:  session,

@@ -89,6 +89,9 @@ func (s Schema) Validate() error {
 				diagnostics = append(diagnostics, Diagnostic{Message: fmt.Sprintf("entity type %q requires unknown section %q", id, required)})
 			}
 		}
+		if def.PrimarySection != "" && !sections[def.PrimarySection] {
+			diagnostics = append(diagnostics, Diagnostic{Message: fmt.Sprintf("entity type %q uses unknown primary section %q", id, def.PrimarySection)})
+		}
 		if def.StatusVocabulary != "" {
 			if _, ok := s.StatusVocabularies[def.StatusVocabulary]; !ok {
 				diagnostics = append(diagnostics, Diagnostic{Message: fmt.Sprintf("entity type %q references unknown status vocabulary %q", id, def.StatusVocabulary)})

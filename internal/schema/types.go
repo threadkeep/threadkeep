@@ -75,6 +75,7 @@ type EntityType struct {
 	DisplayName          string                  `yaml:"display_name,omitempty"`
 	FolderAliases        []string                `yaml:"folder_aliases,omitempty"`
 	IndexColumns         []string                `yaml:"index_columns,omitempty"`
+	PrimarySection       string                  `yaml:"primary_section,omitempty"`
 	Sections             []string                `yaml:"sections"`
 	RequiredSections     []string                `yaml:"required_sections,omitempty"`
 	StructuredFields     []StructuredField       `yaml:"structured_fields,omitempty"`
