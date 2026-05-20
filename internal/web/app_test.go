@@ -1077,6 +1077,8 @@ func TestFormPolishLabelsAndCancelTargets(t *testing.T) {
 		t.Fatalf("edit form body missing detail cancel:\n%s", body)
 	}
 	for _, want := range []string{
+		`<button type="submit" form="entity_form">Save</button>`,
+		`<form id="entity_form"`,
 		`<dl class="edit-field-list">`,
 		`<div class="edit-field-row">`,
 		`<dt><label for="field_status">Status</label></dt>`,
@@ -1084,13 +1086,282 @@ func TestFormPolishLabelsAndCancelTargets(t *testing.T) {
 		`<span class="select-chevron" aria-hidden="true">▾</span>`,
 		`textarea id="section_identity" name="section_identity" rows="3"`,
 		`placeholder="Add appearance details..."`,
+		`<button type="submit">Save</button>`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("edit form body missing %q:\n%s", want, body)
 		}
 	}
+	if strings.Contains(body, "Save NPC") {
+		t.Fatalf("edit form should use generic save label:\n%s", body)
+	}
 	if strings.Contains(body, `<div class="field-row">`) {
 		t.Fatalf("edit form still uses asymmetric structured field grid:\n%s", body)
+	}
+}
+
+func TestEntityDetailRendersTopLevelStatusAndControlledLabels(t *testing.T) {
+	ctx := context.Background()
+	app, store, manager := newTestApp(t, ctx)
+	initialSession := createCampaignForTest(t, ctx, store)
+
+	npcContent, err := marshalEntityContent(map[string]string{"identity": "Unknown apothecary."}, nil)
+	if err != nil {
+		t.Fatalf("marshal npc content: %v", err)
+	}
+	nameKnown := false
+	status := "alive"
+	npc, err := store.CreateEntity(ctx, storage.EntityInput{
+		Type:               storage.EntityTypeNPC,
+		Name:               "Mira Tannen",
+		NameKnown:          &nameKnown,
+		Status:             &status,
+		Content:            npcContent,
+		CreatedInSessionID: initialSession.ID,
+	})
+	if err != nil {
+		t.Fatalf("create npc: %v", err)
+	}
+
+	pc := createEntityForTest(t, ctx, store, storage.EntityTypePC, "Lyra", "active")
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/entities/"+intString(npc.ID), nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("npc detail status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		"<dt>Status</dt>",
+		"<dd>Alive</dd>",
+		"<dt>Name Known</dt>",
+		"<dd>No</dd>",
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("npc detail missing %q:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, "<dd>no</dd>") {
+		t.Fatalf("controlled bool label should be title-cased:\n%s", body)
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/entities/"+intString(pc.ID), nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("pc detail status = %d", rec.Code)
+	}
+	body = rec.Body.String()
+	for _, want := range []string{"<dt>Status</dt>", "<dd>Active</dd>"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("pc detail missing synthetic status %q:\n%s", want, body)
+		}
+	}
+}
+
+func TestMissingVisibilityDefaultsToDMOnlyInViewAndEdit(t *testing.T) {
+	ctx := context.Background()
+	app, store, manager := newTestApp(t, ctx)
+	createCampaignForTest(t, ctx, store)
+	npc := createEntityForTest(t, ctx, store, storage.EntityTypeNPC, "Mira Tannen", "alive")
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/entities/"+intString(npc.ID), nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("detail status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		"<dt>Visibility</dt>",
+		"<dd>DM Only</dd>",
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("detail body missing default visibility %q:\n%s", want, body)
+		}
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/entities/"+intString(npc.ID)+"/edit", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("edit status = %d", rec.Code)
+	}
+	body = rec.Body.String()
+	for _, want := range []string{
+		`<label for="field_visibility">Visibility</label>`,
+		`<option value="dm_only" selected>DM Only</option>`,
+		`name="visibility_present_section_identity" value="1"`,
+		`name="visibility_present_field_status" value="1"`,
+		`name="visibility_present_field_name_known" value="1"`,
+		`<span>Player visible</span>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("edit body missing default visibility %q:\n%s", want, body)
+		}
+	}
+	if !checkboxChecked(body, "visibility_section_identity") {
+		t.Fatalf("identity section should inherit public visibility:\n%s", body)
+	}
+	if !checkboxChecked(body, "visibility_field_status") {
+		t.Fatalf("status field should inherit public visibility:\n%s", body)
+	}
+	if checkboxChecked(body, "visibility_field_name_known") {
+		t.Fatalf("name_known field should inherit DM-only visibility:\n%s", body)
+	}
+	if strings.Contains(body, `name="visibility_field_visibility"`) {
+		t.Fatalf("entity-level visibility field should not get a field-level override control:\n%s", body)
+	}
+}
+
+func TestNewEntityVisibilityDefaultsByType(t *testing.T) {
+	ctx := context.Background()
+	app, store, manager := newTestApp(t, ctx)
+	createCampaignForTest(t, ctx, store)
+
+	for _, tc := range []struct {
+		path             string
+		wantSelected     string
+		unwantedSelected string
+	}{
+		{
+			path:             "/entities/session/new",
+			wantSelected:     `<option value="public" selected>Public</option>`,
+			unwantedSelected: `<option value="dm_only" selected>DM Only</option>`,
+		},
+		{
+			path:             "/entities/pc/new",
+			wantSelected:     `<option value="public" selected>Public</option>`,
+			unwantedSelected: `<option value="dm_only" selected>DM Only</option>`,
+		},
+		{
+			path:             "/entities/npc/new",
+			wantSelected:     `<option value="dm_only" selected>DM Only</option>`,
+			unwantedSelected: `<option value="public" selected>Public</option>`,
+		},
+	} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+		req.AddCookie(manager.LoginCookie())
+		app.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s status = %d", tc.path, rec.Code)
+		}
+		body := rec.Body.String()
+		if !strings.Contains(body, tc.wantSelected) {
+			t.Fatalf("%s missing selected visibility %q:\n%s", tc.path, tc.wantSelected, body)
+		}
+		if strings.Contains(body, tc.unwantedSelected) {
+			t.Fatalf("%s selected wrong visibility %q:\n%s", tc.path, tc.unwantedSelected, body)
+		}
+	}
+}
+
+func TestEntityVisibilityOverridesPersistAndReflectInEditForm(t *testing.T) {
+	ctx := context.Background()
+	app, store, manager := newTestApp(t, ctx)
+	createCampaignForTest(t, ctx, store)
+	npc := createEntityForTest(t, ctx, store, storage.EntityTypeNPC, "Mira Tannen", "alive")
+
+	form := url.Values{
+		"name":                                {"Mira Tannen"},
+		"field_status":                        {"alive"},
+		"field_name_known":                    {"on"},
+		"field_visibility":                    {string(storage.VisibilityPublic)},
+		"section_identity":                    {"Apothecary in Bramwell."},
+		"visibility_present_section_identity": {"1"},
+		"visibility_present_field_status":     {"1"},
+		"visibility_field_status":             {"on"},
+		"visibility_present_field_name_known": {"1"},
+		"visibility_field_name_known":         {"on"},
+	}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/entities/"+intString(npc.ID), strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("update status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	updated, err := store.GetEntity(ctx, npc.ID)
+	if err != nil {
+		t.Fatalf("get updated entity: %v", err)
+	}
+	content := parseEntityContent(updated.Content)
+	if content.VisibilityOverrides == nil {
+		t.Fatalf("expected visibility overrides in content: %s", string(updated.Content))
+	}
+	if got := formValue(content.StructuredFields["visibility"]); got != string(storage.VisibilityPublic) {
+		t.Fatalf("entity visibility = %q, want public; content = %s", got, string(updated.Content))
+	}
+	if got := content.VisibilityOverrides.Sections["identity"]; got != string(storage.VisibilityDMOnly) {
+		t.Fatalf("identity visibility override = %q, want dm_only; content = %s", got, string(updated.Content))
+	}
+	if got := content.VisibilityOverrides.Fields["name_known"]; got != string(storage.VisibilityPublic) {
+		t.Fatalf("name_known visibility override = %q, want public; content = %s", got, string(updated.Content))
+	}
+	if _, ok := content.VisibilityOverrides.Fields["status"]; ok {
+		t.Fatalf("status should not store an override matching its default; content = %s", string(updated.Content))
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/entities/"+intString(npc.ID)+"/edit", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("edit status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	if checkboxChecked(body, "visibility_section_identity") {
+		t.Fatalf("identity section should reflect saved DM-only override:\n%s", body)
+	}
+	if !checkboxChecked(body, "visibility_field_name_known") {
+		t.Fatalf("name_known field should reflect saved public override:\n%s", body)
+	}
+	if !strings.Contains(body, `<option value="public" selected>Public</option>`) {
+		t.Fatalf("entity visibility should reflect saved public value:\n%s", body)
+	}
+}
+
+func TestDMOnlyEntityIgnoresSubmittedVisibilityOverrides(t *testing.T) {
+	ctx := context.Background()
+	app, store, manager := newTestApp(t, ctx)
+	createCampaignForTest(t, ctx, store)
+	npc := createEntityForTest(t, ctx, store, storage.EntityTypeNPC, "Mira Tannen", "alive")
+
+	form := url.Values{
+		"name":                                {"Mira Tannen"},
+		"field_status":                        {"alive"},
+		"field_name_known":                    {"on"},
+		"field_visibility":                    {string(storage.VisibilityDMOnly)},
+		"section_identity":                    {"Apothecary in Bramwell."},
+		"visibility_present_section_identity": {"1"},
+		"visibility_section_identity":         {"on"},
+		"visibility_present_field_name_known": {"1"},
+		"visibility_field_name_known":         {"on"},
+	}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/entities/"+intString(npc.ID), strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("update status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	updated, err := store.GetEntity(ctx, npc.ID)
+	if err != nil {
+		t.Fatalf("get updated entity: %v", err)
+	}
+	content := parseEntityContent(updated.Content)
+	if content.VisibilityOverrides != nil {
+		t.Fatalf("dm-only page should not store submitted visibility overrides: %s", string(updated.Content))
 	}
 }
 
@@ -1372,6 +1643,617 @@ func TestSearchPageRendersFTSResults(t *testing.T) {
 	}
 }
 
+func TestSettingsShowsAndRegeneratesPlayerLink(t *testing.T) {
+	ctx := context.Background()
+	app, store, manager := newTestApp(t, ctx)
+	createCampaignForTest(t, ctx, store)
+	campaign, err := store.GetCampaign(ctx)
+	if err != nil {
+		t.Fatalf("get campaign: %v", err)
+	}
+	if campaign.ShareToken == "" {
+		t.Fatal("campaign should have generated a share token")
+	}
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/settings", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("settings status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		`http://example.com/share/` + campaign.ShareToken,
+		`data-copy-button`,
+		`Generate new link`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("settings body missing %q:\n%s", want, body)
+		}
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/settings/share-link/regenerate", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/settings" {
+		t.Fatalf("regenerate status = %d location = %q", rec.Code, rec.Header().Get("Location"))
+	}
+	updated, err := store.GetCampaign(ctx)
+	if err != nil {
+		t.Fatalf("get updated campaign: %v", err)
+	}
+	if updated.ShareToken == "" || updated.ShareToken == campaign.ShareToken {
+		t.Fatalf("share token was not regenerated: before %q after %q", campaign.ShareToken, updated.ShareToken)
+	}
+}
+
+func TestPublicPlayerViewUsesVisibilityAndReadOnlyRoutes(t *testing.T) {
+	ctx := context.Background()
+	app, store, _ := newTestApp(t, ctx)
+	createCampaignForTest(t, ctx, store)
+	campaign, err := store.UpdateCampaign(ctx, storage.CampaignUpdateInput{
+		Name:    "Test Campaign",
+		System:  "D&D 5e",
+		Premise: "Known premise near [[Hidden Knife]].",
+	})
+	if err != nil {
+		t.Fatalf("update campaign: %v", err)
+	}
+
+	publicContent, err := marshalEntityContent(map[string]string{
+		"identity": "Public face near [[Hidden Knife]].",
+		"dm_notes": "Secret weakness: silver.",
+	}, map[string]any{
+		"visibility": string(storage.VisibilityPublic),
+	})
+	if err != nil {
+		t.Fatalf("marshal public content: %v", err)
+	}
+	publicNPC := createEntityWithContentForTest(t, ctx, store, storage.EntityTypeNPC, "Mira Tannen", "alive", publicContent)
+
+	hiddenContent, err := marshalEntityContent(map[string]string{
+		"identity": "Hidden assassin.",
+	}, map[string]any{
+		"visibility": string(storage.VisibilityDMOnly),
+	})
+	if err != nil {
+		t.Fatalf("marshal hidden content: %v", err)
+	}
+	hiddenNPC := createEntityWithContentForTest(t, ctx, store, storage.EntityTypeNPC, "Hidden Knife", "alive", hiddenContent)
+
+	publicSessionContent, err := marshalEntityContent(map[string]string{
+		"identity":     "Arrival.",
+		"player_recap": "The party met Mira.",
+	}, map[string]any{
+		"number":     1,
+		"real_date":  "2026-05-20",
+		"visibility": string(storage.VisibilityPublic),
+	})
+	if err != nil {
+		t.Fatalf("marshal public session content: %v", err)
+	}
+	publicSession := createEntityWithContentForTest(t, ctx, store, storage.EntityTypeSession, "Arrival", storage.SessionStatusCompleted, publicSessionContent)
+
+	hiddenSessionContent, err := marshalEntityContent(map[string]string{
+		"identity":     "Hidden briefing.",
+		"player_recap": "Hidden recap.",
+	}, map[string]any{
+		"number":     2,
+		"real_date":  "2026-05-21",
+		"visibility": string(storage.VisibilityDMOnly),
+	})
+	if err != nil {
+		t.Fatalf("marshal hidden session content: %v", err)
+	}
+	createEntityWithContentForTest(t, ctx, store, storage.EntityTypeSession, "Hidden Briefing", storage.SessionStatusCompleted, hiddenSessionContent)
+
+	base := "/share/" + campaign.ShareToken
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, base, nil)
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("public home status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{"Test Campaign", "D&amp;D 5e", "Known premise"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("public home missing %q:\n%s", want, body)
+		}
+	}
+	for _, want := range []string{
+		`<summary>Browse</summary>`,
+		"<h2>Recent Sessions</h2>",
+		`href="` + base + `/entities/` + intString(publicSession.ID) + `">Arrival</a>`,
+		"Completed",
+		"May 20, 2026",
+		"<h2>Browse</h2>",
+		`href="` + base + `/entities/npc">NPC</a>`,
+		`href="` + base + `/entities/session">Session</a>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("public home missing %q:\n%s", want, body)
+		}
+	}
+	for _, unwanted := range []string{
+		"Settings",
+		"Sign out",
+		"Edit Campaign",
+		"Active Threads",
+		">New</a>",
+		"Hidden Briefing",
+		`href="` + base + `/entities/pc"`,
+		`href="` + base + `/entities/item"`,
+	} {
+		if strings.Contains(body, unwanted) {
+			t.Fatalf("public home leaked %q:\n%s", unwanted, body)
+		}
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, base+"/entities/npc", nil)
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("public npc index status = %d", rec.Code)
+	}
+	body = rec.Body.String()
+	if !strings.Contains(body, `href="`+base+`/entities/`+intString(publicNPC.ID)+`">Mira Tannen</a>`) {
+		t.Fatalf("public index missing public npc:\n%s", body)
+	}
+	for _, unwanted := range []string{`href="` + base + `/entities/` + intString(hiddenNPC.ID) + `"`, ">New</a>", "Archived"} {
+		if strings.Contains(body, unwanted) {
+			t.Fatalf("public index leaked %q:\n%s", unwanted, body)
+		}
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, base+"/entities/"+intString(publicNPC.ID), nil)
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("public entity status = %d", rec.Code)
+	}
+	body = rec.Body.String()
+	for _, want := range []string{"Mira Tannen", "Public face", "Hidden Knife"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("public entity missing %q:\n%s", want, body)
+		}
+	}
+	for _, unwanted := range []string{
+		"Secret weakness",
+		"Actions",
+		"/edit",
+		`href="` + base + `/entities/` + intString(hiddenNPC.ID) + `"`,
+	} {
+		if strings.Contains(body, unwanted) {
+			t.Fatalf("public entity leaked %q:\n%s", unwanted, body)
+		}
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, base+"/entities/"+intString(hiddenNPC.ID), nil)
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("hidden public entity status = %d, want 404", rec.Code)
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, base+"/entities/"+intString(publicNPC.ID)+"/edit", nil)
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("public edit route status = %d, want 404", rec.Code)
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, base+"/search?q=weakness", nil)
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("public private search status = %d", rec.Code)
+	}
+	body = rec.Body.String()
+	if strings.Contains(body, "Mira Tannen") || strings.Contains(body, "include_archived") {
+		t.Fatalf("public search should hide DM-only content and archive toggle:\n%s", body)
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, base+"/search?q=public", nil)
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("public search status = %d", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), `href="`+base+`/entities/`+intString(publicNPC.ID)+`">Mira Tannen</a>`) {
+		t.Fatalf("public search missing public result:\n%s", rec.Body.String())
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/share/not-the-token", nil)
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("invalid public token status = %d, want 404", rec.Code)
+	}
+}
+
+func TestPublicBacklinksRespectFieldAndSectionVisibility(t *testing.T) {
+	ctx := context.Background()
+	app, store, _ := newTestApp(t, ctx)
+	initialSession := createCampaignForTest(t, ctx, store)
+	campaign, err := store.GetCampaign(ctx)
+	if err != nil {
+		t.Fatalf("get campaign: %v", err)
+	}
+
+	targetContent, err := marshalEntityContent(map[string]string{
+		"identity": "Public target.",
+	}, map[string]any{
+		"visibility": string(storage.VisibilityPublic),
+	})
+	if err != nil {
+		t.Fatalf("marshal target content: %v", err)
+	}
+	target := createEntityWithContentForTest(t, ctx, store, storage.EntityTypeNPC, "Pell Tannen", "alive", targetContent)
+
+	publicSectionContent, err := marshalEntityContent(map[string]string{
+		"identity": "Visible lead to [[Pell Tannen]].",
+	}, map[string]any{
+		"visibility": string(storage.VisibilityPublic),
+	})
+	if err != nil {
+		t.Fatalf("marshal public section content: %v", err)
+	}
+	publicSectionSource := createEntityWithContentForTest(t, ctx, store, storage.EntityTypeLocation, "Bramwell Manor", "intact", publicSectionContent)
+
+	publicFieldContent, err := marshalEntityContent(map[string]string{
+		"identity": "A public faction.",
+	}, map[string]any{
+		"leader":     "[[Pell Tannen]]",
+		"visibility": string(storage.VisibilityPublic),
+	})
+	if err != nil {
+		t.Fatalf("marshal public field content: %v", err)
+	}
+	publicFieldSource := createEntityWithContentForTest(t, ctx, store, storage.EntityTypeFaction, "Lantern Guild", "active", publicFieldContent)
+
+	hiddenSectionContent, err := marshalEntityContent(map[string]string{
+		"identity": "A public-facing place.",
+		"dm_notes": "Secret tie to [[Pell Tannen]].",
+	}, map[string]any{
+		"visibility": string(storage.VisibilityPublic),
+	})
+	if err != nil {
+		t.Fatalf("marshal hidden section content: %v", err)
+	}
+	hiddenSectionSource := createEntityWithContentForTest(t, ctx, store, storage.EntityTypeLocation, "Sealed Cellar", "hidden", hiddenSectionContent)
+
+	hiddenFieldContent, err := marshalEntityContent(map[string]string{
+		"identity": "Another public faction.",
+	}, map[string]any{
+		"leader":     "[[Pell Tannen]]",
+		"visibility": string(storage.VisibilityPublic),
+	}, visibilityOverrides{
+		Fields: map[string]string{
+			"leader": string(storage.VisibilityDMOnly),
+		},
+	})
+	if err != nil {
+		t.Fatalf("marshal hidden field content: %v", err)
+	}
+	hiddenFieldSource := createEntityWithContentForTest(t, ctx, store, storage.EntityTypeFaction, "Veiled Compact", "active", hiddenFieldContent)
+
+	hiddenEntityContent, err := marshalEntityContent(map[string]string{
+		"identity": "Hidden source to [[Pell Tannen]].",
+	}, map[string]any{
+		"visibility": string(storage.VisibilityDMOnly),
+	})
+	if err != nil {
+		t.Fatalf("marshal hidden entity content: %v", err)
+	}
+	hiddenEntitySource := createEntityWithContentForTest(t, ctx, store, storage.EntityTypeNPC, "Masked Patron", "alive", hiddenEntityContent)
+
+	base := "/share/" + campaign.ShareToken
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, base+"/entities/"+intString(target.ID), nil)
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("public target status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		`<h2>Connections:</h2>`,
+		`href="` + base + `/entities/` + intString(publicSectionSource.ID) + `">Bramwell Manor</a>`,
+		`href="` + base + `/entities/` + intString(publicFieldSource.ID) + `">Lantern Guild</a>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("public backlinks missing %q:\n%s", want, body)
+		}
+	}
+	for _, unwanted := range []string{hiddenSectionSource.Name, hiddenFieldSource.Name, hiddenEntitySource.Name} {
+		if strings.Contains(body, unwanted) {
+			t.Fatalf("public backlinks leaked hidden source %q:\n%s", unwanted, body)
+		}
+	}
+
+	revealedFieldContent, err := marshalEntityContent(map[string]string{
+		"identity": "Another public faction.",
+	}, map[string]any{
+		"leader":     "[[Pell Tannen]]",
+		"visibility": string(storage.VisibilityPublic),
+	}, visibilityOverrides{
+		Fields: map[string]string{
+			"leader": string(storage.VisibilityPublic),
+		},
+	})
+	if err != nil {
+		t.Fatalf("marshal revealed field content: %v", err)
+	}
+	if _, err := store.UpdateEntity(ctx, hiddenFieldSource.ID, storage.EntityUpdateInput{
+		Name:                hiddenFieldSource.Name,
+		Status:              hiddenFieldSource.Status,
+		Content:             revealedFieldContent,
+		ModifiedInSessionID: initialSession.ID,
+	}); err != nil {
+		t.Fatalf("update hidden field source: %v", err)
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, base+"/entities/"+intString(target.ID), nil)
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("public target after field reveal status = %d", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), `href="`+base+`/entities/`+intString(hiddenFieldSource.ID)+`">Veiled Compact</a>`) {
+		t.Fatalf("public backlinks did not reflect revealed field visibility:\n%s", rec.Body.String())
+	}
+}
+
+func TestPublicPreviewJSONRespectsFieldAndSectionVisibility(t *testing.T) {
+	ctx := context.Background()
+	app, store, _ := newTestApp(t, ctx)
+	initialSession := createCampaignForTest(t, ctx, store)
+	campaign, err := store.GetCampaign(ctx)
+	if err != nil {
+		t.Fatalf("get campaign: %v", err)
+	}
+
+	manorContent, err := marshalEntityContent(map[string]string{
+		"identity": "Public manor.",
+	}, map[string]any{
+		"visibility": string(storage.VisibilityPublic),
+	})
+	if err != nil {
+		t.Fatalf("marshal manor content: %v", err)
+	}
+	manor := createEntityWithContentForTest(t, ctx, store, storage.EntityTypeLocation, "Bramwell Manor", "intact", manorContent)
+
+	secretVaultContent, err := marshalEntityContent(map[string]string{
+		"identity": "Public vault.",
+	}, map[string]any{
+		"visibility": string(storage.VisibilityPublic),
+	})
+	if err != nil {
+		t.Fatalf("marshal secret vault content: %v", err)
+	}
+	secretVault := createEntityWithContentForTest(t, ctx, store, storage.EntityTypeLocation, "Secret Vault", "hidden", secretVaultContent)
+
+	compactContent, err := marshalEntityContent(map[string]string{
+		"identity": "Public compact.",
+	}, map[string]any{
+		"visibility": string(storage.VisibilityPublic),
+	})
+	if err != nil {
+		t.Fatalf("marshal compact content: %v", err)
+	}
+	compact := createEntityWithContentForTest(t, ctx, store, storage.EntityTypeFaction, "Veiled Compact", "active", compactContent)
+
+	sourceContent, err := marshalEntityContent(map[string]string{
+		"identity": "Seen at [[Bramwell Manor]].",
+		"dm_notes": "Secret route to [[Secret Vault]].",
+	}, map[string]any{
+		"current_allegiance": "[[Veiled Compact]]",
+		"visibility":         string(storage.VisibilityPublic),
+	})
+	if err != nil {
+		t.Fatalf("marshal source content: %v", err)
+	}
+	source := createEntityWithContentForTest(t, ctx, store, storage.EntityTypeNPC, "Mira Tannen", "alive", sourceContent)
+
+	indexLocationContent, err := marshalEntityContent(map[string]string{
+		"identity": "Public index location.",
+	}, map[string]any{
+		"visibility": string(storage.VisibilityPublic),
+	})
+	if err != nil {
+		t.Fatalf("marshal index location content: %v", err)
+	}
+	indexLocation := createEntityWithContentForTest(t, ctx, store, storage.EntityTypeLocation, "Index Cellar", "intact", indexLocationContent)
+
+	indexSourceContent, err := marshalEntityContent(map[string]string{
+		"identity": "Visible on the index.",
+	}, map[string]any{
+		"visibility": string(storage.VisibilityPublic),
+	}, visibilityOverrides{
+		Fields: map[string]string{
+			"current_location": string(storage.VisibilityDMOnly),
+		},
+	})
+	if err != nil {
+		t.Fatalf("marshal index source content: %v", err)
+	}
+	indexSource := createEntityWithContentForTest(t, ctx, store, storage.EntityTypeNPC, "Index Scout", "alive", indexSourceContent)
+	if _, err := store.UpdateEntity(ctx, indexSource.ID, storage.EntityUpdateInput{
+		Name:                indexSource.Name,
+		Status:              indexSource.Status,
+		CurrentLocationID:   &indexLocation.ID,
+		Content:             indexSource.Content,
+		ModifiedInSessionID: initialSession.ID,
+	}); err != nil {
+		t.Fatalf("update index source location: %v", err)
+	}
+
+	base := "/share/" + campaign.ShareToken
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, base+"/entities/"+intString(source.ID), nil)
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("public source detail status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	previews := extractPreviewDataForTest(t, body)
+	if _, ok := previews[intString(manor.ID)]; !ok {
+		t.Fatalf("public detail preview JSON missing visible linked entity %d: %#v", manor.ID, previews)
+	}
+	for _, hiddenID := range []int64{secretVault.ID, compact.ID} {
+		if _, ok := previews[intString(hiddenID)]; ok {
+			t.Fatalf("public detail preview JSON leaked hidden-content entity %d: %#v", hiddenID, previews)
+		}
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, base+"/entities/npc", nil)
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("public npc index status = %d", rec.Code)
+	}
+	previews = extractPreviewDataForTest(t, rec.Body.String())
+	if _, ok := previews[intString(indexSource.ID)]; !ok {
+		t.Fatalf("public index preview JSON missing row entity %d: %#v", indexSource.ID, previews)
+	}
+	if _, ok := previews[intString(indexLocation.ID)]; ok {
+		t.Fatalf("public index preview JSON leaked hidden current location %d: %#v", indexLocation.ID, previews)
+	}
+}
+
+func TestPublicIndexesHideColumnsWithNoPlayerVisibleValues(t *testing.T) {
+	ctx := context.Background()
+	app, store, _ := newTestApp(t, ctx)
+	createCampaignForTest(t, ctx, store)
+	campaign, err := store.GetCampaign(ctx)
+	if err != nil {
+		t.Fatalf("get campaign: %v", err)
+	}
+
+	npcContent, err := marshalEntityContent(map[string]string{
+		"identity": "Public face.",
+	}, map[string]any{
+		"visibility": string(storage.VisibilityPublic),
+	}, visibilityOverrides{
+		Fields: map[string]string{
+			"status":           string(storage.VisibilityDMOnly),
+			"current_location": string(storage.VisibilityDMOnly),
+		},
+	})
+	if err != nil {
+		t.Fatalf("marshal npc content: %v", err)
+	}
+	npc := createEntityWithContentForTest(t, ctx, store, storage.EntityTypeNPC, "Mira Tannen", "alive", npcContent)
+
+	sessionContent, err := marshalEntityContent(map[string]string{
+		"identity":     "Arrival.",
+		"player_recap": "The party met Mira.",
+	}, map[string]any{
+		"number":     1,
+		"real_date":  "2026-05-20",
+		"visibility": string(storage.VisibilityPublic),
+	}, visibilityOverrides{
+		Fields: map[string]string{
+			"status":    string(storage.VisibilityDMOnly),
+			"real_date": string(storage.VisibilityDMOnly),
+		},
+	})
+	if err != nil {
+		t.Fatalf("marshal session content: %v", err)
+	}
+	session := createEntityWithContentForTest(t, ctx, store, storage.EntityTypeSession, "Arrival", storage.SessionStatusCompleted, sessionContent)
+
+	base := "/share/" + campaign.ShareToken
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, base, nil)
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("public home status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	recentIndex := strings.Index(body, "<h2>Recent Sessions</h2>")
+	browseIndex := strings.Index(body, "<h2>Browse</h2>")
+	if recentIndex == -1 || browseIndex == -1 || browseIndex <= recentIndex {
+		t.Fatalf("public home missing expected sections:\n%s", body)
+	}
+	recentSection := body[recentIndex:browseIndex]
+	for _, want := range []string{"Arrival", "<th>Name</th>"} {
+		if !strings.Contains(recentSection, want) {
+			t.Fatalf("recent sessions missing %q:\n%s", want, recentSection)
+		}
+	}
+	for _, unwanted := range []string{"<th>Status</th>", "<th>Date</th>", "Completed", "May 20, 2026"} {
+		if strings.Contains(recentSection, unwanted) {
+			t.Fatalf("recent sessions leaked hidden column/value %q:\n%s", unwanted, recentSection)
+		}
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, base+"/entities/npc", nil)
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("public npc index status = %d", rec.Code)
+	}
+	body = rec.Body.String()
+	for _, want := range []string{"Mira Tannen", "<th>Name</th>"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("public npc index missing %q:\n%s", want, body)
+		}
+	}
+	for _, unwanted := range []string{"<th>Status</th>", "<th>Current Location</th>", "Alive"} {
+		if strings.Contains(body, unwanted) {
+			t.Fatalf("public npc index leaked hidden column/value %q:\n%s", unwanted, body)
+		}
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, base+"/entities/"+intString(session.ID), nil)
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("public session detail status = %d", rec.Code)
+	}
+	body = rec.Body.String()
+	for _, want := range []string{"Arrival", "The party met Mira."} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("public session detail missing %q:\n%s", want, body)
+		}
+	}
+	for _, unwanted := range []string{`<span class="session-state-badge`, "<dt>Status</dt>", "<dd>Completed</dd>"} {
+		if strings.Contains(body, unwanted) {
+			t.Fatalf("public session detail leaked hidden status %q:\n%s", unwanted, body)
+		}
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, base+"/search?q=party", nil)
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("public session search status = %d", rec.Code)
+	}
+	body = rec.Body.String()
+	if !strings.Contains(body, `href="`+base+`/entities/`+intString(session.ID)+`">Arrival</a>`) {
+		t.Fatalf("public search missing session result:\n%s", body)
+	}
+	if strings.Contains(body, `<span> / Completed</span>`) {
+		t.Fatalf("public search leaked hidden session status:\n%s", body)
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, base+"/search?q=public", nil)
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("public npc search status = %d", rec.Code)
+	}
+	body = rec.Body.String()
+	if !strings.Contains(body, `href="`+base+`/entities/`+intString(npc.ID)+`">Mira Tannen</a>`) {
+		t.Fatalf("public search missing npc result:\n%s", body)
+	}
+	if strings.Contains(body, `<span> / Alive</span>`) {
+		t.Fatalf("public search leaked hidden npc status:\n%s", body)
+	}
+}
+
 func TestRenderSearchSnippetStripsWikilinkMarkup(t *testing.T) {
 	got := renderSearchSnippet(`Found near [[House Veshren|the __THREADKEEP_SEARCH_HIGHLIGHT_START__house__THREADKEEP_SEARCH_HIGHLIGHT_END__]] and [[Veshren Manor]].`)
 	for _, unwanted := range []string{"[[", "]]", "House Veshren|"} {
@@ -1504,7 +2386,7 @@ func TestHTMXWorkspaceShellAndStaticAsset(t *testing.T) {
 		`<div class="header-actions">`,
 		`class="header-search"`,
 		`<details class="new-menu">`,
-		`<summary>Entities</summary>`,
+		`<summary>Browse</summary>`,
 		`href="/wiki">Home</a>`,
 		`href="/settings">Settings</a>`,
 		`href="/entities/lore_concept"`,
@@ -1570,6 +2452,8 @@ func TestSettingsPageRendersThemeControls(t *testing.T) {
 		`data-theme-choice="light"`,
 		`theme !== "dark" && theme !== "light"`,
 		`theme = "dark"`,
+		`.settings-page .page-head`,
+		`.copy-row + .actions`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("settings body missing %q:\n%s", want, body)
@@ -1798,6 +2682,18 @@ func assertAppearsInOrder(t *testing.T, body string, values ...string) {
 		}
 		last = index
 	}
+}
+
+func checkboxChecked(body string, name string) bool {
+	start := strings.Index(body, `name="`+name+`"`)
+	if start == -1 {
+		return false
+	}
+	end := strings.Index(body[start:], ">")
+	if end == -1 {
+		return false
+	}
+	return strings.Contains(body[start:start+end], "checked")
 }
 
 func strPtr(value string) *string {

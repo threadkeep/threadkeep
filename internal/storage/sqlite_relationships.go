@@ -139,6 +139,9 @@ func createRelationshipTx(ctx context.Context, tx *sql.Tx, input RelationshipInp
 	if input.Visibility == "" {
 		input.Visibility = VisibilityDMOnly
 	}
+	if err := validateVisibility(input.Visibility); err != nil {
+		return Relationship{}, err
+	}
 	qualifier, err := normalizedJSON(input.Qualifier)
 	if err != nil {
 		return Relationship{}, fmt.Errorf("relationship qualifier: %w", err)
@@ -206,6 +209,9 @@ func updateRelationshipTx(ctx context.Context, tx *sql.Tx, id int64, input Relat
 	if input.Visibility == "" {
 		input.Visibility = VisibilityDMOnly
 	}
+	if err := validateVisibility(input.Visibility); err != nil {
+		return Relationship{}, err
+	}
 	qualifier, err := normalizedJSON(input.Qualifier)
 	if err != nil {
 		return Relationship{}, fmt.Errorf("relationship qualifier: %w", err)
@@ -251,6 +257,15 @@ func updateRelationshipTx(ctx context.Context, tx *sql.Tx, id int64, input Relat
 		return Relationship{}, fmt.Errorf("read updated relationship: %w", err)
 	}
 	return relationship, nil
+}
+
+func validateVisibility(value Visibility) error {
+	switch value {
+	case VisibilityDMOnly, VisibilityPublic:
+		return nil
+	default:
+		return fmt.Errorf("visibility %q is not valid", value)
+	}
 }
 
 func deprecateRelationshipTx(ctx context.Context, tx *sql.Tx, id int64, sessionID int64) error {

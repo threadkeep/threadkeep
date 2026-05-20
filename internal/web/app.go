@@ -32,12 +32,20 @@ func (a *App) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /static/htmx.min.js", a.handleHTMX)
 	mux.HandleFunc("GET /login", a.handleLoginForm)
 	mux.HandleFunc("POST /login", a.handleLogin)
+	mux.HandleFunc("GET /share/{token}", a.handlePublicWiki)
+	mux.HandleFunc("GET /share/{token}/search", a.handlePublicSearch)
+	mux.HandleFunc("GET /share/{token}/entities/{id}/edit", a.handlePublicNotFound)
+	mux.HandleFunc("GET /share/{token}/entities/{id}/notes", a.handlePublicNotFound)
+	mux.HandleFunc("GET /share/{token}/entities/{type}/new", a.handlePublicNotFound)
+	mux.HandleFunc("GET /share/{token}/entities/{id}", a.handlePublicEntityDetail)
+	mux.HandleFunc("GET /share/{token}/uploads/{filename}", a.handlePublicServeUpload)
 	mux.HandleFunc("POST /logout", a.withAuth(a.handleLogout))
 	mux.HandleFunc("GET /", a.withAuth(a.handleHome))
 	mux.HandleFunc("POST /onboarding", a.withAuth(a.handleCreateCampaign))
 	mux.HandleFunc("GET /wiki", a.withAuth(a.handleWiki))
 	mux.HandleFunc("GET /search", a.withAuth(a.handleSearch))
 	mux.HandleFunc("GET /settings", a.withAuth(a.handleSettings))
+	mux.HandleFunc("POST /settings/share-link/regenerate", a.withAuth(a.handleRegenerateShareLink))
 	mux.HandleFunc("GET /campaign/edit", a.withAuth(a.handleEditCampaign))
 	mux.HandleFunc("POST /campaign", a.withAuth(a.handleUpdateCampaign))
 	mux.HandleFunc("POST /campaign/image", a.withAuth(a.handleUploadCampaignImage))
@@ -207,10 +215,10 @@ func (a *App) handleWiki(w http.ResponseWriter, r *http.Request) {
 	activeThreads := activePlotThreads(entities, latestActivity, 7)
 	threadColumns := a.indexColumnsFor(storage.EntityTypePlotThread)
 	sessionColumns := a.indexColumnsFor(storage.EntityTypeSession)
-	activeThreadRows := a.indexRowsFor(storage.EntityTypePlotThread, threadColumns, activeThreads, entities, images)
-	recentSessionRows := a.indexRowsFor(storage.EntityTypeSession, sessionColumns, recentSessions(entities, 5), entities, images)
 	recentActivity := recentActivityItems(entities, latestActivity, 5)
 	page := a.pageData(r.Context(), campaign.Name)
+	activeThreadRows := a.indexRowsFor(storage.EntityTypePlotThread, threadColumns, activeThreads, entities, images, page)
+	recentSessionRows := a.indexRowsFor(storage.EntityTypeSession, sessionColumns, recentSessions(entities, 5), entities, images, page)
 	page.PreviewJSON = a.wikilinkPreviewJSONForEntities(r.Context(), mergePreviewEntities(
 		previewEntitiesForText(campaign.Premise, entities),
 		previewEntitiesForIndexRows(activeThreadRows, entities),
@@ -220,8 +228,8 @@ func (a *App) handleWiki(w http.ResponseWriter, r *http.Request) {
 	data := WikiPageData{
 		PageData:             page,
 		Campaign:             campaign,
-		PremiseHTML:          renderMarkdown(campaign.Premise, newLinkIndex(entities)),
-		BannerURL:            displayImageURL(campaign.ImageHash),
+		PremiseHTML:          renderMarkdown(campaign.Premise, newLinkIndexForPage(entities, page)),
+		BannerURL:            page.ImageURL(campaign.ImageHash),
 		Counts:               a.entityCounts(entities),
 		ActiveThreadColumns:  threadColumns,
 		ActiveThreads:        activeThreadRows,
@@ -258,12 +266,24 @@ func (a *App) handleSearch(w http.ResponseWriter, r *http.Request) {
 		Query:           query,
 		IncludeArchived: includeArchived,
 		Searched:        query != "",
-		Results:         a.searchResultViews(results, images),
+		Results:         a.searchResultViews(results, images, page),
 	}))
 }
 
 func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
-	a.render(w, r, SettingsPage(a.pageData(r.Context(), "Settings")))
+	campaign, ok := a.requireCampaign(w, r)
+	if !ok {
+		return
+	}
+	campaign, err := a.ensureCampaignShareToken(r.Context(), campaign)
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
+	a.render(w, r, SettingsPage(SettingsPageData{
+		PageData: a.pageData(r.Context(), "Settings"),
+		ShareURL: absoluteShareURL(r, campaign.ShareToken),
+	}))
 }
 
 func (a *App) loadEntityImageHashes(ctx context.Context) (map[int64]string, error) {
@@ -415,7 +435,7 @@ func (a *App) handleCreateEntity(w http.ResponseWriter, r *http.Request) {
 		}
 		input.StructuredFields["number"] = nextSessionNumber(sessions)
 	}
-	content, err := marshalEntityContent(input.Sections, input.StructuredFields)
+	content, err := marshalEntityContent(input.Sections, input.StructuredFields, input.VisibilityOverrides)
 	if err != nil {
 		a.serverError(w, err)
 		return
@@ -493,12 +513,12 @@ func (a *App) handleEntityDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	def := a.schema.EntityTypes[string(entity.Type)]
 	isActiveSession := entity.Type == storage.EntityTypeSession && campaign.ActiveSessionID == entity.ID
-	sections := sectionViews(def, entity, allEntities)
-	session := sessionDetailView(entity, campaign, allEntities)
+	page := a.pageData(r.Context(), entity.Name)
+	sections := a.sectionViews(def, entity, allEntities, page)
+	session := a.sessionDetailView(entity, campaign, allEntities, page)
 	if session.IsSession {
 		sections = filterSessionSections(sections)
 	}
-	page := a.pageData(r.Context(), entity.Name)
 	page.PreviewJSON = a.wikilinkPreviewJSONForEntities(r.Context(), previewEntitiesForEntity(entity, allEntities))
 	data := EntityDetailPageData{
 		PageData:          page,
@@ -506,15 +526,17 @@ func (a *App) handleEntityDetail(w http.ResponseWriter, r *http.Request) {
 		Entity:            entity,
 		Type:              string(entity.Type),
 		TypeName:          a.entityTypeName(entity.Type),
-		Fields:            fieldViews(def, entity, allEntities),
+		Fields:            a.fieldViews(def, entity, allEntities, page),
 		Sections:          sections,
-		BacklinkGroups:    a.backlinkGroups(backlinks),
-		ImageURL:          displayImageURL(a.entityImageHash(r.Context(), entity.ID)),
+		BacklinkGroups:    a.backlinkGroups(backlinks, page),
+		ImageURL:          page.ImageURL(a.entityImageHash(r.Context(), entity.ID)),
 		Archived:          entity.ArchivedAt != nil,
 		Session:           session,
 		IsActiveSession:   isActiveSession,
 		CanEdit:           true,
 		CanArchiveRestore: !isActiveSession,
+		ShowActions:       true,
+		ShowBacklinks:     true,
 	}
 	a.render(w, r, EntityDetailPage(data))
 }
@@ -552,9 +574,9 @@ func (a *App) handleEntityTypeIndex(w http.ResponseWriter, r *http.Request) {
 	label := a.entityTypeName(entityType)
 	plural := pluralEntityTypeName(label)
 	columns := a.indexColumnsFor(entityType)
-	rows := a.indexRowsFor(entityType, columns, entities, allEntities, images)
-	archivedRows := a.indexRowsFor(entityType, columns, archived, allEntities, images)
 	page := a.pageData(r.Context(), plural)
+	rows := a.indexRowsFor(entityType, columns, entities, allEntities, images, page)
+	archivedRows := a.indexRowsFor(entityType, columns, archived, allEntities, images, page)
 	page.PreviewJSON = a.wikilinkPreviewJSONForEntities(r.Context(), mergePreviewEntities(
 		previewEntitiesForIndexRows(rows, allEntities),
 		previewEntitiesForIndexRows(archivedRows, allEntities),
@@ -581,7 +603,7 @@ func (a *App) handleEditEntity(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	data, err := a.entityFormData(r.Context(), campaign, entity.Type, &entity, "/entities/"+strconv.FormatInt(entity.ID, 10), "Save "+a.entityTypeName(entity.Type))
+	data, err := a.entityFormData(r.Context(), campaign, entity.Type, &entity, "/entities/"+strconv.FormatInt(entity.ID, 10), "Save")
 	if err != nil {
 		a.serverError(w, err)
 		return
@@ -601,15 +623,15 @@ func (a *App) handleUpdateEntity(w http.ResponseWriter, r *http.Request) {
 	}
 	input, err := a.parseEntityForm(r, entity.Type, &entity)
 	if err != nil {
-		a.renderEntityFormError(w, r, campaign, entity.Type, &entity, "/entities/"+strconv.FormatInt(entity.ID, 10), "Save "+a.entityTypeName(entity.Type), "Edit "+entity.Name, err)
+		a.renderEntityFormError(w, r, campaign, entity.Type, &entity, "/entities/"+strconv.FormatInt(entity.ID, 10), "Save", "Edit "+entity.Name, err)
 		return
 	}
 	image, removeImage, err := readFormImage(r)
 	if err != nil {
-		a.renderEntityFormError(w, r, campaign, entity.Type, &entity, "/entities/"+strconv.FormatInt(entity.ID, 10), "Save "+a.entityTypeName(entity.Type), "Edit "+entity.Name, err)
+		a.renderEntityFormError(w, r, campaign, entity.Type, &entity, "/entities/"+strconv.FormatInt(entity.ID, 10), "Save", "Edit "+entity.Name, err)
 		return
 	}
-	content, err := marshalEntityContent(input.Sections, input.StructuredFields)
+	content, err := marshalEntityContent(input.Sections, input.StructuredFields, input.VisibilityOverrides)
 	if err != nil {
 		a.serverError(w, err)
 		return
@@ -656,7 +678,7 @@ func (a *App) handleUpdateEntity(w http.ResponseWriter, r *http.Request) {
 		if image != nil {
 			a.bestEffortRemove(image.Hash)
 		}
-		a.renderEntityFormError(w, r, campaign, entity.Type, &entity, "/entities/"+strconv.FormatInt(entity.ID, 10), "Save "+a.entityTypeName(entity.Type), "Edit "+entity.Name, err)
+		a.renderEntityFormError(w, r, campaign, entity.Type, &entity, "/entities/"+strconv.FormatInt(entity.ID, 10), "Save", "Edit "+entity.Name, err)
 		return
 	}
 	a.cleanupOrphanHash(r.Context(), prevHash)
@@ -681,8 +703,8 @@ func (a *App) handleSessionNotes(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, err)
 		return
 	}
-	session := sessionDetailView(entity, campaign, allEntities)
 	page := a.pageData(r.Context(), "Session Notes")
+	session := a.sessionDetailView(entity, campaign, allEntities, page)
 	page.PreviewJSON = a.wikilinkPreviewJSONForEntities(r.Context(), previewEntitiesForText(session.RawNotes, allEntities))
 	a.render(w, r, SessionNotesPage(SessionNotesPageData{
 		PageData: page,

@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS relationships (
 	type TEXT NOT NULL,
 	qualifier TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(qualifier)),
 	confidence TEXT NOT NULL DEFAULT 'established' CHECK (confidence IN ('established', 'hypothesized', 'suspected', 'speculative')),
-	visibility TEXT NOT NULL DEFAULT 'dm_only' CHECK (visibility IN ('dm_only', 'partial_public', 'public')),
+	visibility TEXT NOT NULL DEFAULT 'dm_only' CHECK (visibility IN ('dm_only', 'public')),
 	created_at TEXT NOT NULL,
 	updated_at TEXT NOT NULL,
 	created_in_session_id INTEGER NOT NULL REFERENCES entities(id),
@@ -215,6 +215,12 @@ CREATE VIRTUAL TABLE IF NOT EXISTS entity_search USING fts5(
 	status,
 	body
 );
+`,
+	},
+	{
+		version: "009_campaign_share_token",
+		sql: `
+ALTER TABLE campaign ADD COLUMN share_token TEXT NOT NULL DEFAULT '';
 `,
 	},
 }

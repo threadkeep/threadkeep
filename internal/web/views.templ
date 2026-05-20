@@ -57,6 +57,38 @@ templ Layout(data PageData, authed bool) {
 					document.addEventListener("htmx:afterSwap", syncThemeControls);
 				})();
 				(function() {
+					document.addEventListener("click", function(event) {
+						var target = event.target;
+						if (!(target instanceof Element)) {
+							return;
+						}
+						var button = target.closest("[data-copy-button]");
+						if (!button) {
+							return;
+						}
+						var id = button.getAttribute("data-copy-target");
+						var input = id ? document.getElementById(id) : null;
+						if (!input || typeof input.value !== "string") {
+							return;
+						}
+						event.preventDefault();
+						var original = button.textContent;
+						function copied() {
+							button.textContent = "Copied";
+							window.setTimeout(function() {
+								button.textContent = original || "Copy";
+							}, 1200);
+						}
+						if (navigator.clipboard && navigator.clipboard.writeText) {
+							navigator.clipboard.writeText(input.value).then(copied).catch(function() {
+								input.select();
+							});
+							return;
+						}
+						input.select();
+					});
+				})();
+				(function() {
 					var current = null;
 					function open(url) {
 						close();
@@ -351,6 +383,39 @@ templ Layout(data PageData, authed bool) {
 					}
 					document.addEventListener("DOMContentLoaded", focusEnd);
 					document.addEventListener("htmx:afterSwap", focusEnd);
+				})();
+				(function() {
+					function sync(form) {
+						var select = form.querySelector('select[name="field_visibility"]');
+						if (!select) {
+							return;
+						}
+						var showControls = select.value === "public";
+						form.querySelectorAll("[data-player-visible-toggle]").forEach(function(toggle) {
+							toggle.hidden = !showControls;
+							toggle.querySelectorAll("input").forEach(function(input) {
+								input.disabled = !showControls;
+							});
+						});
+					}
+					function bind(form) {
+						if (form.dataset.visibilityControlsBound !== "1") {
+							var select = form.querySelector('select[name="field_visibility"]');
+							if (!select) {
+								return;
+							}
+							form.dataset.visibilityControlsBound = "1";
+							select.addEventListener("change", function() {
+								sync(form);
+							});
+						}
+						sync(form);
+					}
+					function bindAll() {
+						document.querySelectorAll("[data-entity-form]").forEach(bind);
+					}
+					document.addEventListener("DOMContentLoaded", bindAll);
+					document.addEventListener("htmx:afterSwap", bindAll);
 				})();
 			</script>
 			<script src="/static/htmx.min.js" defer></script>
@@ -1230,6 +1295,24 @@ templ Layout(data PageData, authed bool) {
 					.settings-page {
 						max-width: var(--content-prose);
 						margin: 0 auto;
+						display: grid;
+						gap: var(--space-4);
+					}
+					.settings-page .page-head {
+						margin-bottom: 0;
+					}
+					.copy-row {
+						display: grid;
+						grid-template-columns: minmax(0, 1fr) auto;
+						gap: var(--space-3);
+						align-items: center;
+					}
+					.copy-row input {
+						font-family: var(--font-mono);
+						font-size: 13px;
+					}
+					.copy-row + .actions {
+						margin-top: var(--space-4);
 					}
 					.theme-options {
 						display: flex;
@@ -1376,6 +1459,39 @@ templ Layout(data PageData, authed bool) {
 						line-height: 1.25;
 						margin-bottom: var(--space-3);
 					}
+					.section-edit-head {
+						display: flex;
+						gap: var(--space-3);
+						align-items: baseline;
+						justify-content: space-between;
+						flex-wrap: wrap;
+						margin-bottom: var(--space-3);
+					}
+					.section-edit-head .form-section-label {
+						margin-bottom: 0;
+					}
+					.visibility-toggle {
+						display: inline-flex;
+						gap: var(--space-2);
+						align-items: center;
+						color: var(--muted);
+						font-family: var(--font-sans);
+						font-size: 12px;
+						font-weight: 600;
+						white-space: nowrap;
+					}
+					.visibility-toggle-wrap {
+						display: inline-flex;
+					}
+					.visibility-toggle-wrap[hidden] {
+						display: none;
+					}
+					.visibility-toggle input {
+						margin: 0;
+					}
+					.edit-field-row .visibility-toggle {
+						margin-top: var(--space-2);
+					}
 					.unresolved {
 						color: var(--warning);
 						font-style: italic;
@@ -1513,16 +1629,34 @@ templ Layout(data PageData, authed bool) {
 					<header>
 						<div class="header-inner">
 							<div class="header-primary">
-								<a class="brand" href="/">Threadkeep</a>
-								if authed {
+								if data.PublicView || authed {
+									<a class="brand" href={ templ.URL(data.HomePath()) }>Threadkeep</a>
+								} else {
+									<a class="brand" href="/">Threadkeep</a>
+								}
+								if data.PublicView {
 									<nav class="header-nav" aria-label="Primary">
-										<a href="/wiki">Home</a>
+										<a href={ templ.URL(data.HomePath()) }>Home</a>
 										if len(data.CreateLinks) > 0 {
 											<details class="new-menu">
-												<summary>Entities</summary>
+												<summary>Browse</summary>
 												<div class="new-menu-items">
 													for _, link := range data.CreateLinks {
-														<a href={ templ.URL("/entities/" + link.TypeID) }>{ link.Label }</a>
+														<a href={ templ.URL(data.EntityIndexPath(link.TypeID)) }>{ link.Label }</a>
+													}
+												</div>
+											</details>
+										}
+									</nav>
+								} else if authed {
+									<nav class="header-nav" aria-label="Primary">
+										<a href={ templ.URL(data.HomePath()) }>Home</a>
+										if len(data.CreateLinks) > 0 {
+											<details class="new-menu">
+												<summary>Browse</summary>
+												<div class="new-menu-items">
+													for _, link := range data.CreateLinks {
+														<a href={ templ.URL(data.EntityIndexPath(link.TypeID)) }>{ link.Label }</a>
 													}
 												</div>
 											</details>
@@ -1537,9 +1671,15 @@ templ Layout(data PageData, authed bool) {
 									</nav>
 								}
 							</div>
-							if authed {
+							if data.PublicView {
 								<div class="header-actions">
-									<form class="header-search" method="get" action="/search">
+									<form class="header-search" method="get" action={ templ.URL(data.SearchPath()) }>
+										<input type="search" name="q" value={ data.SearchQuery } placeholder="Search entities" aria-label="Search entities"/>
+									</form>
+								</div>
+							} else if authed {
+								<div class="header-actions">
+									<form class="header-search" method="get" action={ templ.URL(data.SearchPath()) }>
 										<input type="search" name="q" value={ data.SearchQuery } placeholder="Search entities" aria-label="Search entities"/>
 									</form>
 									<form class="inline" method="post" action="/logout">
@@ -1649,9 +1789,11 @@ templ WikiPage(data WikiPageData) {
 					<p class="muted">{ data.Campaign.System }</p>
 				}
 			</div>
-			<div class="actions">
-				<a class="button secondary" href="/campaign/edit">Edit Campaign</a>
-			</div>
+			if !data.PublicView {
+				<div class="actions">
+					<a class="button secondary" href="/campaign/edit">Edit Campaign</a>
+				</div>
+			}
 		</div>
 		if data.PremiseHTML != "" {
 			<div class="campaign-summary">
@@ -1660,76 +1802,126 @@ templ WikiPage(data WikiPageData) {
 				</div>
 			</div>
 		}
-		<div class="grid">
-			<section class="home-document">
-				<div class="panel entity-group home-card">
-					<div class="panel-body">
-					<div class="section-head">
-						<h2>Active Threads</h2>
-						<a class="button secondary" href="/entities/plot_thread/new">New</a>
-					</div>
-					if len(data.ActiveThreads) == 0 {
-						<p class="empty">No active threads.</p>
-					} else {
-						@HomeIndexRows(data.ActiveThreadColumns, data.ActiveThreads)
-					}
-						<a class="section-link" href="/entities/plot_thread">See all threads →</a>
-					</div>
-				</div>
-				<div class="panel entity-group home-card">
-					<div class="panel-body">
-					<div class="section-head">
-						<h2>Recent Sessions</h2>
-						<a class="button secondary" href="/entities/session/new">New</a>
-					</div>
-					if len(data.RecentSessions) == 0 {
-						<p class="empty">No sessions yet.</p>
-					} else {
-						@HomeIndexRows(data.RecentSessionColumns, data.RecentSessions)
-					}
-						<a class="section-link" href="/entities/session">See all sessions →</a>
-					</div>
-				</div>
-			</section>
-			<aside class="panel">
-				<div class="panel-body">
-					<h2>Browse</h2>
-					<nav class="browse-list" aria-label="Browse entity types">
-						for _, count := range data.Counts {
-							<div class="browse-row">
-								<a href={ templ.URL("/entities/" + count.TypeID) }>{ count.Label }</a>
-								<span>{ intString(int64(count.Count)) }</span>
+		if data.PublicView {
+			<div class="grid">
+				<section class="home-document">
+					<div class="panel entity-group home-card">
+						<div class="panel-body">
+							<div class="section-head">
+								<h2>Recent Sessions</h2>
 							</div>
-						}
-					</nav>
-				</div>
-				<div class="panel-body">
-					<h2>Recent Activity</h2>
-					if len(data.RecentActivity) == 0 {
-						<p class="empty">No activity yet.</p>
-					} else {
-						<div class="activity-list">
-							for _, activity := range data.RecentActivity {
-								<div class="activity-item">
-									<a data-wikilink-preview={ intString(activity.Entity.ID) } href={ templ.URL("/entities/" + intString(activity.Entity.ID)) }>{ activity.Entity.Name }</a>
-									<span>{ activity.Event } { activity.Timestamp }</span>
-								</div>
+							if len(data.RecentSessions) == 0 {
+								<p class="empty">No sessions yet.</p>
+							} else {
+								@HomeIndexRows(data.RecentSessionColumns, data.RecentSessions)
+								<a class="section-link" href={ templ.URL(data.EntityIndexPath("session")) }>See all sessions →</a>
 							}
 						</div>
-					}
-				</div>
-			</aside>
-		</div>
+					</div>
+				</section>
+				<aside class="panel">
+					<div class="panel-body">
+						<h2>Browse</h2>
+						if len(data.Counts) == 0 {
+							<p class="empty">No public pages yet.</p>
+						} else {
+							<nav class="browse-list" aria-label="Browse entity types">
+								for _, count := range data.Counts {
+									<div class="browse-row">
+										<a href={ templ.URL(data.EntityIndexPath(count.TypeID)) }>{ count.Label }</a>
+										<span>{ intString(int64(count.Count)) }</span>
+									</div>
+								}
+							</nav>
+						}
+					</div>
+				</aside>
+			</div>
+		} else {
+			<div class="grid">
+				<section class="home-document">
+					<div class="panel entity-group home-card">
+						<div class="panel-body">
+						<div class="section-head">
+							<h2>Active Threads</h2>
+							<a class="button secondary" href={ templ.URL(data.EntityNewPath("plot_thread")) }>New</a>
+						</div>
+						if len(data.ActiveThreads) == 0 {
+							<p class="empty">No active threads.</p>
+						} else {
+							@HomeIndexRows(data.ActiveThreadColumns, data.ActiveThreads)
+						}
+							<a class="section-link" href={ templ.URL(data.EntityIndexPath("plot_thread")) }>See all threads →</a>
+						</div>
+					</div>
+					<div class="panel entity-group home-card">
+						<div class="panel-body">
+						<div class="section-head">
+							<h2>Recent Sessions</h2>
+							<a class="button secondary" href={ templ.URL(data.EntityNewPath("session")) }>New</a>
+						</div>
+						if len(data.RecentSessions) == 0 {
+							<p class="empty">No sessions yet.</p>
+						} else {
+							@HomeIndexRows(data.RecentSessionColumns, data.RecentSessions)
+						}
+							<a class="section-link" href={ templ.URL(data.EntityIndexPath("session")) }>See all sessions →</a>
+						</div>
+					</div>
+				</section>
+				<aside class="panel">
+					<div class="panel-body">
+						<h2>Browse</h2>
+						<nav class="browse-list" aria-label="Browse entity types">
+							for _, count := range data.Counts {
+								<div class="browse-row">
+									<a href={ templ.URL(data.EntityIndexPath(count.TypeID)) }>{ count.Label }</a>
+									<span>{ intString(int64(count.Count)) }</span>
+								</div>
+							}
+						</nav>
+					</div>
+					<div class="panel-body">
+						<h2>Recent Activity</h2>
+						if len(data.RecentActivity) == 0 {
+							<p class="empty">No activity yet.</p>
+						} else {
+							<div class="activity-list">
+								for _, activity := range data.RecentActivity {
+									<div class="activity-item">
+										<a data-wikilink-preview={ intString(activity.Entity.ID) } href={ templ.URL(data.EntityPath(activity.Entity.ID)) }>{ activity.Entity.Name }</a>
+										<span>{ activity.Event } { activity.Timestamp }</span>
+									</div>
+								}
+							</div>
+						}
+					</div>
+				</aside>
+			</div>
+		}
 	}
 }
 
-templ SettingsPage(data PageData) {
-	@Layout(data, true) {
+templ SettingsPage(data SettingsPageData) {
+	@Layout(data.PageData, true) {
 		<article class="settings-page">
 			<div class="page-head">
 				<div>
 					<h1>Settings</h1>
-					<p class="muted">Adjust local display preferences for this browser.</p>
+					<p class="muted">Adjust local display preferences and player access.</p>
+				</div>
+			</div>
+			<div class="panel">
+				<div class="panel-body">
+					<h2>Player Link</h2>
+					<p class="muted">Anyone with this link can view the player-facing wiki without signing in.</p>
+					<div class="copy-row">
+						<input id="share_url" type="text" value={ data.ShareURL } readonly data-copy-source/>
+						<button class="secondary" type="button" data-copy-button data-copy-target="share_url">Copy</button>
+					</div>
+					<form class="actions" method="post" action="/settings/share-link/regenerate">
+						<button class="secondary" type="submit">Generate new link</button>
+					</form>
 				</div>
 			</div>
 			<div class="panel">
@@ -1759,12 +1951,14 @@ templ SearchPage(data SearchPageData) {
 					}
 				</div>
 			</div>
-			<form class="search-form-large" method="get" action="/search">
+			<form class="search-form-large" method="get" action={ templ.URL(data.SearchPath()) }>
 				<input type="search" name="q" value={ data.Query } placeholder="Search entities" data-focus-end/>
-				<label class="check search-archive-toggle" for="include_archived">
-					<input id="include_archived" type="checkbox" name="include_archived" value="1" checked?={ data.IncludeArchived }/>
-					Include archived
-				</label>
+				if !data.PublicView {
+					<label class="check search-archive-toggle" for="include_archived">
+						<input id="include_archived" type="checkbox" name="include_archived" value="1" checked?={ data.IncludeArchived }/>
+						Include archived
+					</label>
+				}
 				<button type="submit">Search</button>
 			</form>
 			if !data.Searched {
@@ -1886,16 +2080,18 @@ templ EntityIndexPage(data EntityIndexPageData) {
 					<h1>{ data.PluralName }</h1>
 					<p class="index-count">{ data.CountLabel }</p>
 				</div>
-				<div class="actions">
-					<a class="button secondary" href={ templ.URL("/entities/" + data.TypeID + "/new") }>New</a>
-				</div>
+				if !data.PublicView {
+					<div class="actions">
+						<a class="button secondary" href={ templ.URL(data.EntityNewPath(data.TypeID)) }>New</a>
+					</div>
+				}
 			</div>
 			if len(data.Rows) == 0 {
 				<p class="empty">No entries yet.</p>
 			} else {
 				@EntityIndexTable(data.Columns, data.Rows)
 			}
-			if len(data.Archived) > 0 {
+			if !data.PublicView && len(data.Archived) > 0 {
 				<div class="section">
 					<h2>Archived</h2>
 					@EntityIndexTable(data.Columns, data.Archived)
@@ -1948,12 +2144,12 @@ templ EntityDetailPage(data EntityDetailPageData) {
 				<div>
 					<div class="entity-title-line">
 						<h1>{ data.Entity.Name }</h1>
-						if data.Session.IsSession {
+						if data.Session.IsSession && data.Session.ShowStatus {
 							<span class={ data.Session.BadgeClass }>{ data.Session.BadgeText }</span>
 						}
 					</div>
 					<p class="entity-kicker">
-						<a href={ templ.URL("/entities/" + data.Type) }>{ data.TypeName }</a>
+						<a href={ templ.URL(data.EntityIndexPath(data.Type)) }>{ data.TypeName }</a>
 						if data.IsActiveSession {
 							<span>active</span>
 						}
@@ -1962,42 +2158,43 @@ templ EntityDetailPage(data EntityDetailPageData) {
 						}
 					</p>
 				</div>
-				<div class="actions">
+				if data.ShowActions {
+					<div class="actions">
 					<details class="new-menu">
 						<summary class="button secondary">Actions</summary>
 						<div class="new-menu-items">
 							if data.CanEdit {
-								<a href={ templ.URL("/entities/" + intString(data.Entity.ID) + "/edit") }>Edit</a>
+								<a href={ templ.URL(data.EntityEditPath(data.Entity.ID)) }>Edit</a>
 							}
 							if data.Session.IsSession {
-								<a href={ templ.URL("/entities/" + intString(data.Entity.ID) + "/notes") }>Notes</a>
+								<a href={ templ.URL(data.EntityNotesPath(data.Entity.ID)) }>Notes</a>
 								if data.Session.CanComplete {
-									<form method="post" action={ templ.URL("/entities/" + intString(data.Entity.ID) + "/complete") }>
+									<form method="post" action={ templ.URL(data.EntityActionPath(data.Entity.ID, "complete")) }>
 										<button type="submit">Complete session</button>
 									</form>
 								}
 								if data.Session.CanSetActive {
-									<form method="post" action={ templ.URL("/entities/" + intString(data.Entity.ID) + "/set-active") }>
+									<form method="post" action={ templ.URL(data.EntityActionPath(data.Entity.ID, "set-active")) }>
 										<button type="submit">Set as active</button>
 									</form>
 								}
 								if data.Session.CanArchive {
-									<form method="post" action={ templ.URL("/entities/" + intString(data.Entity.ID) + "/archive") }>
+									<form method="post" action={ templ.URL(data.EntityActionPath(data.Entity.ID, "archive")) }>
 										<button class="menu-danger" type="submit">Archive</button>
 									</form>
 								}
 								if data.Session.CanRestore {
-									<form method="post" action={ templ.URL("/entities/" + intString(data.Entity.ID) + "/restore") }>
+									<form method="post" action={ templ.URL(data.EntityActionPath(data.Entity.ID, "restore")) }>
 										<button type="submit">Restore</button>
 									</form>
 								}
 							} else if data.CanArchiveRestore {
 								if data.Archived {
-									<form method="post" action={ templ.URL("/entities/" + intString(data.Entity.ID) + "/restore") }>
+									<form method="post" action={ templ.URL(data.EntityActionPath(data.Entity.ID, "restore")) }>
 										<button type="submit">Restore</button>
 									</form>
 								} else {
-									<form method="post" action={ templ.URL("/entities/" + intString(data.Entity.ID) + "/archive") }>
+									<form method="post" action={ templ.URL(data.EntityActionPath(data.Entity.ID, "archive")) }>
 										<button class="menu-danger" type="submit">Archive</button>
 									</form>
 								}
@@ -2005,6 +2202,7 @@ templ EntityDetailPage(data EntityDetailPageData) {
 						</div>
 					</details>
 				</div>
+				}
 			</div>
 			if data.Archived {
 				if data.Type == "session" {
@@ -2039,30 +2237,32 @@ templ EntityDetailPage(data EntityDetailPageData) {
 						</div>
 					}
 				}
-				<div class="section backlinks-section">
-					<h2>Connections:</h2>
-					if len(data.BacklinkGroups) == 0 {
-						<p>No links yet.</p>
-					} else {
-						<div class="backlink-groups">
-							for _, group := range data.BacklinkGroups {
-								<section class="backlink-group">
-									<h3 class="backlink-type">{ group.TypeName }</h3>
-									<ul class="backlink-list">
-										for _, backlink := range group.Backlinks {
-											<li>
-												<a href={ templ.URL(backlink.URL) }>{ backlink.Name }</a>
-												if backlink.Archived {
-													<span class="backlink-archived">archived</span>
-												}
-											</li>
-										}
-									</ul>
-								</section>
-							}
-						</div>
-					}
-				</div>
+				if data.ShowBacklinks {
+					<div class="section backlinks-section">
+						<h2>Connections:</h2>
+						if len(data.BacklinkGroups) == 0 {
+							<p>No links yet.</p>
+						} else {
+							<div class="backlink-groups">
+								for _, group := range data.BacklinkGroups {
+									<section class="backlink-group">
+										<h3 class="backlink-type">{ group.TypeName }</h3>
+										<ul class="backlink-list">
+											for _, backlink := range group.Backlinks {
+												<li>
+													<a href={ templ.URL(backlink.URL) }>{ backlink.Name }</a>
+													if backlink.Archived {
+														<span class="backlink-archived">archived</span>
+													}
+												</li>
+											}
+										</ul>
+									</section>
+								}
+							</div>
+						}
+					</div>
+				}
 			</div>
 		</article>
 	}
@@ -2125,11 +2325,12 @@ templ EntityFormPage(data EntityFormPageData) {
 				</div>
 				if !data.IsNew {
 					<div class="actions">
+						<button type="submit" form="entity_form">{ data.SubmitLabel }</button>
 						<a class="button secondary" href={ templ.URL(data.CancelURL) }>{ data.CancelLabel }</a>
 					</div>
 				}
 			</div>
-			<form class="form document-form" method="post" action={ templ.URL(data.Action) } enctype="multipart/form-data">
+			<form id="entity_form" class="form document-form" method="post" action={ templ.URL(data.Action) } enctype="multipart/form-data" data-entity-form>
 				if data.Error != "" {
 					<div class="error">{ data.Error }</div>
 				}
@@ -2156,7 +2357,10 @@ templ EntityFormPage(data EntityFormPageData) {
 					for _, section := range data.Sections {
 						if section.ID == "identity" {
 							<div class="section">
-								<label class="form-section-label" for={ section.FieldName }>{ section.Label }</label>
+								<div class="section-edit-head">
+									<label class="form-section-label" for={ section.FieldName }>{ section.Label }</label>
+									@VisibilityToggle(section.Visibility)
+								</div>
 								<textarea id={ section.FieldName } name={ section.FieldName } rows={ intString(int64(section.Rows)) } placeholder={ section.Placeholder } required?={ section.Required }>{ section.Value }</textarea>
 							</div>
 						}
@@ -2164,7 +2368,10 @@ templ EntityFormPage(data EntityFormPageData) {
 				} else {
 					for _, section := range data.Sections {
 						<div class="section">
-							<label class="form-section-label" for={ section.FieldName }>{ section.Label }</label>
+							<div class="section-edit-head">
+								<label class="form-section-label" for={ section.FieldName }>{ section.Label }</label>
+								@VisibilityToggle(section.Visibility)
+							</div>
 							<textarea id={ section.FieldName } name={ section.FieldName } rows={ intString(int64(section.Rows)) } placeholder={ section.Placeholder } required?={ section.Required }>{ section.Value }</textarea>
 						</div>
 					}
@@ -2215,6 +2422,7 @@ templ FormFieldControl(field FormField) {
 				<label class="check">
 					<input id={ field.Name } type="checkbox" name={ field.Name } checked?={ field.Checked }/>
 				</label>
+				@VisibilityToggle(field.Visibility)
 			</dd>
 		</div>
 	} else if field.Kind == "select" {
@@ -2232,6 +2440,7 @@ templ FormFieldControl(field FormField) {
 					</select>
 					<span class="select-chevron" aria-hidden="true">▾</span>
 				</span>
+				@VisibilityToggle(field.Visibility)
 			</dd>
 		</div>
 	} else {
@@ -2239,7 +2448,20 @@ templ FormFieldControl(field FormField) {
 			<dt><label for={ field.Name }>{ field.Label }</label></dt>
 			<dd>
 				<input id={ field.Name } name={ field.Name } type={ field.Kind } value={ field.Value } required?={ field.Required } readonly?={ field.ReadOnly } aria-readonly?={ field.ReadOnly }/>
+				@VisibilityToggle(field.Visibility)
 			</dd>
 		</div>
+	}
+}
+
+templ VisibilityToggle(control VisibilityControl) {
+	if control.Name != "" {
+		<span class="visibility-toggle-wrap" data-player-visible-toggle>
+			<input type="hidden" name={ control.PresentName } value="1"/>
+			<label class="visibility-toggle">
+				<input type="checkbox" name={ control.Name } checked?={ control.Checked }/>
+				<span>Player visible</span>
+			</label>
+		</span>
 	}
 }

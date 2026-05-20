@@ -13,6 +13,7 @@ type Backend interface {
 	CreateCampaign(context.Context, CampaignInput) (Campaign, error)
 	GetCampaign(context.Context) (Campaign, error)
 	UpdateCampaign(context.Context, CampaignUpdateInput) (Campaign, error)
+	SetCampaignShareToken(context.Context, string) (Campaign, error)
 	SetActiveSession(context.Context, int64) (Campaign, error)
 	CreateEntity(context.Context, EntityInput) (Entity, error)
 	GetEntity(context.Context, int64) (Entity, error)

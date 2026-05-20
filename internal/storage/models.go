@@ -29,9 +29,8 @@ const (
 type Visibility string
 
 const (
-	VisibilityDMOnly        Visibility = "dm_only"
-	VisibilityPartialPublic Visibility = "partial_public"
-	VisibilityPublic        Visibility = "public"
+	VisibilityDMOnly Visibility = "dm_only"
+	VisibilityPublic Visibility = "public"
 )
 
 type Confidence string
@@ -111,6 +110,7 @@ type Campaign struct {
 	Premise         string
 	SchemaVersion   int
 	ImageHash       string
+	ShareToken      string
 	ActiveSessionID int64
 	CreatedAt       time.Time
 }
@@ -177,6 +177,7 @@ type CampaignInput struct {
 	System        string
 	Premise       string
 	SchemaVersion int
+	ShareToken    string
 }
 
 type CampaignUpdateInput struct {

@@ -79,8 +79,14 @@ type EntityType struct {
 	Sections             []string                `yaml:"sections"`
 	RequiredSections     []string                `yaml:"required_sections,omitempty"`
 	StructuredFields     []StructuredField       `yaml:"structured_fields,omitempty"`
+	VisibilityDefaults   VisibilityDefaults      `yaml:"visibility_defaults,omitempty"`
 	StatusVocabulary     string                  `yaml:"status_vocabulary,omitempty"`
 	RelationshipsAllowed []RelationshipAllowance `yaml:"relationships_allowed,omitempty"`
+}
+
+type VisibilityDefaults struct {
+	Sections map[string]string `yaml:"sections,omitempty"`
+	Fields   map[string]string `yaml:"fields,omitempty"`
 }
 
 type StructuredField struct {

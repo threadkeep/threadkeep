@@ -47,6 +47,7 @@ type entityTypeOverride struct {
 	FolderAliases        []string                `yaml:"folder_aliases"`
 	IndexColumns         []string                `yaml:"index_columns"`
 	PrimarySection       *string                 `yaml:"primary_section"`
+	VisibilityDefaults   *VisibilityDefaults     `yaml:"visibility_defaults"`
 	StatusVocabulary     *string                 `yaml:"status_vocabulary"`
 	DisplayName          *string                 `yaml:"display_name"`
 	RelationshipsAllowed []RelationshipAllowance `yaml:"relationships_allowed"`
@@ -165,6 +166,9 @@ func applyEntityTypeCustomization(effective *Schema, path string, data []byte) (
 		if override.PrimarySection != nil {
 			def.PrimarySection = strings.TrimSpace(*override.PrimarySection)
 		}
+		if override.VisibilityDefaults != nil {
+			def.VisibilityDefaults = mergeVisibilityDefaults(def.VisibilityDefaults, *override.VisibilityDefaults)
+		}
 		if override.StatusVocabulary != nil {
 			def.StatusVocabulary = strings.TrimSpace(*override.StatusVocabulary)
 		}
@@ -188,6 +192,26 @@ func applyEntityTypeCustomization(effective *Schema, path string, data []byte) (
 		effective.EntityTypes[id] = def
 	}
 	return warnings, nil
+}
+
+func mergeVisibilityDefaults(base VisibilityDefaults, override VisibilityDefaults) VisibilityDefaults {
+	if len(override.Sections) > 0 {
+		if base.Sections == nil {
+			base.Sections = make(map[string]string, len(override.Sections))
+		}
+		for key, value := range override.Sections {
+			base.Sections[strings.TrimSpace(key)] = strings.TrimSpace(value)
+		}
+	}
+	if len(override.Fields) > 0 {
+		if base.Fields == nil {
+			base.Fields = make(map[string]string, len(override.Fields))
+		}
+		for key, value := range override.Fields {
+			base.Fields[strings.TrimSpace(key)] = strings.TrimSpace(value)
+		}
+	}
+	return base
 }
 
 func applyRelationshipCustomization(effective *Schema, path string, data []byte) ([]Diagnostic, error) {

@@ -79,6 +79,9 @@ func TestCreateCampaignSeedsInitialManualSession(t *testing.T) {
 	if campaign.Premise != "A low-magic inheritance campaign." {
 		t.Fatalf("campaign premise = %q", campaign.Premise)
 	}
+	if len(campaign.ShareToken) < 32 {
+		t.Fatalf("campaign share token = %q, want generated token", campaign.ShareToken)
+	}
 
 	updated, err := store.UpdateCampaign(ctx, CampaignUpdateInput{
 		Name:    "The Veshren Inheritance Revised",
@@ -90,6 +93,21 @@ func TestCreateCampaignSeedsInitialManualSession(t *testing.T) {
 	}
 	if updated.Name != "The Veshren Inheritance Revised" || updated.System != "Pathfinder 2e" || updated.Premise != "A revised campaign." {
 		t.Fatalf("updated campaign = %#v", updated)
+	}
+	if updated.ShareToken != campaign.ShareToken {
+		t.Fatalf("update campaign changed share token: got %q, want %q", updated.ShareToken, campaign.ShareToken)
+	}
+
+	rotatedToken, err := NewCampaignShareToken()
+	if err != nil {
+		t.Fatalf("generate rotated token: %v", err)
+	}
+	rotated, err := store.SetCampaignShareToken(ctx, rotatedToken)
+	if err != nil {
+		t.Fatalf("set campaign share token: %v", err)
+	}
+	if rotated.ShareToken != rotatedToken || rotated.ShareToken == campaign.ShareToken {
+		t.Fatalf("rotated share token = %q, previous %q", rotated.ShareToken, campaign.ShareToken)
 	}
 
 	sessions, err := store.ListEntities(ctx, EntityFilter{Type: EntityTypeSession})
@@ -1005,7 +1023,7 @@ func TestUpdateAndDeprecateRelationshipRecordProvenance(t *testing.T) {
 		Type:                "associate_of",
 		Qualifier:           []byte(`{"note":"Mira vouches for him"}`),
 		Confidence:          ConfidenceSuspected,
-		Visibility:          VisibilityPartialPublic,
+		Visibility:          VisibilityPublic,
 		ModifiedInSessionID: playSession.ID,
 	})
 	if err != nil {
@@ -1017,7 +1035,6 @@ func TestUpdateAndDeprecateRelationshipRecordProvenance(t *testing.T) {
 	if updated.LastModifiedInSessionID != playSession.ID {
 		t.Fatalf("relationship last modified session = %d, want %d", updated.LastModifiedInSessionID, playSession.ID)
 	}
-
 	var modifiedCount int
 	if err := store.db.QueryRowContext(ctx, `
 		SELECT COUNT(*)
@@ -1078,6 +1095,42 @@ func TestUpdateAndDeprecateRelationshipRecordProvenance(t *testing.T) {
 
 	if err := store.DeprecateRelationship(ctx, relationship.ID, playSession.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("deprecate already-deprecated relationship err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestRelationshipRejectsInvalidVisibility(t *testing.T) {
+	ctx, store := openMigratedSQLite(t)
+	initialSession := createCampaignAndInitialSession(t, ctx, store)
+
+	status := "alive"
+	mira, err := store.CreateEntity(ctx, EntityInput{
+		Type:               EntityTypeNPC,
+		Name:               "Mira Tannen",
+		Status:             &status,
+		CreatedInSessionID: initialSession.ID,
+	})
+	if err != nil {
+		t.Fatalf("create mira: %v", err)
+	}
+	pell, err := store.CreateEntity(ctx, EntityInput{
+		Type:               EntityTypeNPC,
+		Name:               "Pell Tannen",
+		Status:             &status,
+		CreatedInSessionID: initialSession.ID,
+	})
+	if err != nil {
+		t.Fatalf("create pell: %v", err)
+	}
+
+	_, err = store.CreateRelationship(ctx, RelationshipInput{
+		FromID:             pell.ID,
+		ToID:               mira.ID,
+		Type:               "family_of",
+		Visibility:         Visibility("party_only"),
+		CreatedInSessionID: initialSession.ID,
+	})
+	if err == nil || !strings.Contains(err.Error(), "not valid") {
+		t.Fatalf("create invalid visibility err = %v, want not valid", err)
 	}
 }
 

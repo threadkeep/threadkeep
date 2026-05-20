@@ -30,6 +30,20 @@ func TestLoadDefaultSchema(t *testing.T) {
 	if got := effective.EntityTypes["plot_thread"].PrimarySection; got != "summary" {
 		t.Fatalf("plot thread primary section = %q, want summary", got)
 	}
+	for _, entityType := range []string{"npc", "pc", "location", "faction", "item", "plot_thread", "session", "lore_concept"} {
+		if !containsField(effective.EntityTypes[entityType].StructuredFields, "visibility", "visibility") {
+			t.Fatalf("%s structured fields should include visibility", entityType)
+		}
+	}
+	if got := effective.EntityTypes["npc"].VisibilityDefaults.Sections["identity"]; got != "public" {
+		t.Fatalf("npc identity visibility = %q, want public", got)
+	}
+	if got := effective.EntityTypes["npc"].VisibilityDefaults.Sections["dm_notes"]; got != "dm_only" {
+		t.Fatalf("npc dm_notes visibility = %q, want dm_only", got)
+	}
+	if got := effective.EntityTypes["session"].VisibilityDefaults.Sections["raw_notes"]; got != "dm_only" {
+		t.Fatalf("session raw_notes visibility = %q, want dm_only", got)
+	}
 	if err := effective.ValidateEntityStatus("npc", strPtr("alive")); err != nil {
 		t.Fatalf("validate npc status: %v", err)
 	}
@@ -73,6 +87,11 @@ entity_types:
     add_sections: [noble_titles]
     index_columns: [name, noble_title, status]
     primary_section: noble_titles
+    visibility_defaults:
+      sections:
+        noble_titles: public
+      fields:
+        noble_title: public
     add_fields:
       - name: noble_title
         type: string
@@ -135,6 +154,12 @@ tone:
 	if got := loaded.Schema.EntityTypes["npc"].PrimarySection; got != "noble_titles" {
 		t.Fatalf("custom npc primary section = %q, want noble_titles", got)
 	}
+	if got := loaded.Schema.EntityTypes["npc"].VisibilityDefaults.Sections["noble_titles"]; got != "public" {
+		t.Fatalf("custom npc noble_titles visibility = %q, want public", got)
+	}
+	if got := loaded.Schema.EntityTypes["npc"].VisibilityDefaults.Fields["noble_title"]; got != "public" {
+		t.Fatalf("custom npc noble_title field visibility = %q, want public", got)
+	}
 	if got := strings.Join(loaded.Schema.EntityTypes["deity"].IndexColumns, ","); got != "name,status,domains" {
 		t.Fatalf("custom deity index columns = %q", got)
 	}
@@ -172,6 +197,21 @@ func TestSchemaRejectsInvalidPrimarySection(t *testing.T) {
 	err = effective.Validate()
 	if err == nil || !strings.Contains(err.Error(), `unknown primary section "rumors"`) {
 		t.Fatalf("validate err = %v, want unknown primary section", err)
+	}
+}
+
+func TestSchemaRejectsInvalidVisibilityDefault(t *testing.T) {
+	effective, err := LoadDefault()
+	if err != nil {
+		t.Fatalf("load default: %v", err)
+	}
+	npc := effective.EntityTypes["npc"]
+	npc.VisibilityDefaults.Sections["identity"] = "party_only"
+	effective.EntityTypes["npc"] = npc
+
+	err = effective.Validate()
+	if err == nil || !strings.Contains(err.Error(), `invalid visibility "party_only"`) {
+		t.Fatalf("validate err = %v, want invalid visibility", err)
 	}
 }
 
@@ -244,6 +284,15 @@ func strPtr(value string) *string {
 func contains(values []string, want string) bool {
 	for _, value := range values {
 		if value == want {
+			return true
+		}
+	}
+	return false
+}
+
+func containsField(fields []StructuredField, name string, fieldType string) bool {
+	for _, field := range fields {
+		if field.Name == name && field.Type == fieldType {
 			return true
 		}
 	}

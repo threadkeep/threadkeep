@@ -30,6 +30,22 @@ entity_types:
     sections: [identity, appearance, voice_notes, current_state, relationships, session_history, knowledge_state, dm_notes]
     required_sections: [identity]
     status_vocabulary: npc.status
+    visibility_defaults:
+      sections:
+        identity: public
+        appearance: public
+        voice_notes: dm_only
+        current_state: dm_only
+        relationships: public
+        session_history: public
+        knowledge_state: dm_only
+        dm_notes: dm_only
+      fields:
+        status: public
+        name_known: dm_only
+        current_location: public
+        current_allegiance: dm_only
+        visibility: dm_only
     structured_fields:
       - name: status
         type: status
@@ -50,6 +66,17 @@ entity_types:
     sections: [identity, knowledge_state, relationships, character_notes, session_history]
     required_sections: [identity, knowledge_state]
     status_vocabulary: pc.status
+    visibility_defaults:
+      sections:
+        identity: public
+        knowledge_state: dm_only
+        relationships: public
+        character_notes: public
+        session_history: public
+      fields:
+        player: dm_only
+        class_or_role: public
+        visibility: dm_only
     structured_fields:
       - name: player
         type: string
@@ -66,6 +93,19 @@ entity_types:
     sections: [identity, description, current_state, history, relationships, dm_notes]
     required_sections: [identity]
     status_vocabulary: location.status
+    visibility_defaults:
+      sections:
+        identity: public
+        description: public
+        current_state: public
+        history: public
+        relationships: public
+        dm_notes: dm_only
+      fields:
+        parent_location: public
+        status: public
+        location_type: public
+        visibility: dm_only
     structured_fields:
       - name: parent_location
         type: ref:location
@@ -73,6 +113,8 @@ entity_types:
         type: status
       - name: location_type
         type: string
+      - name: visibility
+        type: visibility
 
   faction:
     display_name: Faction
@@ -82,6 +124,19 @@ entity_types:
     sections: [identity, goals, structure, relationships, history, dm_notes]
     required_sections: [identity, goals]
     status_vocabulary: faction.status
+    visibility_defaults:
+      sections:
+        identity: public
+        goals: dm_only
+        structure: public
+        relationships: public
+        history: public
+        dm_notes: dm_only
+      fields:
+        faction_type: public
+        leader: public
+        status: public
+        visibility: dm_only
     structured_fields:
       - name: faction_type
         type: string
@@ -89,6 +144,8 @@ entity_types:
         type: ref:npc
       - name: status
         type: status
+      - name: visibility
+        type: visibility
 
   item:
     display_name: Item
@@ -98,6 +155,18 @@ entity_types:
     sections: [identity, properties, custodial_history, history, dm_notes]
     required_sections: [identity]
     status_vocabulary: item.status
+    visibility_defaults:
+      sections:
+        identity: public
+        properties: public
+        custodial_history: public
+        history: public
+        dm_notes: dm_only
+      fields:
+        current_custodian: public
+        significance: dm_only
+        status: public
+        visibility: dm_only
     structured_fields:
       - name: current_custodian
         type: ref:npc|pc
@@ -105,6 +174,8 @@ entity_types:
         type: enum:trivial|low|medium|high|central
       - name: status
         type: status
+      - name: visibility
+        type: visibility
 
   plot_thread:
     display_name: Plot Thread
@@ -114,11 +185,25 @@ entity_types:
     sections: [summary, stakes, events, open_questions, involved_entities, dm_notes]
     required_sections: [summary]
     status_vocabulary: plot_thread.status
+    visibility_defaults:
+      sections:
+        summary: public
+        stakes: dm_only
+        events: public
+        open_questions: dm_only
+        involved_entities: public
+        dm_notes: dm_only
+      fields:
+        status: public
+        priority: dm_only
+        visibility: dm_only
     structured_fields:
       - name: status
         type: status
       - name: priority
         type: enum:low|medium|high
+      - name: visibility
+        type: visibility
 
   session:
     display_name: Session
@@ -128,6 +213,22 @@ entity_types:
     sections: [identity, dm_notes, raw_notes, summary, player_recap, participants, key_events, unresolved, affected_entities]
     required_sections: [identity]
     status_vocabulary: session.status
+    visibility_defaults:
+      sections:
+        identity: public
+        dm_notes: dm_only
+        raw_notes: dm_only
+        summary: dm_only
+        player_recap: public
+        participants: public
+        key_events: public
+        unresolved: dm_only
+        affected_entities: dm_only
+      fields:
+        number: public
+        real_date: public
+        in_world_date: public
+        visibility: dm_only
     structured_fields:
       - name: number
         type: integer
@@ -135,6 +236,8 @@ entity_types:
         type: date
       - name: in_world_date
         type: string
+      - name: visibility
+        type: visibility
 
   lore_concept:
     display_name: Lore Concept
@@ -144,11 +247,25 @@ entity_types:
     sections: [identity, description, established_via, related_entities, dm_notes, player_facing]
     required_sections: [identity]
     status_vocabulary: lore_concept.status
+    visibility_defaults:
+      sections:
+        identity: public
+        description: public
+        established_via: public
+        related_entities: public
+        dm_notes: dm_only
+        player_facing: public
+      fields:
+        category: public
+        status: public
+        visibility: dm_only
     structured_fields:
       - name: category
         type: enum:cosmology|magic_system|history|prophecy|religion|peoples|geography
       - name: status
         type: status
+      - name: visibility
+        type: visibility
 
 relationship_types:
   - name: ally_of

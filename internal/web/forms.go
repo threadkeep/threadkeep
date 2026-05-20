@@ -14,14 +14,15 @@ import (
 )
 
 type entityFormInput struct {
-	Type              storage.EntityType
-	Name              string
-	NameKnown         bool
-	Status            *string
-	CurrentLocationID *int64
-	ParentID          *int64
-	Sections          map[string]string
-	StructuredFields  map[string]any
+	Type                storage.EntityType
+	Name                string
+	NameKnown           bool
+	Status              *string
+	CurrentLocationID   *int64
+	ParentID            *int64
+	Sections            map[string]string
+	StructuredFields    map[string]any
+	VisibilityOverrides visibilityOverrides
 }
 
 func (a *App) parseEntityForm(r *http.Request, entityType storage.EntityType, existing *storage.Entity) (entityFormInput, error) {
@@ -89,7 +90,7 @@ func (a *App) parseEntityForm(r *http.Request, entityType storage.EntityType, ex
 			input.StructuredFields[field.Name] = r.FormValue("field_"+field.Name) == "on"
 		case field.Type == "visibility":
 			if raw == "" {
-				raw = string(storage.VisibilityDMOnly)
+				raw = string(defaultEntityVisibility(entityType))
 			}
 			if !isVisibilityValue(raw) {
 				return entityFormInput{}, fmt.Errorf("%s is invalid", displayLabel(field.Name))
@@ -137,8 +138,85 @@ func (a *App) parseEntityForm(r *http.Request, entityType storage.EntityType, ex
 			return entityFormInput{}, fmt.Errorf("%s is required", displayLabel(section))
 		}
 	}
+	if pageVisibility, ok := selectedPageVisibility(input, def); ok && pageVisibility == storage.VisibilityDMOnly {
+		if existing != nil {
+			input.VisibilityOverrides = cloneVisibilityOverrides(parseEntityContent(existing.Content).VisibilityOverrides)
+		}
+	} else {
+		input.VisibilityOverrides = a.parseVisibilityOverrides(r, entityType, def, existing)
+	}
 
 	return input, nil
+}
+
+func selectedPageVisibility(input entityFormInput, def schemapkg.EntityType) (storage.Visibility, bool) {
+	for _, field := range def.StructuredFields {
+		if field.Name != "visibility" || field.Type != "visibility" {
+			continue
+		}
+		value := strings.TrimSpace(formValue(input.StructuredFields[field.Name]))
+		if value == string(storage.VisibilityPublic) {
+			return storage.VisibilityPublic, true
+		}
+		return storage.VisibilityDMOnly, true
+	}
+	return "", false
+}
+
+func (a *App) parseVisibilityOverrides(r *http.Request, entityType storage.EntityType, def schemapkg.EntityType, existing *storage.Entity) visibilityOverrides {
+	overrides := visibilityOverrides{}
+	if existing != nil {
+		overrides = cloneVisibilityOverrides(parseEntityContent(existing.Content).VisibilityOverrides)
+	}
+	if _, ok := a.schema.StatusVocabularyForEntity(string(entityType)); ok && !hasStructuredField(def, "status") {
+		a.applyFieldVisibilityOverrideFromForm(r, &overrides, entityType, "status")
+	}
+	for _, field := range def.StructuredFields {
+		if !fieldSupportsVisibilityOverride(field) {
+			continue
+		}
+		a.applyFieldVisibilityOverrideFromForm(r, &overrides, entityType, field.Name)
+	}
+	for _, section := range def.Sections {
+		a.applySectionVisibilityOverrideFromForm(r, &overrides, entityType, section)
+	}
+	return sanitizeVisibilityOverrides(overrides)
+}
+
+func (a *App) applyFieldVisibilityOverrideFromForm(r *http.Request, overrides *visibilityOverrides, entityType storage.EntityType, field string) {
+	if r.FormValue(visibilityPresentInputName("field", field)) == "" {
+		return
+	}
+	desired := visibilityFromCheckbox(r.FormValue(visibilityInputName("field", field)))
+	setVisibilityOverride(&overrides.Fields, field, desired, a.defaultFieldVisibility(entityType, field))
+}
+
+func (a *App) applySectionVisibilityOverrideFromForm(r *http.Request, overrides *visibilityOverrides, entityType storage.EntityType, section string) {
+	if r.FormValue(visibilityPresentInputName("section", section)) == "" {
+		return
+	}
+	desired := visibilityFromCheckbox(r.FormValue(visibilityInputName("section", section)))
+	setVisibilityOverride(&overrides.Sections, section, desired, a.defaultSectionVisibility(entityType, section))
+}
+
+func visibilityFromCheckbox(value string) storage.Visibility {
+	if value == "on" {
+		return storage.VisibilityPublic
+	}
+	return storage.VisibilityDMOnly
+}
+
+func setVisibilityOverride(values *map[string]string, id string, desired storage.Visibility, defaultValue storage.Visibility) {
+	if desired == defaultValue {
+		if *values != nil {
+			delete(*values, id)
+		}
+		return
+	}
+	if *values == nil {
+		*values = make(map[string]string)
+	}
+	(*values)[id] = string(desired)
 }
 
 func preserveExistingSessionNumber(structuredFields map[string]any, existing storage.Entity) {
@@ -182,7 +260,7 @@ func (a *App) entityFormData(ctx context.Context, campaign storage.Campaign, ent
 		TypeID:      string(entityType),
 		TypeName:    a.entityTypeName(entityType),
 		Fields:      a.formFields(def, entityType, entity, allEntities),
-		Sections:    formSections(def, entity),
+		Sections:    a.formSections(entityType, def, entity),
 		IsSession:   entityType == storage.EntityTypeSession,
 	}
 	if entityType == storage.EntityTypeSession {
@@ -216,13 +294,14 @@ func (a *App) formFields(def schemapkg.EntityType, entityType storage.EntityType
 
 func (a *App) formField(field schemapkg.StructuredField, entityType storage.EntityType, entity *storage.Entity, content entityContent, allEntities []storage.Entity) FormField {
 	formField := FormField{
-		Name:      "field_" + field.Name,
-		Label:     displayLabel(field.Name),
-		Kind:      fieldKind(field),
-		FieldType: field.Type,
-		Required:  field.Name == "status" && field.Type == "status",
-		Promoted:  isPromotedField(field),
-		Options:   a.fieldOptions(field, allEntities),
+		Name:       "field_" + field.Name,
+		Label:      displayLabel(field.Name),
+		Kind:       fieldKind(field),
+		FieldType:  field.Type,
+		Required:   field.Name == "status" && field.Type == "status",
+		Promoted:   isPromotedField(field),
+		Options:    a.fieldOptions(field, allEntities),
+		Visibility: a.fieldVisibilityControl(entityType, field, content.VisibilityOverrides),
 	}
 	if field.Name == "status" && field.Type == "status" {
 		formField.Options = statusOptions(a.schema, string(entityType))
@@ -254,9 +333,11 @@ func (a *App) formField(field schemapkg.StructuredField, entityType storage.Enti
 			formField.Value = strconv.FormatInt(*entity.ParentID, 10)
 		}
 	case field.Type == "visibility":
-		formField.Value = string(storage.VisibilityDMOnly)
+		formField.Value = string(defaultEntityVisibility(entityType))
 		if entity != nil {
-			formField.Value = formValue(content.StructuredFields[field.Name])
+			if value := formValue(content.StructuredFields[field.Name]); value != "" {
+				formField.Value = value
+			}
 		}
 	default:
 		value := content.StructuredFields[field.Name]
@@ -344,14 +425,22 @@ func (a *App) fieldOptions(field schemapkg.StructuredField, allEntities []storag
 func visibilityOptions() []FormOption {
 	return []FormOption{
 		{Value: string(storage.VisibilityDMOnly), Label: "DM Only"},
-		{Value: string(storage.VisibilityPartialPublic), Label: "Partial Public"},
 		{Value: string(storage.VisibilityPublic), Label: "Public"},
 	}
 }
 
 func isVisibilityValue(value string) bool {
-	switch storage.Visibility(value) {
-	case storage.VisibilityDMOnly, storage.VisibilityPartialPublic, storage.VisibilityPublic:
+	switch storage.Visibility(strings.TrimSpace(value)) {
+	case storage.VisibilityDMOnly, storage.VisibilityPublic:
+		return true
+	default:
+		return false
+	}
+}
+
+func isVisibilityOverrideValue(value string) bool {
+	switch storage.Visibility(strings.TrimSpace(value)) {
+	case storage.VisibilityDMOnly, storage.VisibilityPublic:
 		return true
 	default:
 		return false
@@ -429,6 +518,9 @@ func (a *App) renderEntityFormError(w http.ResponseWriter, r *http.Request, camp
 	data.IsNew = entity == nil
 	data.Name = strings.TrimSpace(r.FormValue("name"))
 	for i := range data.Fields {
+		if data.Fields[i].Visibility.Name != "" && r.FormValue(data.Fields[i].Visibility.PresentName) != "" {
+			data.Fields[i].Visibility.Checked = r.FormValue(data.Fields[i].Visibility.Name) == "on"
+		}
 		if data.Fields[i].ReadOnly {
 			continue
 		}
@@ -440,6 +532,9 @@ func (a *App) renderEntityFormError(w http.ResponseWriter, r *http.Request, camp
 	}
 	for i := range data.Sections {
 		data.Sections[i].Value = strings.TrimSpace(r.FormValue(data.Sections[i].FieldName))
+		if data.Sections[i].Visibility.Name != "" && r.FormValue(data.Sections[i].Visibility.PresentName) != "" {
+			data.Sections[i].Visibility.Checked = r.FormValue(data.Sections[i].Visibility.Name) == "on"
+		}
 	}
 	a.render(w, r, EntityFormPage(data))
 }
@@ -497,6 +592,27 @@ func (a *App) entityCounts(entities []storage.Entity) []EntityTypeCount {
 		})
 	}
 	return counts
+}
+
+func (a *App) nonZeroEntityCounts(entities []storage.Entity) []EntityTypeCount {
+	counts := a.entityCounts(entities)
+	filtered := make([]EntityTypeCount, 0, len(counts))
+	for _, count := range counts {
+		if count.Count == 0 {
+			continue
+		}
+		filtered = append(filtered, count)
+	}
+	return filtered
+}
+
+func defaultEntityVisibility(entityType storage.EntityType) storage.Visibility {
+	switch entityType {
+	case storage.EntityTypePC, storage.EntityTypeSession:
+		return storage.VisibilityPublic
+	default:
+		return storage.VisibilityDMOnly
+	}
 }
 
 func (a *App) pageData(ctx context.Context, title string) PageData {

@@ -48,9 +48,26 @@ func (s *SQLite) UpdateCampaign(ctx context.Context, input CampaignUpdateInput) 
 	return campaign, nil
 }
 
+func (s *SQLite) SetCampaignShareToken(ctx context.Context, token string) (Campaign, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Campaign{}, fmt.Errorf("begin set campaign share token: %w", err)
+	}
+	defer tx.Rollback()
+
+	campaign, err := setCampaignShareTokenTx(ctx, tx, token)
+	if err != nil {
+		return Campaign{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Campaign{}, fmt.Errorf("commit set campaign share token: %w", err)
+	}
+	return campaign, nil
+}
+
 func getCampaignTx(ctx context.Context, q queryer) (Campaign, error) {
 	campaign, err := scanCampaign(q.QueryRowContext(ctx, `
-		SELECT id, name, system, premise, schema_version, image_hash, active_session_id, created_at
+		SELECT id, name, system, premise, schema_version, image_hash, share_token, active_session_id, created_at
 		FROM campaign
 		WHERE id = ?;
 	`, singleCampaignID))
@@ -213,10 +230,21 @@ func createCampaignTx(ctx context.Context, tx *sql.Tx, effective schemaForValida
 	}
 
 	createdAt := nowString()
+	shareToken := strings.TrimSpace(input.ShareToken)
+	if shareToken == "" {
+		var err error
+		shareToken, err = NewCampaignShareToken()
+		if err != nil {
+			return Campaign{}, err
+		}
+	}
+	if err := validateCampaignShareToken(shareToken); err != nil {
+		return Campaign{}, err
+	}
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO campaign (id, name, system, premise, schema_version, created_at)
-		VALUES (?, ?, ?, ?, ?, ?);
-	`, singleCampaignID, input.Name, input.System, input.Premise, input.SchemaVersion, createdAt); err != nil {
+		INSERT INTO campaign (id, name, system, premise, schema_version, share_token, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?);
+	`, singleCampaignID, input.Name, input.System, input.Premise, input.SchemaVersion, shareToken, createdAt); err != nil {
 		return Campaign{}, fmt.Errorf("insert campaign: %w", err)
 	}
 
@@ -249,7 +277,7 @@ func createCampaignTx(ctx context.Context, tx *sql.Tx, effective schemaForValida
 	}
 
 	campaign, err := scanCampaign(tx.QueryRowContext(ctx, `
-		SELECT id, name, system, premise, schema_version, image_hash, active_session_id, created_at
+		SELECT id, name, system, premise, schema_version, image_hash, share_token, active_session_id, created_at
 		FROM campaign
 		WHERE id = 1;
 	`))
@@ -257,6 +285,29 @@ func createCampaignTx(ctx context.Context, tx *sql.Tx, effective schemaForValida
 		return Campaign{}, fmt.Errorf("read inserted campaign: %w", err)
 	}
 	return campaign, nil
+}
+
+func setCampaignShareTokenTx(ctx context.Context, tx *sql.Tx, token string) (Campaign, error) {
+	token = strings.TrimSpace(token)
+	if err := validateCampaignShareToken(token); err != nil {
+		return Campaign{}, err
+	}
+	result, err := tx.ExecContext(ctx, `
+		UPDATE campaign
+		SET share_token = ?
+		WHERE id = ?;
+	`, token, singleCampaignID)
+	if err != nil {
+		return Campaign{}, fmt.Errorf("set campaign share token: %w", err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return Campaign{}, fmt.Errorf("campaign share token rows affected: %w", err)
+	}
+	if affected == 0 {
+		return Campaign{}, ErrNotFound
+	}
+	return getCampaignTx(ctx, tx)
 }
 
 func updateCampaignTx(ctx context.Context, tx *sql.Tx, input CampaignUpdateInput) (Campaign, error) {
@@ -587,9 +638,10 @@ func scanCampaign(row scanner) (Campaign, error) {
 	var campaign Campaign
 	var premise sql.NullString
 	var imageHash sql.NullString
+	var shareToken string
 	var activeSessionID sql.NullInt64
 	var createdAt string
-	if err := row.Scan(&campaign.ID, &campaign.Name, &campaign.System, &premise, &campaign.SchemaVersion, &imageHash, &activeSessionID, &createdAt); err != nil {
+	if err := row.Scan(&campaign.ID, &campaign.Name, &campaign.System, &premise, &campaign.SchemaVersion, &imageHash, &shareToken, &activeSessionID, &createdAt); err != nil {
 		return Campaign{}, err
 	}
 	if premise.Valid {
@@ -598,6 +650,7 @@ func scanCampaign(row scanner) (Campaign, error) {
 	if imageHash.Valid {
 		campaign.ImageHash = imageHash.String
 	}
+	campaign.ShareToken = shareToken
 	if activeSessionID.Valid {
 		campaign.ActiveSessionID = activeSessionID.Int64
 	}

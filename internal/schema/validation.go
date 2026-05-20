@@ -92,6 +92,14 @@ func (s Schema) Validate() error {
 		if def.PrimarySection != "" && !sections[def.PrimarySection] {
 			diagnostics = append(diagnostics, Diagnostic{Message: fmt.Sprintf("entity type %q uses unknown primary section %q", id, def.PrimarySection)})
 		}
+		for section, visibility := range def.VisibilityDefaults.Sections {
+			if !sections[section] {
+				diagnostics = append(diagnostics, Diagnostic{Message: fmt.Sprintf("entity type %q visibility default references unknown section %q", id, section)})
+			}
+			if !validVisibilityDefault(visibility) {
+				diagnostics = append(diagnostics, Diagnostic{Message: fmt.Sprintf("entity type %q section %q has invalid visibility %q", id, section, visibility)})
+			}
+		}
 		if def.StatusVocabulary != "" {
 			if _, ok := s.StatusVocabularies[def.StatusVocabulary]; !ok {
 				diagnostics = append(diagnostics, Diagnostic{Message: fmt.Sprintf("entity type %q references unknown status vocabulary %q", id, def.StatusVocabulary)})
@@ -110,6 +118,14 @@ func (s Schema) Validate() error {
 				diagnostics = append(diagnostics, Diagnostic{Message: fmt.Sprintf("entity type %q contains duplicate field %q", id, field.Name)})
 			}
 			fields[field.Name] = true
+		}
+		for field, visibility := range def.VisibilityDefaults.Fields {
+			if !fields[field] {
+				diagnostics = append(diagnostics, Diagnostic{Message: fmt.Sprintf("entity type %q visibility default references unknown field %q", id, field)})
+			}
+			if !validVisibilityDefault(visibility) {
+				diagnostics = append(diagnostics, Diagnostic{Message: fmt.Sprintf("entity type %q field %q has invalid visibility %q", id, field, visibility)})
+			}
 		}
 	}
 
@@ -154,6 +170,15 @@ func (s Schema) Validate() error {
 		return ValidationError{Diagnostics: diagnostics}
 	}
 	return nil
+}
+
+func validVisibilityDefault(value string) bool {
+	switch strings.TrimSpace(value) {
+	case "dm_only", "public":
+		return true
+	default:
+		return false
+	}
 }
 
 func (s Schema) validRelationshipEndpoint(endpoint string) bool {

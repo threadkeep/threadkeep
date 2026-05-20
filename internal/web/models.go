@@ -20,6 +20,8 @@ type PageData struct {
 	SearchQuery   string
 	ActiveSession ActiveSessionView
 	PreviewJSON   string
+	PublicView    bool
+	ShareBasePath string
 }
 
 type CreateLink struct {
@@ -34,6 +36,62 @@ type ActiveSessionView struct {
 	BadgeText  string
 	BadgeClass string
 	URL        string
+}
+
+func (d PageData) HomePath() string {
+	if d.ShareBasePath != "" {
+		return d.ShareBasePath
+	}
+	return "/wiki"
+}
+
+func (d PageData) SearchPath() string {
+	return d.withShareBase("/search")
+}
+
+func (d PageData) EntityIndexPath(typeID string) string {
+	return d.withShareBase("/entities/" + typeID)
+}
+
+func (d PageData) EntityPath(id int64) string {
+	return d.withShareBase("/entities/" + strconv.FormatInt(id, 10))
+}
+
+func (d PageData) EntityNewPath(typeID string) string {
+	return "/entities/" + typeID + "/new"
+}
+
+func (d PageData) EntityEditPath(id int64) string {
+	return "/entities/" + strconv.FormatInt(id, 10) + "/edit"
+}
+
+func (d PageData) EntityNotesPath(id int64) string {
+	return "/entities/" + strconv.FormatInt(id, 10) + "/notes"
+}
+
+func (d PageData) EntityActionPath(id int64, action string) string {
+	return "/entities/" + strconv.FormatInt(id, 10) + "/" + action
+}
+
+func (d PageData) ImageURL(hash string) string {
+	if hash == "" {
+		return ""
+	}
+	return d.withShareBase("/uploads/" + hash + ".jpg")
+}
+
+func (d PageData) ThumbURL(hash string) string {
+	if hash == "" {
+		return ""
+	}
+	return d.withShareBase("/uploads/" + hash + "-thumb.jpg")
+}
+
+func (d PageData) withShareBase(path string) string {
+	if d.ShareBasePath == "" {
+		return path
+	}
+	return strings.TrimRight(d.ShareBasePath, "/") + path
 }
 
 type OnboardingPageData struct {
@@ -61,6 +119,11 @@ type CampaignFormPageData struct {
 	Values   CampaignFormValues
 	ImageURL string
 	Error    string
+}
+
+type SettingsPageData struct {
+	PageData
+	ShareURL string
 }
 
 type CampaignFormValues struct {
@@ -165,6 +228,8 @@ type EntityDetailPageData struct {
 	IsActiveSession   bool
 	CanEdit           bool
 	CanArchiveRestore bool
+	ShowActions       bool
+	ShowBacklinks     bool
 }
 
 type SessionNotesPageData struct {
@@ -191,6 +256,7 @@ type SessionDetailView struct {
 	CanComplete  bool
 	CanArchive   bool
 	CanRestore   bool
+	ShowStatus   bool
 }
 
 type FieldView struct {
@@ -238,16 +304,17 @@ type EntityFormPageData struct {
 }
 
 type FormField struct {
-	Name      string
-	Label     string
-	Kind      string
-	Value     string
-	Checked   bool
-	Required  bool
-	ReadOnly  bool
-	Options   []FormOption
-	Promoted  bool
-	FieldType string
+	Name       string
+	Label      string
+	Kind       string
+	Value      string
+	Checked    bool
+	Required   bool
+	ReadOnly   bool
+	Options    []FormOption
+	Promoted   bool
+	FieldType  string
+	Visibility VisibilityControl
 }
 
 type FormOption struct {
@@ -263,14 +330,42 @@ type FormSection struct {
 	Placeholder string
 	Required    bool
 	Rows        int
+	Visibility  VisibilityControl
+}
+
+type VisibilityControl struct {
+	Name        string
+	PresentName string
+	Checked     bool
 }
 
 type entityContent struct {
-	Sections         map[string]any `json:"sections"`
-	StructuredFields map[string]any `json:"structured_fields"`
+	Sections            map[string]any       `json:"sections"`
+	StructuredFields    map[string]any       `json:"structured_fields"`
+	VisibilityOverrides *visibilityOverrides `json:"visibility_overrides,omitempty"`
+}
+
+type visibilityOverrides struct {
+	Sections map[string]string `json:"sections,omitempty"`
+	Fields   map[string]string `json:"fields,omitempty"`
 }
 
 var wikilinkPattern = regexp.MustCompile(`\[\[([^\]]+)\]\]`)
+
+type entityLinkIndex struct {
+	entities map[string]storage.Entity
+	page     PageData
+}
+
+func (l entityLinkIndex) lookup(name string) (storage.Entity, bool) {
+	entity, ok := l.entities[comparableName(name)]
+	return entity, ok
+}
+
+func (l entityLinkIndex) previewAnchorHTML(entity storage.Entity, label string) string {
+	id := strconv.FormatInt(entity.ID, 10)
+	return `<a data-wikilink-preview="` + id + `" href="` + html.EscapeString(l.page.EntityPath(entity.ID)) + `">` + html.EscapeString(label) + `</a>`
+}
 
 func parseEntityContent(raw json.RawMessage) entityContent {
 	content := entityContent{
@@ -292,7 +387,7 @@ func parseEntityContent(raw json.RawMessage) entityContent {
 	return content
 }
 
-func marshalEntityContent(sections map[string]string, structuredFields map[string]any) (json.RawMessage, error) {
+func marshalEntityContent(sections map[string]string, structuredFields map[string]any, overrideArgs ...visibilityOverrides) (json.RawMessage, error) {
 	content := entityContent{
 		Sections:         make(map[string]any, len(sections)),
 		StructuredFields: structuredFields,
@@ -303,11 +398,55 @@ func marshalEntityContent(sections map[string]string, structuredFields map[strin
 	if content.StructuredFields == nil {
 		content.StructuredFields = make(map[string]any)
 	}
+	if len(overrideArgs) > 0 {
+		overrides := sanitizeVisibilityOverrides(overrideArgs[0])
+		if !overrides.empty() {
+			content.VisibilityOverrides = &overrides
+		}
+	}
 	data, err := json.Marshal(content)
 	if err != nil {
 		return nil, err
 	}
 	return data, nil
+}
+
+func sanitizeVisibilityOverrides(overrides visibilityOverrides) visibilityOverrides {
+	clean := visibilityOverrides{}
+	for key, value := range overrides.Sections {
+		key = strings.TrimSpace(key)
+		value = strings.TrimSpace(value)
+		if key == "" || !isVisibilityOverrideValue(value) {
+			continue
+		}
+		if clean.Sections == nil {
+			clean.Sections = make(map[string]string)
+		}
+		clean.Sections[key] = value
+	}
+	for key, value := range overrides.Fields {
+		key = strings.TrimSpace(key)
+		value = strings.TrimSpace(value)
+		if key == "" || !isVisibilityOverrideValue(value) {
+			continue
+		}
+		if clean.Fields == nil {
+			clean.Fields = make(map[string]string)
+		}
+		clean.Fields[key] = value
+	}
+	return clean
+}
+
+func cloneVisibilityOverrides(overrides *visibilityOverrides) visibilityOverrides {
+	if overrides == nil {
+		return visibilityOverrides{}
+	}
+	return sanitizeVisibilityOverrides(*overrides)
+}
+
+func (o visibilityOverrides) empty() bool {
+	return len(o.Sections) == 0 && len(o.Fields) == 0
 }
 
 func updateEntityContentSection(raw json.RawMessage, sectionID string, value string) (json.RawMessage, error) {
@@ -316,13 +455,16 @@ func updateEntityContentSection(raw json.RawMessage, sectionID string, value str
 	return json.Marshal(content)
 }
 
-func sectionViews(def schemapkg.EntityType, entity storage.Entity, allEntities []storage.Entity) []SectionView {
+func (a *App) sectionViews(def schemapkg.EntityType, entity storage.Entity, allEntities []storage.Entity, page PageData) []SectionView {
 	content := parseEntityContent(entity.Content)
-	linkIndex := newLinkIndex(allEntities)
+	linkIndex := newLinkIndexForPage(allEntities, page)
 	known := make(map[string]bool, len(def.Sections))
 	views := make([]SectionView, 0, len(def.Sections)+len(content.Sections))
 	for _, id := range def.Sections {
 		known[id] = true
+		if page.PublicView && a.effectiveSectionVisibility(entity.Type, id, content.VisibilityOverrides) != storage.VisibilityPublic {
+			continue
+		}
 		text := sectionText(content.Sections[id])
 		views = append(views, SectionView{
 			ID:    id,
@@ -339,6 +481,9 @@ func sectionViews(def schemapkg.EntityType, entity storage.Entity, allEntities [
 	}
 	sort.Strings(extraIDs)
 	for _, id := range extraIDs {
+		if page.PublicView {
+			continue
+		}
 		text := sectionText(content.Sections[id])
 		views = append(views, SectionView{
 			ID:    id,
@@ -350,7 +495,7 @@ func sectionViews(def schemapkg.EntityType, entity storage.Entity, allEntities [
 	return views
 }
 
-func sessionDetailView(entity storage.Entity, campaign storage.Campaign, allEntities []storage.Entity) SessionDetailView {
+func (a *App) sessionDetailView(entity storage.Entity, campaign storage.Campaign, allEntities []storage.Entity, page PageData) SessionDetailView {
 	if entity.Type != storage.EntityTypeSession {
 		return SessionDetailView{}
 	}
@@ -382,7 +527,16 @@ func sessionDetailView(entity storage.Entity, campaign storage.Campaign, allEnti
 		CanComplete:  !isArchived && !isCompleted,
 		CanArchive:   !isArchived && isCompleted && campaign.ActiveSessionID != entity.ID,
 		CanRestore:   isArchived,
+		ShowStatus:   a.statusVisibleForPage(entity, page),
 	}
+}
+
+func (a *App) statusVisibleForPage(entity storage.Entity, page PageData) bool {
+	if !page.PublicView {
+		return true
+	}
+	content := parseEntityContent(entity.Content)
+	return a.effectiveFieldVisibility(entity.Type, "status", content.VisibilityOverrides) == storage.VisibilityPublic
 }
 
 func sessionStateBadge(status *string, archived bool) (string, string) {
@@ -441,7 +595,7 @@ func filterSessionSections(sections []SectionView) []SectionView {
 	return filtered
 }
 
-func (a *App) backlinkGroups(backlinks []storage.EntityBacklink) []BacklinkGroup {
+func (a *App) backlinkGroups(backlinks []storage.EntityBacklink, page PageData) []BacklinkGroup {
 	sorted := append([]storage.EntityBacklink(nil), backlinks...)
 	sort.SliceStable(sorted, func(i, j int) bool {
 		left := sorted[i]
@@ -466,7 +620,7 @@ func (a *App) backlinkGroups(backlinks []storage.EntityBacklink) []BacklinkGroup
 	for _, backlink := range sorted {
 		typeName := a.entityTypeName(backlink.SourceEntityType)
 		view := BacklinkView{
-			URL:      "/entities/" + strconv.FormatInt(backlink.SourceEntityID, 10),
+			URL:      page.EntityPath(backlink.SourceEntityID),
 			Name:     backlink.SourceEntityName,
 			Archived: backlink.SourceArchivedAt != nil,
 		}
@@ -502,26 +656,26 @@ func backlinkTypeRank(entityType storage.EntityType) int {
 	}
 }
 
-func (a *App) searchResultViews(results []storage.SearchResult, images map[int64]string) []SearchResultView {
+func (a *App) searchResultViews(results []storage.SearchResult, images map[int64]string, page PageData) []SearchResultView {
 	views := make([]SearchResultView, 0, len(results))
 	for _, result := range results {
 		views = append(views, SearchResultView{
-			URL:         "/entities/" + strconv.FormatInt(result.Entity.ID, 10),
+			URL:         page.EntityPath(result.Entity.ID),
 			Name:        result.Entity.Name,
 			TypeName:    a.entityTypeName(result.Entity.Type),
 			Status:      statusLabel(result.Entity.Status),
 			Archived:    result.Entity.ArchivedAt != nil,
 			SnippetHTML: renderSearchSnippet(result.Snippet),
-			ThumbURL:    thumbURL(images[result.Entity.ID]),
+			ThumbURL:    page.ThumbURL(images[result.Entity.ID]),
 		})
 	}
 	return views
 }
 
-func formSections(def schemapkg.EntityType, entity *storage.Entity) []FormSection {
-	values := make(map[string]any)
+func (a *App) formSections(entityType storage.EntityType, def schemapkg.EntityType, entity *storage.Entity) []FormSection {
+	content := entityContent{Sections: make(map[string]any)}
 	if entity != nil {
-		values = parseEntityContent(entity.Content).Sections
+		content = parseEntityContent(entity.Content)
 	}
 	required := make(map[string]bool, len(def.RequiredSections))
 	for _, id := range def.RequiredSections {
@@ -529,7 +683,7 @@ func formSections(def schemapkg.EntityType, entity *storage.Entity) []FormSectio
 	}
 	sections := make([]FormSection, 0, len(def.Sections))
 	for _, id := range def.Sections {
-		value := sectionText(values[id])
+		value := sectionText(content.Sections[id])
 		sections = append(sections, FormSection{
 			ID:          id,
 			Label:       displayLabel(id),
@@ -538,9 +692,98 @@ func formSections(def schemapkg.EntityType, entity *storage.Entity) []FormSectio
 			Placeholder: sectionPlaceholder(displayLabel(id)),
 			Required:    required[id],
 			Rows:        textareaRows(value),
+			Visibility:  a.sectionVisibilityControl(entityType, id, content.VisibilityOverrides),
 		})
 	}
 	return sections
+}
+
+func (a *App) sectionVisibilityControl(entityType storage.EntityType, section string, overrides *visibilityOverrides) VisibilityControl {
+	visibility := a.effectiveSectionVisibility(entityType, section, overrides)
+	return VisibilityControl{
+		Name:        visibilityInputName("section", section),
+		PresentName: visibilityPresentInputName("section", section),
+		Checked:     visibility == storage.VisibilityPublic,
+	}
+}
+
+func (a *App) fieldVisibilityControl(entityType storage.EntityType, field schemapkg.StructuredField, overrides *visibilityOverrides) VisibilityControl {
+	if !fieldSupportsVisibilityOverride(field) {
+		return VisibilityControl{}
+	}
+	visibility := a.effectiveFieldVisibility(entityType, field.Name, overrides)
+	return VisibilityControl{
+		Name:        visibilityInputName("field", field.Name),
+		PresentName: visibilityPresentInputName("field", field.Name),
+		Checked:     visibility == storage.VisibilityPublic,
+	}
+}
+
+func (a *App) effectiveSectionVisibility(entityType storage.EntityType, section string, overrides *visibilityOverrides) storage.Visibility {
+	if overrides != nil {
+		if value, ok := visibilityOverrideValue(overrides.Sections, section); ok {
+			return value
+		}
+	}
+	return a.defaultSectionVisibility(entityType, section)
+}
+
+func (a *App) effectiveFieldVisibility(entityType storage.EntityType, field string, overrides *visibilityOverrides) storage.Visibility {
+	if overrides != nil {
+		if value, ok := visibilityOverrideValue(overrides.Fields, field); ok {
+			return value
+		}
+	}
+	return a.defaultFieldVisibility(entityType, field)
+}
+
+func (a *App) defaultSectionVisibility(entityType storage.EntityType, section string) storage.Visibility {
+	if def, ok := a.schema.EntityTypes[string(entityType)]; ok {
+		return visibilityValue(def.VisibilityDefaults.Sections[section])
+	}
+	return storage.VisibilityDMOnly
+}
+
+func (a *App) defaultFieldVisibility(entityType storage.EntityType, field string) storage.Visibility {
+	if def, ok := a.schema.EntityTypes[string(entityType)]; ok {
+		if value, ok := def.VisibilityDefaults.Fields[field]; ok {
+			return visibilityValue(value)
+		}
+	}
+	if field == "status" {
+		switch entityType {
+		case storage.EntityTypePC, storage.EntityTypeSession:
+			return storage.VisibilityPublic
+		}
+	}
+	return storage.VisibilityDMOnly
+}
+
+func visibilityValue(value string) storage.Visibility {
+	if strings.TrimSpace(value) == string(storage.VisibilityPublic) {
+		return storage.VisibilityPublic
+	}
+	return storage.VisibilityDMOnly
+}
+
+func visibilityOverrideValue(values map[string]string, id string) (storage.Visibility, bool) {
+	value := strings.TrimSpace(values[id])
+	if !isVisibilityOverrideValue(value) {
+		return "", false
+	}
+	return storage.Visibility(value), true
+}
+
+func fieldSupportsVisibilityOverride(field schemapkg.StructuredField) bool {
+	return field.Type != "visibility"
+}
+
+func visibilityInputName(scope string, id string) string {
+	return "visibility_" + scope + "_" + id
+}
+
+func visibilityPresentInputName(scope string, id string) string {
+	return "visibility_present_" + scope + "_" + id
 }
 
 func filterFormSections(sections []FormSection, excluded ...string) []FormSection {
@@ -598,15 +841,19 @@ func textareaRows(value string) int {
 	return rows
 }
 
-func fieldViews(def schemapkg.EntityType, entity storage.Entity, allEntities []storage.Entity) []FieldView {
+func (a *App) fieldViews(def schemapkg.EntityType, entity storage.Entity, allEntities []storage.Entity, page PageData) []FieldView {
 	content := parseEntityContent(entity.Content)
 	byID := make(map[int64]storage.Entity, len(allEntities))
 	for _, candidate := range allEntities {
 		byID[candidate.ID] = candidate
 	}
-	linkIndex := newLinkIndex(allEntities)
-	views := make([]FieldView, 0, len(def.StructuredFields))
-	for _, field := range def.StructuredFields {
+	linkIndex := newLinkIndexForPage(allEntities, page)
+	fields := a.detailFields(def, entity.Type)
+	views := make([]FieldView, 0, len(fields))
+	for _, field := range fields {
+		if page.PublicView && a.effectiveFieldVisibility(entity.Type, field.Name, content.VisibilityOverrides) != storage.VisibilityPublic {
+			continue
+		}
 		value := ""
 		valueHTML := ""
 		switch {
@@ -614,26 +861,45 @@ func fieldViews(def schemapkg.EntityType, entity storage.Entity, allEntities []s
 			value = statusLabel(entity.Status)
 		case field.Name == "name_known" && field.Type == "bool":
 			if entity.NameKnown {
-				value = "yes"
+				value = "Yes"
 			} else {
-				value = "no"
+				value = "No"
 			}
 		case field.Name == "current_location" && field.Type == "ref:location":
 			if entity.CurrentLocationID != nil {
+				if page.PublicView {
+					if _, ok := byID[*entity.CurrentLocationID]; !ok {
+						break
+					}
+				}
 				value = entityRefLabel(*entity.CurrentLocationID, byID)
-				valueHTML = entityRefHTML(*entity.CurrentLocationID, byID)
+				valueHTML = entityRefHTML(*entity.CurrentLocationID, byID, page)
 			}
 		case field.Name == "parent_location" && field.Type == "ref:location":
 			if entity.ParentID != nil {
+				if page.PublicView {
+					if _, ok := byID[*entity.ParentID]; !ok {
+						break
+					}
+				}
 				value = entityRefLabel(*entity.ParentID, byID)
-				valueHTML = entityRefHTML(*entity.ParentID, byID)
+				valueHTML = entityRefHTML(*entity.ParentID, byID, page)
 			}
 		default:
 			value = formValue(content.StructuredFields[field.Name])
 			switch {
+			case field.Type == "bool":
+				if label, ok := boolDisplayLabel(value); ok {
+					value = label
+				}
 			case field.Type == "date":
 				value = formatDateValue(value)
-			case field.Type == "visibility" || strings.HasPrefix(field.Type, "enum:"):
+			case field.Type == "visibility":
+				if value == "" {
+					value = string(storage.VisibilityDMOnly)
+				}
+				value = displayLabel(value)
+			case strings.HasPrefix(field.Type, "enum:"):
 				value = displayLabel(value)
 			case strings.HasPrefix(field.Type, "ref:"):
 				valueHTML = renderRefFieldInline(value, linkIndex)
@@ -653,6 +919,26 @@ func fieldViews(def schemapkg.EntityType, entity storage.Entity, allEntities []s
 		})
 	}
 	return views
+}
+
+func (a *App) detailFields(def schemapkg.EntityType, entityType storage.EntityType) []schemapkg.StructuredField {
+	fields := make([]schemapkg.StructuredField, 0, len(def.StructuredFields)+1)
+	if _, ok := a.schema.StatusVocabularyForEntity(string(entityType)); ok && !hasStructuredField(def, "status") {
+		fields = append(fields, schemapkg.StructuredField{Name: "status", Type: "status"})
+	}
+	fields = append(fields, def.StructuredFields...)
+	return fields
+}
+
+func boolDisplayLabel(value string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "true":
+		return "Yes", true
+	case "false":
+		return "No", true
+	default:
+		return "", false
+	}
 }
 
 func (a *App) indexColumnsFor(entityType storage.EntityType) []IndexColumn {
@@ -733,23 +1019,29 @@ func indexColumnLabel(id string) string {
 	}
 }
 
-func (a *App) indexRowsFor(entityType storage.EntityType, columns []IndexColumn, entities []storage.Entity, allEntities []storage.Entity, images map[int64]string) []IndexRow {
+func (a *App) indexRowsFor(entityType storage.EntityType, columns []IndexColumn, entities []storage.Entity, allEntities []storage.Entity, images map[int64]string, page PageData) []IndexRow {
 	sortEntitiesForIndex(entityType, entities)
 	byID := make(map[int64]storage.Entity, len(allEntities))
 	for _, entity := range allEntities {
 		byID[entity.ID] = entity
 	}
-	linkIndex := newLinkIndex(allEntities)
+	linkIndex := newLinkIndexForPage(allEntities, page)
 	rows := make([]IndexRow, 0, len(entities))
 	for _, entity := range entities {
 		content := parseEntityContent(entity.Content)
 		row := IndexRow{
 			Entity:   entity,
 			Cells:    make([]IndexCell, 0, len(columns)),
-			ThumbURL: thumbURL(images[entity.ID]),
+			ThumbURL: page.ThumbURL(images[entity.ID]),
 		}
 		for _, column := range columns {
-			row.Cells = append(row.Cells, indexCellFor(column.ID, entity, content, byID, linkIndex))
+			if page.PublicView && !a.publicIndexCellVisible(entity, content, column.ID) {
+				cell := emptyIndexCell()
+				cell.ID = column.ID
+				row.Cells = append(row.Cells, cell)
+				continue
+			}
+			row.Cells = append(row.Cells, indexCellFor(column.ID, entity, content, byID, linkIndex, page))
 		}
 		rows = append(rows, row)
 	}
@@ -757,17 +1049,38 @@ func (a *App) indexRowsFor(entityType storage.EntityType, columns []IndexColumn,
 }
 
 func displayImageURL(hash string) string {
-	if hash == "" {
-		return ""
-	}
-	return "/uploads/" + hash + ".jpg"
+	return (PageData{}).ImageURL(hash)
 }
 
 func thumbURL(hash string) string {
-	if hash == "" {
-		return ""
+	return (PageData{}).ThumbURL(hash)
+}
+
+func (a *App) publicIndexCellVisible(entity storage.Entity, content entityContent, columnID string) bool {
+	if columnID == "name" {
+		return true
 	}
-	return "/uploads/" + hash + "-thumb.jpg"
+	if columnID == "last_touched" {
+		return false
+	}
+	field := indexColumnFieldID(columnID)
+	if field == "" {
+		return false
+	}
+	return a.effectiveFieldVisibility(entity.Type, field, content.VisibilityOverrides) == storage.VisibilityPublic
+}
+
+func indexColumnFieldID(columnID string) string {
+	switch columnID {
+	case "date":
+		return "real_date"
+	case "parent":
+		return "parent_location"
+	case "stance":
+		return "stance_toward_party"
+	default:
+		return columnID
+	}
 }
 
 func sortEntitiesForIndex(entityType storage.EntityType, entities []storage.Entity) {
@@ -816,11 +1129,11 @@ func plotThreadStatusSort(status string) int {
 	}
 }
 
-func indexCellFor(columnID string, entity storage.Entity, content entityContent, entities map[int64]storage.Entity, links map[string]storage.Entity) IndexCell {
+func indexCellFor(columnID string, entity storage.Entity, content entityContent, entities map[int64]storage.Entity, links entityLinkIndex, page PageData) IndexCell {
 	var cell IndexCell
 	switch columnID {
 	case "name":
-		cell = indexHTMLCell(entityLinkHTML(entity), false)
+		cell = indexHTMLCell(entityLinkHTML(entity, page), false)
 	case "status":
 		value := statusLabel(entity.Status)
 		if value == "" {
@@ -829,13 +1142,25 @@ func indexCellFor(columnID string, entity storage.Entity, content entityContent,
 		cell = indexTextCell(value, true)
 	case "current_location":
 		if entity.CurrentLocationID != nil {
-			cell = indexHTMLCell(entityRefHTML(*entity.CurrentLocationID, entities), false)
+			if page.PublicView {
+				if _, ok := entities[*entity.CurrentLocationID]; !ok {
+					cell = emptyIndexCell()
+					break
+				}
+			}
+			cell = indexHTMLCell(entityRefHTML(*entity.CurrentLocationID, entities, page), false)
 			break
 		}
 		cell = indexRefTextCell(structuredValue(content, "current_location"), links)
 	case "parent":
 		if entity.ParentID != nil {
-			cell = indexHTMLCell(entityRefHTML(*entity.ParentID, entities), false)
+			if page.PublicView {
+				if _, ok := entities[*entity.ParentID]; !ok {
+					cell = emptyIndexCell()
+					break
+				}
+			}
+			cell = indexHTMLCell(entityRefHTML(*entity.ParentID, entities, page), false)
 			break
 		}
 		value := structuredValue(content, "parent_location")
@@ -864,7 +1189,7 @@ func indexCellFor(columnID string, entity storage.Entity, content entityContent,
 	case "date":
 		cell = indexTextCell(sessionIndexDate(content), true)
 	case "last_touched":
-		cell = lastTouchedCell(entity, entities)
+		cell = lastTouchedCell(entity, entities, page)
 	default:
 		cell = indexTextCell(structuredValue(content, columnID), true)
 	}
@@ -888,7 +1213,7 @@ func indexHTMLCell(value string, muted bool) IndexCell {
 	return IndexCell{HTML: value, Muted: muted}
 }
 
-func indexRefTextCell(value string, links map[string]storage.Entity) IndexCell {
+func indexRefTextCell(value string, links entityLinkIndex) IndexCell {
 	value = strings.TrimSpace(value)
 	if value == "" {
 		return emptyIndexCell()
@@ -922,13 +1247,12 @@ func cssToken(value string) string {
 	return strings.Trim(b.String(), "-")
 }
 
-func entityLinkHTML(entity storage.Entity) string {
-	return entityPreviewAnchorHTML(entity, entity.Name)
+func entityLinkHTML(entity storage.Entity, page PageData) string {
+	return entityPreviewAnchorHTML(entity, entity.Name, page)
 }
 
-func entityPreviewAnchorHTML(entity storage.Entity, label string) string {
-	id := strconv.FormatInt(entity.ID, 10)
-	return `<a data-wikilink-preview="` + id + `" href="/entities/` + id + `">` + html.EscapeString(label) + `</a>`
+func entityPreviewAnchorHTML(entity storage.Entity, label string, page PageData) string {
+	return (entityLinkIndex{page: page}).previewAnchorHTML(entity, label)
 }
 
 func structuredValue(content entityContent, field string) string {
@@ -942,13 +1266,13 @@ func sessionIndexDate(content entityContent) string {
 	return structuredValue(content, "in_world_date")
 }
 
-func lastTouchedCell(entity storage.Entity, entities map[int64]storage.Entity) IndexCell {
+func lastTouchedCell(entity storage.Entity, entities map[int64]storage.Entity, page PageData) IndexCell {
 	session, ok := entities[entity.LastModifiedInSessionID]
 	if !ok || session.Type != storage.EntityTypeSession {
 		return indexTextCell("manual", true)
 	}
 	if _, label, ok := sessionNumberParts(parseEntityContent(session.Content), session.Content); ok {
-		return indexHTMLCell(`<a href="/entities/`+strconv.FormatInt(session.ID, 10)+`">session #`+html.EscapeString(label)+`</a>`, false)
+		return indexHTMLCell(`<a href="`+html.EscapeString(page.EntityPath(session.ID))+`">session #`+html.EscapeString(label)+`</a>`, false)
 	}
 	if session.Name == "Campaign created" {
 		return indexTextCell("Campaign created", true)
@@ -987,18 +1311,18 @@ func entityRefLabel(id int64, entities map[int64]storage.Entity) string {
 	return "entity #" + strconv.FormatInt(id, 10)
 }
 
-func entityRefHTML(id int64, entities map[int64]storage.Entity) string {
+func entityRefHTML(id int64, entities map[int64]storage.Entity, page PageData) string {
 	if entity, ok := entities[id]; ok {
-		return entityPreviewAnchorHTML(entity, entity.Name)
+		return entityPreviewAnchorHTML(entity, entity.Name, page)
 	}
 	return html.EscapeString("entity #" + strconv.FormatInt(id, 10))
 }
 
-func renderFieldInline(value string, links map[string]storage.Entity) string {
+func renderFieldInline(value string, links entityLinkIndex) string {
 	return renderInline(value, links)
 }
 
-func renderRefFieldInline(value string, links map[string]storage.Entity) string {
+func renderRefFieldInline(value string, links entityLinkIndex) string {
 	value = strings.TrimSpace(value)
 	if value == "" {
 		return ""
@@ -1006,8 +1330,8 @@ func renderRefFieldInline(value string, links map[string]storage.Entity) string 
 	if wikilinkPattern.MatchString(value) {
 		return renderInline(value, links)
 	}
-	if entity, ok := links[comparableName(value)]; ok {
-		return entityPreviewAnchorHTML(entity, value)
+	if entity, ok := links.lookup(value); ok {
+		return links.previewAnchorHTML(entity, value)
 	}
 	return renderInline(value, links)
 }
@@ -1041,7 +1365,7 @@ func sectionText(value any) string {
 	}
 }
 
-func renderMarkdown(input string, links map[string]storage.Entity) string {
+func renderMarkdown(input string, links entityLinkIndex) string {
 	input = strings.TrimSpace(input)
 	if input == "" {
 		return ""
@@ -1098,7 +1422,7 @@ func allBulletLines(lines []string) bool {
 	return true
 }
 
-func renderInline(input string, links map[string]storage.Entity) string {
+func renderInline(input string, links entityLinkIndex) string {
 	var out strings.Builder
 	last := 0
 	matches := wikilinkPattern.FindAllStringSubmatchIndex(input, -1)
@@ -1106,8 +1430,10 @@ func renderInline(input string, links map[string]storage.Entity) string {
 		out.WriteString(html.EscapeString(input[last:match[0]]))
 		target := input[match[2]:match[3]]
 		name, label := splitWikilinkTarget(target)
-		if entity, ok := links[comparableName(name)]; ok {
-			out.WriteString(entityPreviewAnchorHTML(entity, label))
+		if entity, ok := links.lookup(name); ok {
+			out.WriteString(links.previewAnchorHTML(entity, label))
+		} else if links.page.PublicView {
+			out.WriteString(html.EscapeString(label))
 		} else {
 			out.WriteString(`<span class="unresolved">[[`)
 			out.WriteString(html.EscapeString(label))
@@ -1191,7 +1517,11 @@ func splitWikilinkTarget(target string) (string, string) {
 	return name, label
 }
 
-func newLinkIndex(entities []storage.Entity) map[string]storage.Entity {
+func newLinkIndex(entities []storage.Entity) entityLinkIndex {
+	return newLinkIndexForPage(entities, PageData{})
+}
+
+func newLinkIndexForPage(entities []storage.Entity, page PageData) entityLinkIndex {
 	index := make(map[string]storage.Entity, len(entities))
 	for _, entity := range entities {
 		key := comparableName(entity.Name)
@@ -1199,7 +1529,7 @@ func newLinkIndex(entities []storage.Entity) map[string]storage.Entity {
 			index[key] = entity
 		}
 	}
-	return index
+	return entityLinkIndex{entities: index, page: page}
 }
 
 func comparableName(value string) string {
