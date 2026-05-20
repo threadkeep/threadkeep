@@ -41,6 +41,10 @@ func (t *SQLiteTx) UpdateCampaign(ctx context.Context, input CampaignUpdateInput
 	return updateCampaignTx(ctx, t.tx, input)
 }
 
+func (t *SQLiteTx) UpdateCampaignLLMSettings(ctx context.Context, input LLMSettingsInput) (Campaign, error) {
+	return updateCampaignLLMSettingsTx(ctx, t.tx, input)
+}
+
 func (t *SQLiteTx) SetActiveSession(ctx context.Context, sessionID int64) (Campaign, error) {
 	return setActiveSessionTx(ctx, t.tx, sessionID)
 }

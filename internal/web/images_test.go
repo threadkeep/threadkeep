@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	authpkg "github.com/threadkeep/threadkeep/internal/auth"
+	"github.com/threadkeep/threadkeep/internal/imagepipeline"
 	"github.com/threadkeep/threadkeep/internal/storage"
 )
 
@@ -99,11 +100,17 @@ func TestEntityFormRejectsOversizedImage(t *testing.T) {
 	createCampaignForTest(t, ctx, store)
 	npc := createEntityForTest(t, ctx, store, storage.EntityTypeNPC, "Mira Tannen", "alive")
 
-	huge := bytes.Repeat([]byte{0xff}, (10<<20)+(2<<20)) // 12 MiB
+	huge := bytes.Repeat([]byte{0xff}, imagepipeline.MaxRawBytes+(2<<20))
 	body, contentType := buildEntityEditMultipart(t, "Mira Tannen", huge, "")
 	rec := postMultipart(t, app, manager, "/entities/"+intString(npc.ID), body, contentType)
 	if rec.Code == http.StatusSeeOther {
 		t.Fatalf("oversized image should not redirect; body: %s", rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "http: request body too large") {
+		t.Fatalf("oversized image leaked raw HTTP error: %s", rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "max "+imagepipeline.MaxRawBytesLabel()) {
+		t.Fatalf("oversized image body missing friendly limit: %s", rec.Body.String())
 	}
 	if _, err := store.GetEntityImage(ctx, npc.ID); !errors.Is(err, storage.ErrNotFound) {
 		t.Fatalf("image should not be attached on oversize, got err=%v", err)

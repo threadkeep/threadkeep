@@ -49,6 +49,10 @@ func (d PageData) SearchPath() string {
 	return d.withShareBase("/search")
 }
 
+func (d PageData) SettingsPath() string {
+	return d.withShareBase("/settings")
+}
+
 func (d PageData) EntityIndexPath(typeID string) string {
 	return d.withShareBase("/entities/" + typeID)
 }
@@ -124,6 +128,22 @@ type CampaignFormPageData struct {
 type SettingsPageData struct {
 	PageData
 	ShareURL string
+	LLM      LLMSettingsForm
+	LLMError string
+}
+
+type LLMSettingsForm struct {
+	Provider  string
+	BaseURL   string
+	Model     string
+	HasAPIKey bool
+}
+
+func apiKeyPlaceholder(hasAPIKey bool) string {
+	if hasAPIKey {
+		return "Leave blank to keep saved key"
+	}
+	return "Bearer token if required"
 }
 
 type CampaignFormValues struct {

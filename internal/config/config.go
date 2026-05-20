@@ -26,8 +26,10 @@ type AuthConfig struct {
 }
 
 type LLMConfig struct {
+	Provider        string `json:"provider"`
 	BaseURL         string `json:"base_url"`
 	APIKey          string `json:"api_key"`
+	Model           string `json:"model"`
 	ChatModel       string `json:"chat_model"`
 	StructuredModel string `json:"structured_model"`
 	EmbeddingModel  string `json:"embedding_model"`
@@ -50,6 +52,7 @@ func Load() (Config, error) {
 			return Config{}, err
 		}
 	}
+	normalizeLLMConfig(&cfg.LLM)
 	return cfg, nil
 }
 
@@ -65,12 +68,30 @@ func Defaults() Config {
 			SessionTTLHours: 168,
 		},
 		LLM: LLMConfig{
-			BaseURL:         "http://127.0.0.1:1234",
-			ChatModel:       "local-chat-model",
-			StructuredModel: "local-structured-model",
-			EmbeddingModel:  "local-embedding-model",
+			Provider: "openai_compatible",
 		},
 	}
+}
+
+func normalizeLLMConfig(cfg *LLMConfig) {
+	if cfg.Model == "" {
+		cfg.Model = firstNonEmpty(cfg.ChatModel, cfg.StructuredModel, cfg.EmbeddingModel)
+	}
+	if cfg.ChatModel == "" {
+		cfg.ChatModel = cfg.Model
+	}
+	if cfg.StructuredModel == "" {
+		cfg.StructuredModel = cfg.Model
+	}
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if value != "" {
+			return value
+		}
+	}
+	return ""
 }
 
 func loadFile(path string, cfg *Config) error {

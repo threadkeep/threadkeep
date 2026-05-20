@@ -1667,10 +1667,64 @@ func TestSettingsShowsAndRegeneratesPlayerLink(t *testing.T) {
 		`http://example.com/share/` + campaign.ShareToken,
 		`data-copy-button`,
 		`Generate new link`,
+		`<h2>Model Provider</h2>`,
+		`name="llm_provider" required><option value="openai_compatible" selected>OpenAI-compatible API</option>`,
+		`name="llm_base_url" value=""`,
+		`name="llm_model" value=""`,
+		`placeholder="Bearer token if required"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("settings body missing %q:\n%s", want, body)
 		}
+	}
+
+	llmForm := url.Values{
+		"llm_provider": {"openai_compatible"},
+		"llm_base_url": {"http://localhost:11434/v1/"},
+		"llm_api_key":  {"local-secret"},
+		"llm_model":    {"qwen-local"},
+	}
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/settings/llm", strings.NewReader(llmForm.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/settings" {
+		t.Fatalf("llm settings save status = %d location = %q", rec.Code, rec.Header().Get("Location"))
+	}
+	updatedLLM, err := store.GetCampaign(ctx)
+	if err != nil {
+		t.Fatalf("get campaign after llm settings: %v", err)
+	}
+	if !updatedLLM.LLM.Configured ||
+		updatedLLM.LLM.Provider != storage.LLMProviderOpenAICompatible ||
+		updatedLLM.LLM.BaseURL != "http://localhost:11434/v1" ||
+		updatedLLM.LLM.APIKey != "local-secret" ||
+		updatedLLM.LLM.Model != "qwen-local" {
+		t.Fatalf("saved llm settings = %#v", updatedLLM.LLM)
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/settings", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("settings after llm save status = %d", rec.Code)
+	}
+	body = rec.Body.String()
+	for _, want := range []string{
+		`name="llm_provider" required><option value="openai_compatible" selected>OpenAI-compatible API</option>`,
+		`name="llm_base_url" value="http://localhost:11434/v1"`,
+		`name="llm_model" value="qwen-local"`,
+		`placeholder="Leave blank to keep saved key"`,
+		`id="llm_clear_api_key" type="checkbox" name="llm_clear_api_key" value="1"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("settings after llm save missing %q:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, "local-secret") {
+		t.Fatalf("settings page leaked saved api key:\n%s", body)
 	}
 
 	rec = httptest.NewRecorder()
@@ -1771,13 +1825,13 @@ func TestPublicPlayerViewUsesVisibilityAndReadOnlyRoutes(t *testing.T) {
 		"<h2>Browse</h2>",
 		`href="` + base + `/entities/npc">NPC</a>`,
 		`href="` + base + `/entities/session">Session</a>`,
+		`href="` + base + `/settings">Settings</a>`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("public home missing %q:\n%s", want, body)
 		}
 	}
 	for _, unwanted := range []string{
-		"Settings",
 		"Sign out",
 		"Edit Campaign",
 		"Active Threads",
@@ -1866,10 +1920,50 @@ func TestPublicPlayerViewUsesVisibilityAndReadOnlyRoutes(t *testing.T) {
 	}
 
 	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, base+"/settings", nil)
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("public settings status = %d", rec.Code)
+	}
+	body = rec.Body.String()
+	for _, want := range []string{
+		`<h1>Settings</h1>`,
+		`<h2>Appearance</h2>`,
+		`data-theme-choice="dark"`,
+		`data-theme-choice="light"`,
+		`href="` + base + `/settings">Settings</a>`,
+		`href="` + base + `">Home</a>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("public settings missing %q:\n%s", want, body)
+		}
+	}
+	for _, unwanted := range []string{
+		"Player Link",
+		"Model Provider",
+		"llm_base_url",
+		"Generate new link",
+		"share_url",
+		"Sign out",
+		"/settings/share-link/regenerate",
+	} {
+		if strings.Contains(body, unwanted) {
+			t.Fatalf("public settings leaked %q:\n%s", unwanted, body)
+		}
+	}
+
+	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/share/not-the-token", nil)
 	app.ServeHTTP(rec, req)
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("invalid public token status = %d, want 404", rec.Code)
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/share/not-the-token/settings", nil)
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("invalid public settings token status = %d, want 404", rec.Code)
 	}
 }
 
@@ -2381,6 +2475,10 @@ func TestHTMXWorkspaceShellAndStaticAsset(t *testing.T) {
 		`<main id="workspace">`,
 		`threadkeep.theme`,
 		`data-theme-choice`,
+		`data-submitting`,
+		`data-submitter-copy`,
+		`data-submit-lock-disabled`,
+		`htmx:responseError`,
 		`<div class="header-primary">`,
 		`<nav class="header-nav" aria-label="Primary">`,
 		`<div class="header-actions">`,
@@ -2577,7 +2675,9 @@ func newTestApp(t *testing.T, ctx context.Context) (*http.ServeMux, storage.Back
 		t.Fatalf("new auth manager: %v", err)
 	}
 	uploads := uploadstore.New(dir + "/uploads")
-	New(store, effective, manager, uploads).RegisterRoutes(mux)
+	New(store, effective, manager, uploads, storage.LLMSettings{
+		Provider: storage.LLMProviderOpenAICompatible,
+	}).RegisterRoutes(mux)
 	return mux, store, manager
 }
 

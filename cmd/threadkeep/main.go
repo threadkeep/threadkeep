@@ -6,6 +6,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -26,6 +27,11 @@ import (
 	"github.com/threadkeep/threadkeep/internal/storage"
 	"github.com/threadkeep/threadkeep/internal/uploadstore"
 	"github.com/threadkeep/threadkeep/internal/web"
+)
+
+const (
+	llmSmokeSourceCampaignSettings = "campaign settings"
+	llmSmokeSourceConfig           = "config"
 )
 
 func main() {
@@ -96,7 +102,7 @@ func serve(ctx context.Context, cfg config.Config) error {
 	uploads := uploadstore.New(filepath.Join(campaignRoot(cfg), "uploads"))
 
 	mux := http.NewServeMux()
-	web.New(backend, loadedSchema.Schema, authManager, uploads).RegisterRoutes(mux)
+	web.New(backend, loadedSchema.Schema, authManager, uploads, llmSettingsFromConfig(cfg.LLM)).RegisterRoutes(mux)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
@@ -112,6 +118,24 @@ func serve(ctx context.Context, cfg config.Config) error {
 		return err
 	}
 	return nil
+}
+
+func llmSettingsFromConfig(cfg config.LLMConfig) storage.LLMSettings {
+	return storage.LLMSettings{
+		Provider: cfg.Provider,
+		BaseURL:  cfg.BaseURL,
+		APIKey:   cfg.APIKey,
+		Model:    firstNonEmpty(cfg.Model, cfg.ChatModel, cfg.StructuredModel, cfg.EmbeddingModel),
+	}
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if value != "" {
+			return value
+		}
+	}
+	return ""
 }
 
 func migrate(ctx context.Context, cfg config.Config) error {
@@ -133,26 +157,35 @@ func migrate(ctx context.Context, cfg config.Config) error {
 }
 
 func smokeLLM(ctx context.Context, cfg config.Config) error {
-	client, err := llm.NewOpenAICompatible(cfg.LLM)
+	llmCfg, source, err := resolveSmokeLLMConfig(ctx, cfg)
 	if err != nil {
 		return err
 	}
+	if err := validateSmokeLLMConfig(llmCfg, source); err != nil {
+		return err
+	}
+	client, err := llm.NewOpenAICompatible(llmCfg)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("using LLM settings from %s\n", source)
+	fmt.Printf("provider: %s\n", llmCfg.Provider)
 	models, err := client.ListModels(ctx)
 	if err != nil {
 		return err
 	}
 	if len(models.Models) == 0 {
-		fmt.Printf("connected to %s; no models returned\n", cfg.LLM.BaseURL)
+		fmt.Printf("connected to %s; no models returned\n", llmCfg.BaseURL)
 		return nil
 	}
-	fmt.Printf("connected to %s\n", cfg.LLM.BaseURL)
+	fmt.Printf("connected to %s\n", llmCfg.BaseURL)
 	fmt.Printf("models: %s\n", strings.Join(models.Models, ", "))
-	model := cfg.LLM.StructuredModel
+	model := firstNonEmpty(llmCfg.StructuredModel, llmCfg.ChatModel, llmCfg.Model)
 	if model == "" || strings.HasPrefix(model, "local-") {
 		model = firstChatModel(models.Models)
 	}
 	if model == "" {
-		fmt.Println("structured echo: skipped; no chat model found")
+		fmt.Println("structured echo: skipped; no model configured and no chat model found")
 		return nil
 	}
 	echo, resp, err := llm.EchoStructured(ctx, client, model, "threadkeep")
@@ -162,12 +195,12 @@ func smokeLLM(ctx context.Context, cfg config.Config) error {
 	fmt.Printf("structured echo model: %s\n", model)
 	fmt.Printf("structured echo: %s\n", echo.Echo)
 	fmt.Printf("usage: prompt=%d completion=%d total=%d requests=%d\n", resp.Usage.PromptTokens, resp.Usage.CompletionTokens, resp.Usage.TotalTokens, resp.Usage.Requests)
-	embedModel := cfg.LLM.EmbeddingModel
-	if embedModel == "" || strings.HasPrefix(embedModel, "local-") {
+	embedModel := llmCfg.EmbeddingModel
+	if strings.HasPrefix(embedModel, "local-") {
 		embedModel = firstEmbeddingModel(models.Models)
 	}
 	if embedModel == "" {
-		fmt.Println("embedding smoke: skipped; no embedding model found")
+		fmt.Println("embedding smoke: skipped; no embedding model configured")
 		return nil
 	}
 	embedding, err := client.Embed(ctx, llm.EmbedRequest{
@@ -179,6 +212,97 @@ func smokeLLM(ctx context.Context, cfg config.Config) error {
 	}
 	fmt.Printf("embedding model: %s\n", embedModel)
 	fmt.Printf("embedding dimensions: %d\n", len(embedding.Vector))
+	return nil
+}
+
+func resolveSmokeLLMConfig(ctx context.Context, cfg config.Config) (config.LLMConfig, string, error) {
+	settings, ok, err := loadCampaignLLMSettings(ctx, cfg.DBPath)
+	if err != nil {
+		return config.LLMConfig{}, "", err
+	}
+	if ok {
+		return llmConfigFromSettings(settings), llmSmokeSourceCampaignSettings, nil
+	}
+	return normalizeSmokeLLMConfig(cfg.LLM), llmSmokeSourceConfig, nil
+}
+
+func loadCampaignLLMSettings(ctx context.Context, dbPath string) (storage.LLMSettings, bool, error) {
+	if strings.TrimSpace(dbPath) == "" {
+		return storage.LLMSettings{}, false, nil
+	}
+	info, err := os.Stat(dbPath)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return storage.LLMSettings{}, false, nil
+		}
+		return storage.LLMSettings{}, false, fmt.Errorf("stat sqlite database: %w", err)
+	}
+	if info.IsDir() {
+		return storage.LLMSettings{}, false, fmt.Errorf("sqlite database path %q is a directory", dbPath)
+	}
+
+	store, err := storage.OpenSQLite(ctx, dbPath)
+	if err != nil {
+		return storage.LLMSettings{}, false, err
+	}
+	defer store.Close()
+	if err := store.Migrate(ctx); err != nil {
+		return storage.LLMSettings{}, false, err
+	}
+	campaign, err := store.GetCampaign(ctx)
+	if err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			return storage.LLMSettings{}, false, nil
+		}
+		return storage.LLMSettings{}, false, err
+	}
+	if !campaign.LLM.Configured {
+		return storage.LLMSettings{}, false, nil
+	}
+	return campaign.LLM, true, nil
+}
+
+func llmConfigFromSettings(settings storage.LLMSettings) config.LLMConfig {
+	model := strings.TrimSpace(settings.Model)
+	return normalizeSmokeLLMConfig(config.LLMConfig{
+		Provider:        settings.Provider,
+		BaseURL:         settings.BaseURL,
+		APIKey:          settings.APIKey,
+		Model:           model,
+		ChatModel:       model,
+		StructuredModel: model,
+	})
+}
+
+func normalizeSmokeLLMConfig(cfg config.LLMConfig) config.LLMConfig {
+	cfg.Provider = strings.TrimSpace(cfg.Provider)
+	if cfg.Provider == "" {
+		cfg.Provider = storage.LLMProviderOpenAICompatible
+	}
+	cfg.BaseURL = strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/")
+	cfg.Model = strings.TrimSpace(cfg.Model)
+	cfg.ChatModel = strings.TrimSpace(cfg.ChatModel)
+	cfg.StructuredModel = strings.TrimSpace(cfg.StructuredModel)
+	cfg.EmbeddingModel = strings.TrimSpace(cfg.EmbeddingModel)
+	if cfg.Model == "" {
+		cfg.Model = firstNonEmpty(cfg.ChatModel, cfg.StructuredModel, cfg.EmbeddingModel)
+	}
+	if cfg.ChatModel == "" {
+		cfg.ChatModel = cfg.Model
+	}
+	if cfg.StructuredModel == "" {
+		cfg.StructuredModel = cfg.Model
+	}
+	return cfg
+}
+
+func validateSmokeLLMConfig(cfg config.LLMConfig, source string) error {
+	if cfg.Provider != storage.LLMProviderOpenAICompatible {
+		return fmt.Errorf("llm provider %q from %s is not supported by llm-smoke yet", cfg.Provider, source)
+	}
+	if cfg.BaseURL == "" {
+		return fmt.Errorf("llm base url is not configured; save provider settings in Threadkeep or set llm.base_url in threadkeep.json")
+	}
 	return nil
 }
 

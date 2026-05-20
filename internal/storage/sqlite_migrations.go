@@ -223,6 +223,23 @@ CREATE VIRTUAL TABLE IF NOT EXISTS entity_search USING fts5(
 ALTER TABLE campaign ADD COLUMN share_token TEXT NOT NULL DEFAULT '';
 `,
 	},
+	{
+		version: "010_campaign_llm_settings",
+		sql: `
+ALTER TABLE campaign ADD COLUMN llm_configured INTEGER NOT NULL DEFAULT 0 CHECK (llm_configured IN (0, 1));
+ALTER TABLE campaign ADD COLUMN llm_base_url TEXT NOT NULL DEFAULT '';
+ALTER TABLE campaign ADD COLUMN llm_api_key TEXT NOT NULL DEFAULT '';
+ALTER TABLE campaign ADD COLUMN llm_chat_model TEXT NOT NULL DEFAULT '';
+ALTER TABLE campaign ADD COLUMN llm_structured_model TEXT NOT NULL DEFAULT '';
+ALTER TABLE campaign ADD COLUMN llm_embedding_model TEXT NOT NULL DEFAULT '';
+`,
+	},
+	{
+		version: "011_campaign_llm_provider",
+		sql: `
+ALTER TABLE campaign ADD COLUMN llm_provider TEXT NOT NULL DEFAULT 'openai_compatible';
+`,
+	},
 }
 
 func (s *SQLite) migrate(ctx context.Context) error {

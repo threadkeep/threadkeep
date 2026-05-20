@@ -24,8 +24,8 @@ Local configuration defaults to:
 - `auth.username=admin`
 - `auth.password=threadkeep`
 - `auth.cookie_secret=threadkeep-dev-cookie-secret-change-me`
-- `llm.base_url=http://127.0.0.1:1234`
-- placeholder local chat, structured, and embedding model names
+- `llm.provider=openai_compatible`
+- LLM endpoint, key, and model values are blank until configured.
 
 You can copy `threadkeep.example.json` to `threadkeep.json` and edit it. Set
 `THREADKEEP_CONFIG` only if you want to load a config file from a different
@@ -53,9 +53,10 @@ make templ-watch
 `threadkeep.json` or `THREADKEEP_CONFIG` like the server does. To stop a
 different port directly, run `make stop ADDR=8081`.
 
-`make llm-smoke` checks the OpenAI-compatible `/v1/models`,
-`/v1/chat/completions`, and `/v1/embeddings` endpoints when LM Studio or a
-compatible server is running.
+`make llm-smoke` uses saved Model Provider settings when present, otherwise
+falls back to `threadkeep.json`. It checks the OpenAI-compatible `/v1/models`
+and `/v1/chat/completions` endpoints, and checks `/v1/embeddings` only when an
+embedding model is configured.
 
 `make backlinks` rebuilds the explicit wikilink backlink index for the current
 database.

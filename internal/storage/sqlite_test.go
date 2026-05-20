@@ -82,6 +82,9 @@ func TestCreateCampaignSeedsInitialManualSession(t *testing.T) {
 	if len(campaign.ShareToken) < 32 {
 		t.Fatalf("campaign share token = %q, want generated token", campaign.ShareToken)
 	}
+	if campaign.LLM.Configured || campaign.LLM.Provider != LLMProviderOpenAICompatible || campaign.LLM.BaseURL != "" || campaign.LLM.Model != "" {
+		t.Fatalf("new campaign llm settings = %#v, want unconfigured", campaign.LLM)
+	}
 
 	updated, err := store.UpdateCampaign(ctx, CampaignUpdateInput{
 		Name:    "The Veshren Inheritance Revised",
@@ -96,6 +99,23 @@ func TestCreateCampaignSeedsInitialManualSession(t *testing.T) {
 	}
 	if updated.ShareToken != campaign.ShareToken {
 		t.Fatalf("update campaign changed share token: got %q, want %q", updated.ShareToken, campaign.ShareToken)
+	}
+
+	llmUpdated, err := store.UpdateCampaignLLMSettings(ctx, LLMSettingsInput{
+		Provider: LLMProviderOpenAICompatible,
+		BaseURL:  "http://127.0.0.1:1234",
+		APIKey:   "local-key",
+		Model:    "chat-model",
+	})
+	if err != nil {
+		t.Fatalf("update campaign llm settings: %v", err)
+	}
+	if !llmUpdated.LLM.Configured ||
+		llmUpdated.LLM.Provider != LLMProviderOpenAICompatible ||
+		llmUpdated.LLM.BaseURL != "http://127.0.0.1:1234" ||
+		llmUpdated.LLM.APIKey != "local-key" ||
+		llmUpdated.LLM.Model != "chat-model" {
+		t.Fatalf("updated llm settings = %#v", llmUpdated.LLM)
 	}
 
 	rotatedToken, err := NewCampaignShareToken()

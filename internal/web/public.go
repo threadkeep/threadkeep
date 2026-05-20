@@ -94,6 +94,23 @@ func (a *App) handlePublicSearch(w http.ResponseWriter, r *http.Request) {
 	}))
 }
 
+func (a *App) handlePublicSettings(w http.ResponseWriter, r *http.Request) {
+	_, page, ok := a.requirePublicCampaign(w, r)
+	if !ok {
+		return
+	}
+	entities, err := a.store.ListEntities(r.Context(), storage.EntityFilter{})
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
+	page.Title = "Settings"
+	page.CreateLinks = a.publicBrowseLinks(a.playerVisibleEntities(entities))
+	a.render(w, r, SettingsPage(SettingsPageData{
+		PageData: page,
+	}))
+}
+
 func (a *App) handlePublicEntityDetail(w http.ResponseWriter, r *http.Request) {
 	campaign, page, ok := a.requirePublicCampaign(w, r)
 	if !ok {

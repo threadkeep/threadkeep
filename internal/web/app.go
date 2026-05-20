@@ -18,14 +18,15 @@ import (
 )
 
 type App struct {
-	store   storage.Backend
-	schema  schemapkg.Schema
-	auth    *authpkg.Manager
-	uploads *uploadstore.Store
+	store       storage.Backend
+	schema      schemapkg.Schema
+	auth        *authpkg.Manager
+	uploads     *uploadstore.Store
+	llmDefaults storage.LLMSettings
 }
 
-func New(store storage.Backend, effective schemapkg.Schema, authManager *authpkg.Manager, uploads *uploadstore.Store) *App {
-	return &App{store: store, schema: effective, auth: authManager, uploads: uploads}
+func New(store storage.Backend, effective schemapkg.Schema, authManager *authpkg.Manager, uploads *uploadstore.Store, llmDefaults storage.LLMSettings) *App {
+	return &App{store: store, schema: effective, auth: authManager, uploads: uploads, llmDefaults: llmDefaults}
 }
 
 func (a *App) RegisterRoutes(mux *http.ServeMux) {
@@ -34,6 +35,7 @@ func (a *App) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /login", a.handleLogin)
 	mux.HandleFunc("GET /share/{token}", a.handlePublicWiki)
 	mux.HandleFunc("GET /share/{token}/search", a.handlePublicSearch)
+	mux.HandleFunc("GET /share/{token}/settings", a.handlePublicSettings)
 	mux.HandleFunc("GET /share/{token}/entities/{id}/edit", a.handlePublicNotFound)
 	mux.HandleFunc("GET /share/{token}/entities/{id}/notes", a.handlePublicNotFound)
 	mux.HandleFunc("GET /share/{token}/entities/{type}/new", a.handlePublicNotFound)
@@ -45,6 +47,7 @@ func (a *App) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /wiki", a.withAuth(a.handleWiki))
 	mux.HandleFunc("GET /search", a.withAuth(a.handleSearch))
 	mux.HandleFunc("GET /settings", a.withAuth(a.handleSettings))
+	mux.HandleFunc("POST /settings/llm", a.withAuth(a.handleUpdateLLMSettings))
 	mux.HandleFunc("POST /settings/share-link/regenerate", a.withAuth(a.handleRegenerateShareLink))
 	mux.HandleFunc("GET /campaign/edit", a.withAuth(a.handleEditCampaign))
 	mux.HandleFunc("POST /campaign", a.withAuth(a.handleUpdateCampaign))
@@ -283,7 +286,106 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 	a.render(w, r, SettingsPage(SettingsPageData{
 		PageData: a.pageData(r.Context(), "Settings"),
 		ShareURL: absoluteShareURL(r, campaign.ShareToken),
+		LLM:      llmSettingsForm(a.effectiveLLMSettings(campaign)),
 	}))
+}
+
+func (a *App) handleUpdateLLMSettings(w http.ResponseWriter, r *http.Request) {
+	campaign, ok := a.requireCampaign(w, r)
+	if !ok {
+		return
+	}
+	campaign, err := a.ensureCampaignShareToken(r.Context(), campaign)
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		a.badRequest(w, err)
+		return
+	}
+	current := a.effectiveLLMSettings(campaign)
+	values := storage.LLMSettingsInput{
+		Provider: strings.TrimSpace(r.FormValue("llm_provider")),
+		BaseURL:  normalizeLLMBaseURL(r.FormValue("llm_base_url")),
+		Model:    strings.TrimSpace(r.FormValue("llm_model")),
+		APIKey:   current.APIKey,
+	}
+	if r.FormValue("llm_clear_api_key") == "1" {
+		values.APIKey = ""
+	} else if apiKey := strings.TrimSpace(r.FormValue("llm_api_key")); apiKey != "" {
+		values.APIKey = apiKey
+	}
+	renderError := func(message string) {
+		a.render(w, r, SettingsPage(SettingsPageData{
+			PageData: a.pageData(r.Context(), "Settings"),
+			ShareURL: absoluteShareURL(r, campaign.ShareToken),
+			LLM: llmSettingsForm(storage.LLMSettings{
+				Configured: true,
+				Provider:   values.Provider,
+				BaseURL:    values.BaseURL,
+				APIKey:     current.APIKey,
+				Model:      values.Model,
+			}),
+			LLMError: message,
+		}))
+	}
+	if err := validateLLMSettings(values); err != nil {
+		renderError(err.Error())
+		return
+	}
+	if _, err := a.store.UpdateCampaignLLMSettings(r.Context(), values); err != nil {
+		renderError(userFacingError(err))
+		return
+	}
+	http.Redirect(w, r, "/settings", http.StatusSeeOther)
+}
+
+func (a *App) effectiveLLMSettings(campaign storage.Campaign) storage.LLMSettings {
+	if campaign.LLM.Configured {
+		return campaign.LLM
+	}
+	return a.llmDefaults
+}
+
+func llmSettingsForm(settings storage.LLMSettings) LLMSettingsForm {
+	return LLMSettingsForm{
+		Provider:  providerOrDefault(settings.Provider),
+		BaseURL:   settings.BaseURL,
+		Model:     settings.Model,
+		HasAPIKey: settings.APIKey != "",
+	}
+}
+
+func validateLLMSettings(settings storage.LLMSettingsInput) error {
+	if providerOrDefault(settings.Provider) != storage.LLMProviderOpenAICompatible {
+		return fmt.Errorf("Provider is not supported yet.")
+	}
+	if settings.BaseURL == "" {
+		return fmt.Errorf("LLM base URL is required.")
+	}
+	parsed, err := url.Parse(settings.BaseURL)
+	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
+		return fmt.Errorf("LLM base URL must include a scheme and host.")
+	}
+	if parsed.Scheme != "http" && parsed.Scheme != "https" {
+		return fmt.Errorf("LLM base URL must start with http:// or https://.")
+	}
+	if strings.TrimSpace(settings.Model) == "" {
+		return fmt.Errorf("Model is required.")
+	}
+	return nil
+}
+
+func providerOrDefault(provider string) string {
+	if provider == "" {
+		return storage.LLMProviderOpenAICompatible
+	}
+	return provider
+}
+
+func normalizeLLMBaseURL(raw string) string {
+	return strings.TrimRight(strings.TrimSpace(raw), "/")
 }
 
 func (a *App) loadEntityImageHashes(ctx context.Context) (map[int64]string, error) {

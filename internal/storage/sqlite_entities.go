@@ -48,6 +48,23 @@ func (s *SQLite) UpdateCampaign(ctx context.Context, input CampaignUpdateInput) 
 	return campaign, nil
 }
 
+func (s *SQLite) UpdateCampaignLLMSettings(ctx context.Context, input LLMSettingsInput) (Campaign, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Campaign{}, fmt.Errorf("begin update campaign llm settings: %w", err)
+	}
+	defer tx.Rollback()
+
+	campaign, err := updateCampaignLLMSettingsTx(ctx, tx, input)
+	if err != nil {
+		return Campaign{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Campaign{}, fmt.Errorf("commit update campaign llm settings: %w", err)
+	}
+	return campaign, nil
+}
+
 func (s *SQLite) SetCampaignShareToken(ctx context.Context, token string) (Campaign, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -66,11 +83,7 @@ func (s *SQLite) SetCampaignShareToken(ctx context.Context, token string) (Campa
 }
 
 func getCampaignTx(ctx context.Context, q queryer) (Campaign, error) {
-	campaign, err := scanCampaign(q.QueryRowContext(ctx, `
-		SELECT id, name, system, premise, schema_version, image_hash, share_token, active_session_id, created_at
-		FROM campaign
-		WHERE id = ?;
-	`, singleCampaignID))
+	campaign, err := scanCampaign(q.QueryRowContext(ctx, campaignSelectSQL+` WHERE id = ?;`, singleCampaignID))
 	if err != nil {
 		return Campaign{}, rowNotFound(fmt.Errorf("get campaign: %w", err))
 	}
@@ -276,11 +289,7 @@ func createCampaignTx(ctx context.Context, tx *sql.Tx, effective schemaForValida
 		return Campaign{}, fmt.Errorf("set initial active session: %w", err)
 	}
 
-	campaign, err := scanCampaign(tx.QueryRowContext(ctx, `
-		SELECT id, name, system, premise, schema_version, image_hash, share_token, active_session_id, created_at
-		FROM campaign
-		WHERE id = 1;
-	`))
+	campaign, err := scanCampaign(tx.QueryRowContext(ctx, campaignSelectSQL+` WHERE id = ?;`, singleCampaignID))
 	if err != nil {
 		return Campaign{}, fmt.Errorf("read inserted campaign: %w", err)
 	}
@@ -334,6 +343,36 @@ func updateCampaignTx(ctx context.Context, tx *sql.Tx, input CampaignUpdateInput
 		return Campaign{}, err
 	}
 	return campaign, nil
+}
+
+func updateCampaignLLMSettingsTx(ctx context.Context, tx *sql.Tx, input LLMSettingsInput) (Campaign, error) {
+	provider := input.Provider
+	if provider == "" {
+		provider = LLMProviderOpenAICompatible
+	}
+	result, err := tx.ExecContext(ctx, `
+		UPDATE campaign
+		SET
+			llm_configured = 1,
+			llm_provider = ?,
+			llm_base_url = ?,
+			llm_api_key = ?,
+			llm_chat_model = ?,
+			llm_structured_model = ?,
+			llm_embedding_model = ?
+		WHERE id = ?;
+	`, provider, input.BaseURL, input.APIKey, input.Model, input.Model, "", singleCampaignID)
+	if err != nil {
+		return Campaign{}, fmt.Errorf("update campaign llm settings: %w", err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return Campaign{}, fmt.Errorf("campaign llm settings rows affected: %w", err)
+	}
+	if affected == 0 {
+		return Campaign{}, ErrNotFound
+	}
+	return getCampaignTx(ctx, tx)
 }
 
 func setActiveSessionTx(ctx context.Context, tx *sql.Tx, sessionID int64) (Campaign, error) {
@@ -634,14 +673,42 @@ SELECT
 	created_at, updated_at, archived_at, archived_in_session_id, created_in_session_id, last_modified_in_session_id
 FROM entities`
 
+const campaignSelectSQL = `
+SELECT
+	id, name, system, premise, schema_version, image_hash, share_token, active_session_id,
+	llm_configured, llm_provider, llm_base_url, llm_api_key, llm_chat_model, llm_structured_model, llm_embedding_model,
+	created_at
+FROM campaign`
+
 func scanCampaign(row scanner) (Campaign, error) {
 	var campaign Campaign
 	var premise sql.NullString
 	var imageHash sql.NullString
 	var shareToken string
 	var activeSessionID sql.NullInt64
+	var llmConfigured int
+	var llmChatModel string
+	var llmStructuredModel string
+	var llmEmbeddingModel string
 	var createdAt string
-	if err := row.Scan(&campaign.ID, &campaign.Name, &campaign.System, &premise, &campaign.SchemaVersion, &imageHash, &shareToken, &activeSessionID, &createdAt); err != nil {
+	if err := row.Scan(
+		&campaign.ID,
+		&campaign.Name,
+		&campaign.System,
+		&premise,
+		&campaign.SchemaVersion,
+		&imageHash,
+		&shareToken,
+		&activeSessionID,
+		&llmConfigured,
+		&campaign.LLM.Provider,
+		&campaign.LLM.BaseURL,
+		&campaign.LLM.APIKey,
+		&llmChatModel,
+		&llmStructuredModel,
+		&llmEmbeddingModel,
+		&createdAt,
+	); err != nil {
 		return Campaign{}, err
 	}
 	if premise.Valid {
@@ -654,6 +721,11 @@ func scanCampaign(row scanner) (Campaign, error) {
 	if activeSessionID.Valid {
 		campaign.ActiveSessionID = activeSessionID.Int64
 	}
+	campaign.LLM.Configured = llmConfigured == 1
+	if campaign.LLM.Provider == "" {
+		campaign.LLM.Provider = LLMProviderOpenAICompatible
+	}
+	campaign.LLM.Model = firstNonEmpty(llmChatModel, llmStructuredModel, llmEmbeddingModel)
 	parsed, err := parseTime(createdAt)
 	if err != nil {
 		return Campaign{}, fmt.Errorf("parse campaign created_at: %w", err)
@@ -784,6 +856,15 @@ func nullableString(value *string) any {
 		return nil
 	}
 	return *value
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if value != "" {
+			return value
+		}
+	}
+	return ""
 }
 
 func stringPtr(value string) *string {

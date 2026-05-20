@@ -89,6 +89,129 @@ templ Layout(data PageData, authed bool) {
 					});
 				})();
 				(function() {
+					function isSubmitControl(control) {
+						if (!(control instanceof HTMLElement)) {
+							return false;
+						}
+						var tag = control.tagName.toLowerCase();
+						var type = (control.getAttribute("type") || (tag === "button" ? "submit" : "")).toLowerCase();
+						return (tag === "button" && type === "submit") || (tag === "input" && (type === "submit" || type === "image"));
+					}
+					function submitControls(form) {
+						var controls = Array.prototype.slice.call(form.querySelectorAll("button, input"));
+						document.querySelectorAll("button[form], input[form]").forEach(function(control) {
+							if (control.form === form && controls.indexOf(control) === -1) {
+								controls.push(control);
+							}
+						});
+						return controls.filter(isSubmitControl);
+					}
+					function submitterFromEvent(event) {
+						if (event.submitter && isSubmitControl(event.submitter)) {
+							return event.submitter;
+						}
+						var active = document.activeElement;
+						if (active && active.form === event.target && isSubmitControl(active)) {
+							return active;
+						}
+						return null;
+					}
+					function removeSubmitterCopies(form) {
+						form.querySelectorAll("[data-submitter-copy]").forEach(function(input) {
+							input.remove();
+						});
+					}
+					function rememberSubmitter(form, submitter) {
+						removeSubmitterCopies(form);
+						if (!submitter || !submitter.name || submitter.disabled) {
+							return;
+						}
+						var input = document.createElement("input");
+						input.type = "hidden";
+						input.name = submitter.name;
+						input.value = submitter.value || "";
+						input.setAttribute("data-submitter-copy", "1");
+						form.appendChild(input);
+					}
+					function lockForm(form) {
+						form.dataset.submitting = "1";
+						form.setAttribute("aria-busy", "true");
+						submitControls(form).forEach(function(control) {
+							if (control.disabled) {
+								return;
+							}
+							control.dataset.submitLockDisabled = "1";
+							control.disabled = true;
+							control.setAttribute("aria-disabled", "true");
+						});
+					}
+					function unlockForm(form) {
+						if (!form) {
+							return;
+						}
+						delete form.dataset.submitting;
+						form.removeAttribute("aria-busy");
+						removeSubmitterCopies(form);
+						form.querySelectorAll("[data-submit-lock-disabled]").forEach(function(control) {
+							control.disabled = false;
+							control.removeAttribute("aria-disabled");
+							delete control.dataset.submitLockDisabled;
+						});
+						document.querySelectorAll("[data-submit-lock-disabled][form]").forEach(function(control) {
+							if (control.form !== form) {
+								return;
+							}
+							control.disabled = false;
+							control.removeAttribute("aria-disabled");
+							delete control.dataset.submitLockDisabled;
+						});
+					}
+					function eventForm(event) {
+						var element = event.detail && event.detail.elt;
+						if (element instanceof HTMLFormElement) {
+							return element;
+						}
+						if (element && typeof element.closest === "function") {
+							return element.closest("form");
+						}
+						return null;
+					}
+					document.addEventListener("submit", function(event) {
+						var form = event.target;
+						if (!(form instanceof HTMLFormElement)) {
+							return;
+						}
+						if ((form.getAttribute("method") || "get").toLowerCase() !== "post") {
+							return;
+						}
+						if (form.dataset.submitting === "1") {
+							event.preventDefault();
+							event.stopImmediatePropagation();
+							return;
+						}
+						rememberSubmitter(form, submitterFromEvent(event));
+						lockForm(form);
+					}, true);
+					document.addEventListener("htmx:afterRequest", function(event) {
+						if (event.detail && event.detail.successful) {
+							return;
+						}
+						unlockForm(eventForm(event));
+					});
+					document.addEventListener("htmx:responseError", function(event) {
+						unlockForm(eventForm(event));
+					});
+					document.addEventListener("htmx:sendError", function(event) {
+						unlockForm(eventForm(event));
+					});
+					document.addEventListener("htmx:timeout", function(event) {
+						unlockForm(eventForm(event));
+					});
+					window.addEventListener("pageshow", function() {
+						document.querySelectorAll("form[data-submitting='1']").forEach(unlockForm);
+					});
+				})();
+				(function() {
 					var current = null;
 					function open(url) {
 						close();
@@ -321,6 +444,14 @@ templ Layout(data PageData, authed bool) {
 						var removeBtn = section.querySelector("[data-image-remove]");
 						var flag = section.querySelector("[data-image-remove-flag]");
 						var originalSrc = preview ? preview.getAttribute("src") || "" : "";
+						var objectURL = "";
+						function revokeObjectURL() {
+							if (!objectURL) {
+								return;
+							}
+							URL.revokeObjectURL(objectURL);
+							objectURL = "";
+						}
 						function showPreview(src) {
 							if (!preview || !previewWrap) {
 								return;
@@ -333,6 +464,7 @@ templ Layout(data PageData, authed bool) {
 						}
 						if (input) {
 							input.addEventListener("change", function() {
+								revokeObjectURL();
 								if (!input.files || input.files.length === 0) {
 									showPreview(originalSrc);
 									if (flag) {
@@ -344,15 +476,13 @@ templ Layout(data PageData, authed bool) {
 									flag.value = "";
 								}
 								var file = input.files[0];
-								var reader = new FileReader();
-								reader.onload = function(event) {
-									showPreview(event.target.result);
-								};
-								reader.readAsDataURL(file);
+								objectURL = URL.createObjectURL(file);
+								showPreview(objectURL);
 							});
 						}
 						if (removeBtn) {
 							removeBtn.addEventListener("click", function() {
+								revokeObjectURL();
 								if (input) {
 									input.value = "";
 								}
@@ -362,6 +492,8 @@ templ Layout(data PageData, authed bool) {
 								}
 							});
 						}
+						document.addEventListener("htmx:beforeSwap", revokeObjectURL);
+						window.addEventListener("pagehide", revokeObjectURL);
 					}
 					function bindAll() {
 						document.querySelectorAll("[data-image-field]").forEach(bind);
@@ -1647,6 +1779,7 @@ templ Layout(data PageData, authed bool) {
 												</div>
 											</details>
 										}
+										<a href={ templ.URL(data.SettingsPath()) }>Settings</a>
 									</nav>
 								} else if authed {
 									<nav class="header-nav" aria-label="Primary">
@@ -1661,7 +1794,7 @@ templ Layout(data PageData, authed bool) {
 												</div>
 											</details>
 										}
-										<a href="/settings">Settings</a>
+										<a href={ templ.URL(data.SettingsPath()) }>Settings</a>
 										if data.ActiveSession.ID != 0 {
 											<a class="active-session-link" href={ templ.URL(data.ActiveSession.URL) }>
 												<span class="active-session-label">{ data.ActiveSession.Label }</span>
@@ -1908,22 +2041,69 @@ templ SettingsPage(data SettingsPageData) {
 			<div class="page-head">
 				<div>
 					<h1>Settings</h1>
-					<p class="muted">Adjust local display preferences and player access.</p>
+					if data.PublicView {
+						<p class="muted">Adjust local display preferences.</p>
+					} else {
+						<p class="muted">Adjust local display preferences and player access.</p>
+					}
 				</div>
 			</div>
-			<div class="panel">
-				<div class="panel-body">
-					<h2>Player Link</h2>
-					<p class="muted">Anyone with this link can view the player-facing wiki without signing in.</p>
-					<div class="copy-row">
-						<input id="share_url" type="text" value={ data.ShareURL } readonly data-copy-source/>
-						<button class="secondary" type="button" data-copy-button data-copy-target="share_url">Copy</button>
+			if !data.PublicView {
+				<div class="panel">
+					<div class="panel-body">
+						<h2>Player Link</h2>
+						<p class="muted">Anyone with this link can view the player-facing wiki without signing in.</p>
+						<div class="copy-row">
+							<input id="share_url" type="text" value={ data.ShareURL } readonly data-copy-source/>
+							<button class="secondary" type="button" data-copy-button data-copy-target="share_url">Copy</button>
+						</div>
+						<form class="actions" method="post" action="/settings/share-link/regenerate">
+							<button class="secondary" type="submit">Generate new link</button>
+						</form>
 					</div>
-					<form class="actions" method="post" action="/settings/share-link/regenerate">
-						<button class="secondary" type="submit">Generate new link</button>
-					</form>
 				</div>
-			</div>
+				<div class="panel">
+					<div class="panel-body">
+						<h2>Model Provider</h2>
+						<p class="muted">Choose the LLM endpoint Threadkeep will use for generated drafts and review helpers.</p>
+						if data.LLMError != "" {
+							<p class="error">{ data.LLMError }</p>
+						}
+						<form class="form settings-form" method="post" action="/settings/llm">
+							<div class="field">
+								<label for="llm_provider">Provider</label>
+								<span class="select-control">
+									<select id="llm_provider" name="llm_provider" required>
+										<option value="openai_compatible" selected?={ data.LLM.Provider == "openai_compatible" }>OpenAI-compatible API</option>
+									</select>
+									<span class="select-chevron" aria-hidden="true">▾</span>
+								</span>
+							</div>
+							<div class="field">
+								<label for="llm_base_url">Base URL</label>
+								<input id="llm_base_url" type="text" name="llm_base_url" value={ data.LLM.BaseURL } placeholder="http://127.0.0.1:1234" required/>
+							</div>
+							<div class="field">
+								<label for="llm_api_key">API key (optional)</label>
+								<input id="llm_api_key" type="password" name="llm_api_key" value="" placeholder={ apiKeyPlaceholder(data.LLM.HasAPIKey) } autocomplete="off"/>
+								if data.LLM.HasAPIKey {
+									<label class="check" for="llm_clear_api_key">
+										<input id="llm_clear_api_key" type="checkbox" name="llm_clear_api_key" value="1"/>
+										Clear saved API key
+									</label>
+								}
+							</div>
+							<div class="field">
+								<label for="llm_model">Model</label>
+								<input id="llm_model" type="text" name="llm_model" value={ data.LLM.Model } required/>
+							</div>
+							<div class="actions">
+								<button type="submit">Save provider settings</button>
+							</div>
+						</form>
+					</div>
+				</div>
+			}
 			<div class="panel">
 				<div class="panel-body">
 					<h2>Appearance</h2>
@@ -2015,7 +2195,7 @@ templ CampaignFormPage(data CampaignFormPageData) {
 				}
 				@InlineImageField(InlineImageProps{
 					CurrentURL: data.ImageURL,
-					Hint:       "Shown above the campaign name. JPEG, PNG, GIF, or WebP, up to 10 MB.",
+					Hint:       "Shown above the campaign name. JPEG, PNG, GIF, or WebP, up to 25 MB.",
 				})
 				<div class="section">
 					<div class="field">
@@ -2337,7 +2517,7 @@ templ EntityFormPage(data EntityFormPageData) {
 				if !(data.IsNew && data.IsSession) {
 					@InlineImageField(InlineImageProps{
 						CurrentURL: data.ImageURL,
-						Hint:       "JPEG, PNG, GIF, or WebP, up to 10 MB.",
+						Hint:       "JPEG, PNG, GIF, or WebP, up to 25 MB.",
 					})
 				}
 				<div class="section">

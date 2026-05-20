@@ -18,7 +18,7 @@ import (
 )
 
 // MaxRawBytes is the upper bound on a single upload's raw payload.
-const MaxRawBytes = 10 * 1024 * 1024
+const MaxRawBytes = 25 * 1024 * 1024
 
 const (
 	displayLongerEdge   = 1600
@@ -58,7 +58,15 @@ type ErrTooLarge struct {
 }
 
 func (e *ErrTooLarge) Error() string {
-	return fmt.Sprintf("image is %d bytes; max %d", e.Size, MaxRawBytes)
+	if e.Size > 0 {
+		return fmt.Sprintf("image is %s; max %s", byteSizeLabel(e.Size), MaxRawBytesLabel())
+	}
+	return fmt.Sprintf("image is too large; max %s", MaxRawBytesLabel())
+}
+
+// MaxRawBytesLabel returns a short user-facing label for the upload limit.
+func MaxRawBytesLabel() string {
+	return byteSizeLabel(MaxRawBytes)
 }
 
 // Process decodes raw image bytes, resizes to the display and thumbnail
@@ -114,6 +122,26 @@ func validateContentType(contentType string) error {
 
 func detectContentType(raw []byte) string {
 	return http.DetectContentType(raw[:min(len(raw), 512)])
+}
+
+func byteSizeLabel(size int64) string {
+	const mib = 1024 * 1024
+	if size >= mib {
+		value := float64(size) / mib
+		if value == float64(int64(value)) {
+			return fmt.Sprintf("%d MB", int64(value))
+		}
+		return fmt.Sprintf("%.1f MB", value)
+	}
+	const kib = 1024
+	if size >= kib {
+		value := float64(size) / kib
+		if value == float64(int64(value)) {
+			return fmt.Sprintf("%d KB", int64(value))
+		}
+		return fmt.Sprintf("%.1f KB", value)
+	}
+	return fmt.Sprintf("%d bytes", size)
 }
 
 func decodeImage(raw []byte) (image.Image, error) {

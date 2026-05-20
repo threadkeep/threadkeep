@@ -57,12 +57,13 @@ func readFormImage(r *http.Request) (*imagepipeline.Result, bool, error) {
 // URL-encoded form post used by older tests and curl flows. Caps the body
 // size at MaxRawBytes plus multipart overhead.
 func parseEntityMultipartForm(r *http.Request) error {
-	r.Body = http.MaxBytesReader(nil, r.Body, imagepipeline.MaxRawBytes+uploadFormSlack)
+	limit := int64(imagepipeline.MaxRawBytes + uploadFormSlack)
+	r.Body = http.MaxBytesReader(nil, r.Body, limit)
 	contentType := r.Header.Get("Content-Type")
 	if strings.HasPrefix(contentType, "multipart/form-data") {
-		return r.ParseMultipartForm(imagepipeline.MaxRawBytes + uploadFormSlack)
+		return normalizeUploadParseError(r.ParseMultipartForm(limit))
 	}
-	return r.ParseForm()
+	return normalizeUploadParseError(r.ParseForm())
 }
 
 func (a *App) handleUploadEntityImage(w http.ResponseWriter, r *http.Request) {
@@ -201,9 +202,10 @@ func (a *App) handleServeUpload(w http.ResponseWriter, r *http.Request) {
 }
 
 func readUpload(r *http.Request, field string) ([]byte, error) {
-	r.Body = http.MaxBytesReader(nil, r.Body, imagepipeline.MaxRawBytes+uploadFormSlack)
-	if err := r.ParseMultipartForm(imagepipeline.MaxRawBytes + uploadFormSlack); err != nil {
-		return nil, &imagepipeline.ErrTooLarge{Size: int64(imagepipeline.MaxRawBytes + uploadFormSlack)}
+	limit := int64(imagepipeline.MaxRawBytes + uploadFormSlack)
+	r.Body = http.MaxBytesReader(nil, r.Body, limit)
+	if err := r.ParseMultipartForm(limit); err != nil {
+		return nil, normalizeUploadParseError(err)
 	}
 	file, header, err := r.FormFile(field)
 	if err != nil {
@@ -221,6 +223,17 @@ func readUpload(r *http.Request, field string) ([]byte, error) {
 		return nil, &imagepipeline.ErrTooLarge{Size: int64(len(raw))}
 	}
 	return raw, nil
+}
+
+func normalizeUploadParseError(err error) error {
+	if err == nil {
+		return nil
+	}
+	var maxErr *http.MaxBytesError
+	if errors.As(err, &maxErr) {
+		return &imagepipeline.ErrTooLarge{}
+	}
+	return err
 }
 
 func (a *App) handleUploadError(w http.ResponseWriter, err error) {

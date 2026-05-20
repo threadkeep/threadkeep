@@ -112,8 +112,19 @@ type Campaign struct {
 	ImageHash       string
 	ShareToken      string
 	ActiveSessionID int64
+	LLM             LLMSettings
 	CreatedAt       time.Time
 }
+
+type LLMSettings struct {
+	Configured bool
+	Provider   string
+	BaseURL    string
+	APIKey     string
+	Model      string
+}
+
+const LLMProviderOpenAICompatible = "openai_compatible"
 
 type AttachmentKind string
 
@@ -184,6 +195,13 @@ type CampaignUpdateInput struct {
 	Name    string
 	System  string
 	Premise string
+}
+
+type LLMSettingsInput struct {
+	Provider string
+	BaseURL  string
+	APIKey   string
+	Model    string
 }
 
 type Entity struct {
