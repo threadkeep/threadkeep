@@ -37,12 +37,24 @@ func (t *SQLiteTx) GetCampaign(ctx context.Context) (Campaign, error) {
 	return getCampaignTx(ctx, t.tx)
 }
 
+func (t *SQLiteTx) GetCampaignByShareToken(ctx context.Context, token string) (Campaign, error) {
+	return getCampaignByShareTokenTx(ctx, t.tx, token)
+}
+
+func (t *SQLiteTx) ListCampaigns(ctx context.Context) ([]Campaign, error) {
+	return listCampaignsTx(ctx, t.tx)
+}
+
 func (t *SQLiteTx) UpdateCampaign(ctx context.Context, input CampaignUpdateInput) (Campaign, error) {
 	return updateCampaignTx(ctx, t.tx, input)
 }
 
 func (t *SQLiteTx) UpdateCampaignLLMSettings(ctx context.Context, input LLMSettingsInput) (Campaign, error) {
 	return updateCampaignLLMSettingsTx(ctx, t.tx, input)
+}
+
+func (t *SQLiteTx) SetActiveCampaign(ctx context.Context, campaignID string) (Campaign, error) {
+	return setActiveCampaignTx(ctx, t.tx, campaignID)
 }
 
 func (t *SQLiteTx) SetActiveSession(ctx context.Context, sessionID int64) (Campaign, error) {

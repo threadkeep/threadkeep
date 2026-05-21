@@ -26,7 +26,11 @@ func (s *SQLite) CreateRelationship(ctx context.Context, input RelationshipInput
 }
 
 func (s *SQLite) GetRelationship(ctx context.Context, id int64) (Relationship, error) {
-	relationship, err := scanRelationship(s.db.QueryRowContext(ctx, relationshipSelectSQL+` WHERE id = ? AND campaign_id = ?;`, id, singleCampaignID))
+	campaignID, err := campaignIDForContext(ctx, s.db)
+	if err != nil {
+		return Relationship{}, err
+	}
+	relationship, err := scanRelationship(s.db.QueryRowContext(ctx, relationshipSelectSQL+` WHERE id = ? AND campaign_id = ?;`, id, campaignID))
 	if err != nil {
 		return Relationship{}, rowNotFound(fmt.Errorf("get relationship %d: %w", id, err))
 	}
@@ -34,10 +38,14 @@ func (s *SQLite) GetRelationship(ctx context.Context, id int64) (Relationship, e
 }
 
 func (s *SQLite) ListRelationships(ctx context.Context, filter RelationshipFilter) ([]Relationship, error) {
+	campaignID, err := campaignIDForContext(ctx, s.db)
+	if err != nil {
+		return nil, err
+	}
 	query := relationshipSelectSQL
 	clauses := []string{`campaign_id = ?`}
 	args := make([]any, 0, 4)
-	args = append(args, singleCampaignID)
+	args = append(args, campaignID)
 	if !filter.IncludeDeprecated {
 		clauses = append(clauses, `deprecated_at IS NULL`)
 	}
@@ -114,6 +122,10 @@ func (s *SQLite) DeprecateRelationship(ctx context.Context, id int64, sessionID 
 }
 
 func createRelationshipTx(ctx context.Context, tx *sql.Tx, input RelationshipInput) (Relationship, error) {
+	campaignID, err := campaignIDForContext(ctx, tx)
+	if err != nil {
+		return Relationship{}, err
+	}
 	if input.FromID == 0 {
 		return Relationship{}, fmt.Errorf("relationship from_id is required")
 	}
@@ -152,6 +164,12 @@ func createRelationshipTx(ctx context.Context, tx *sql.Tx, input RelationshipInp
 	if err := ensureSession(ctx, tx, input.LastModifiedInSessionID); err != nil {
 		return Relationship{}, fmt.Errorf("last_modified_in_session_id: %w", err)
 	}
+	if err := ensureEntityExists(ctx, tx, input.FromID); err != nil {
+		return Relationship{}, fmt.Errorf("from_id: %w", err)
+	}
+	if err := ensureEntityExists(ctx, tx, input.ToID); err != nil {
+		return Relationship{}, fmt.Errorf("to_id: %w", err)
+	}
 
 	now := nowString()
 	result, err := tx.ExecContext(ctx, `
@@ -160,7 +178,7 @@ func createRelationshipTx(ctx context.Context, tx *sql.Tx, input RelationshipInp
 			created_at, updated_at, created_in_session_id, last_modified_in_session_id
 		)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
-	`, singleCampaignID, input.FromID, input.ToID, input.Type, string(qualifier), input.Confidence, input.Visibility, now, now, input.CreatedInSessionID, input.LastModifiedInSessionID)
+	`, campaignID, input.FromID, input.ToID, input.Type, string(qualifier), input.Confidence, input.Visibility, now, now, input.CreatedInSessionID, input.LastModifiedInSessionID)
 	if err != nil {
 		return Relationship{}, fmt.Errorf("insert relationship: %w", err)
 	}
@@ -176,7 +194,7 @@ func createRelationshipTx(ctx context.Context, tx *sql.Tx, input RelationshipInp
 		return Relationship{}, fmt.Errorf("insert relationship provenance: %w", err)
 	}
 
-	relationship, err := scanRelationship(tx.QueryRowContext(ctx, relationshipSelectSQL+` WHERE id = ? AND campaign_id = ?;`, id, singleCampaignID))
+	relationship, err := scanRelationship(tx.QueryRowContext(ctx, relationshipSelectSQL+` WHERE id = ? AND campaign_id = ?;`, id, campaignID))
 	if err != nil {
 		return Relationship{}, fmt.Errorf("read inserted relationship: %w", err)
 	}
@@ -184,6 +202,10 @@ func createRelationshipTx(ctx context.Context, tx *sql.Tx, input RelationshipInp
 }
 
 func updateRelationshipTx(ctx context.Context, tx *sql.Tx, id int64, input RelationshipUpdateInput) (Relationship, error) {
+	campaignID, err := campaignIDForContext(ctx, tx)
+	if err != nil {
+		return Relationship{}, err
+	}
 	if id == 0 {
 		return Relationship{}, fmt.Errorf("relationship id is required")
 	}
@@ -219,6 +241,12 @@ func updateRelationshipTx(ctx context.Context, tx *sql.Tx, id int64, input Relat
 	if err := ensureSession(ctx, tx, input.ModifiedInSessionID); err != nil {
 		return Relationship{}, fmt.Errorf("modified_in_session_id: %w", err)
 	}
+	if err := ensureEntityExists(ctx, tx, input.FromID); err != nil {
+		return Relationship{}, fmt.Errorf("from_id: %w", err)
+	}
+	if err := ensureEntityExists(ctx, tx, input.ToID); err != nil {
+		return Relationship{}, fmt.Errorf("to_id: %w", err)
+	}
 
 	now := nowString()
 	result, err := tx.ExecContext(ctx, `
@@ -233,7 +261,7 @@ func updateRelationshipTx(ctx context.Context, tx *sql.Tx, id int64, input Relat
 			updated_at = ?,
 			last_modified_in_session_id = ?
 		WHERE id = ? AND campaign_id = ? AND deprecated_at IS NULL;
-	`, input.FromID, input.ToID, input.Type, string(qualifier), input.Confidence, input.Visibility, now, input.ModifiedInSessionID, id, singleCampaignID)
+	`, input.FromID, input.ToID, input.Type, string(qualifier), input.Confidence, input.Visibility, now, input.ModifiedInSessionID, id, campaignID)
 	if err != nil {
 		return Relationship{}, fmt.Errorf("update relationship %d: %w", id, err)
 	}
@@ -252,7 +280,7 @@ func updateRelationshipTx(ctx context.Context, tx *sql.Tx, id int64, input Relat
 		return Relationship{}, fmt.Errorf("insert relationship provenance: %w", err)
 	}
 
-	relationship, err := scanRelationship(tx.QueryRowContext(ctx, relationshipSelectSQL+` WHERE id = ? AND campaign_id = ?;`, id, singleCampaignID))
+	relationship, err := scanRelationship(tx.QueryRowContext(ctx, relationshipSelectSQL+` WHERE id = ? AND campaign_id = ?;`, id, campaignID))
 	if err != nil {
 		return Relationship{}, fmt.Errorf("read updated relationship: %w", err)
 	}
@@ -269,6 +297,10 @@ func validateVisibility(value Visibility) error {
 }
 
 func deprecateRelationshipTx(ctx context.Context, tx *sql.Tx, id int64, sessionID int64) error {
+	campaignID, err := campaignIDForContext(ctx, tx)
+	if err != nil {
+		return err
+	}
 	if id == 0 {
 		return fmt.Errorf("relationship id is required")
 	}
@@ -288,7 +320,7 @@ func deprecateRelationshipTx(ctx context.Context, tx *sql.Tx, id int64, sessionI
 		UPDATE relationships
 		SET deprecated_at = ?, updated_at = ?, last_modified_in_session_id = ?
 		WHERE id = ? AND campaign_id = ? AND deprecated_at IS NULL;
-	`, now, now, sessionID, id, singleCampaignID)
+	`, now, now, sessionID, id, campaignID)
 	if err != nil {
 		return fmt.Errorf("deprecate relationship %d: %w", id, err)
 	}

@@ -42,7 +42,7 @@ func (d PageData) HomePath() string {
 	if d.ShareBasePath != "" {
 		return d.ShareBasePath
 	}
-	return "/wiki"
+	return "/"
 }
 
 func (d PageData) SearchPath() string {
@@ -98,12 +98,6 @@ func (d PageData) withShareBase(path string) string {
 	return strings.TrimRight(d.ShareBasePath, "/") + path
 }
 
-type OnboardingPageData struct {
-	PageData
-	Values OnboardingValues
-	Error  string
-}
-
 type LoginPageData struct {
 	PageData
 	Next     string
@@ -111,25 +105,35 @@ type LoginPageData struct {
 	Error    string
 }
 
-type OnboardingValues struct {
-	Name    string
-	System  string
-	Premise string
-	PCs     string
-}
-
 type CampaignFormPageData struct {
 	PageData
-	Values   CampaignFormValues
-	ImageURL string
-	Error    string
+	Title               string
+	Action              string
+	SubmitLabel         string
+	CancelURL           string
+	CancelLabel         string
+	Values              CampaignFormValues
+	ImageURL            string
+	IsNew               bool
+	HasExistingCampaign bool
+	Error               string
 }
 
 type SettingsPageData struct {
 	PageData
-	ShareURL string
-	LLM      LLMSettingsForm
-	LLMError string
+	Campaigns           []CampaignOption
+	ActiveCampaignID    string
+	SwitchCampaignError string
+	ShareURL            string
+	LLM                 LLMSettingsForm
+	LLMError            string
+}
+
+type CampaignOption struct {
+	ID     string
+	Name   string
+	System string
+	Active bool
 }
 
 type LLMSettingsForm struct {
@@ -150,6 +154,13 @@ type CampaignFormValues struct {
 	Name    string
 	System  string
 	Premise string
+}
+
+func imageFieldOriginalLabel(currentURL string) string {
+	if currentURL != "" {
+		return "Current image"
+	}
+	return "No file chosen"
 }
 
 type WikiPageData struct {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/threadkeep/threadkeep/internal/imagepipeline"
 	schemapkg "github.com/threadkeep/threadkeep/internal/schema"
@@ -17,10 +18,8 @@ type resolvedEntity struct {
 }
 
 func Seed(ctx context.Context, backend storage.Backend, effective schemapkg.Schema, path string, opts Options) (Result, error) {
-	if opts.CampaignID != 0 && opts.CampaignID != 1 {
-		return Result{}, fmt.Errorf("only campaign id 1 is supported by the current single-campaign storage backend")
-	}
-	parsed, err := parseDirectory(path, effective, opts.CampaignID == 0)
+	opts.CampaignID = strings.TrimSpace(opts.CampaignID)
+	parsed, err := parseDirectory(path, effective, opts.CampaignID == "")
 	if err != nil {
 		return Result{}, err
 	}
@@ -37,8 +36,12 @@ func Seed(ctx context.Context, backend storage.Backend, effective schemapkg.Sche
 	result.Warnings = append(result.Warnings, parsed.Warnings...)
 	rules := relationshipRules(effective)
 
-	err = backend.WithTx(ctx, func(tx storage.Tx) error {
-		seedSession, existing, campaignCreated, err := prepareSeedSession(ctx, tx, parsed, path, opts)
+	seedCtx := ctx
+	if opts.CampaignID != "" {
+		seedCtx = storage.WithCampaignID(ctx, opts.CampaignID)
+	}
+	err = backend.WithTx(seedCtx, func(tx storage.Tx) error {
+		seedSession, existing, campaignCreated, err := prepareSeedSession(seedCtx, tx, parsed, path, opts)
 		if err != nil {
 			return err
 		}
@@ -55,7 +58,7 @@ func Seed(ctx context.Context, backend storage.Backend, effective schemapkg.Sche
 			if err != nil {
 				return fmt.Errorf("%s: build content JSON: %w", entity.Path, err)
 			}
-			createdEntity, err := tx.CreateEntity(ctx, storage.EntityInput{
+			createdEntity, err := tx.CreateEntity(seedCtx, storage.EntityInput{
 				Type:               entity.Type,
 				Name:               entity.Name,
 				NameKnown:          entity.NameKnown,
@@ -72,7 +75,7 @@ func Seed(ctx context.Context, backend storage.Backend, effective schemapkg.Sche
 			result.EntitiesCreated++
 
 			if image, ok := processed.entityImages[key]; ok {
-				if _, _, err := tx.AttachEntityImage(ctx, createdEntity.ID, seedSession.ID, storage.AttachmentInput{
+				if _, _, err := tx.AttachEntityImage(seedCtx, createdEntity.ID, seedSession.ID, storage.AttachmentInput{
 					Hash:        image.Hash,
 					ContentType: image.ContentType,
 					SizeBytes:   int64(len(image.DisplayBytes)),
@@ -84,7 +87,7 @@ func Seed(ctx context.Context, backend storage.Backend, effective schemapkg.Sche
 		}
 
 		if processed.banner != nil {
-			if _, err := tx.SetCampaignImage(ctx, processed.banner.Hash); err != nil {
+			if _, err := tx.SetCampaignImage(seedCtx, processed.banner.Hash); err != nil {
 				return fmt.Errorf("set campaign banner: %w", err)
 			}
 		}
@@ -109,7 +112,7 @@ func Seed(ctx context.Context, backend storage.Backend, effective schemapkg.Sche
 			if entity.NameKnown != nil {
 				nameKnown = *entity.NameKnown
 			}
-			if _, err := tx.UpdateEntity(ctx, created[comparableName(entity.Name)].ID, storage.EntityUpdateInput{
+			if _, err := tx.UpdateEntity(seedCtx, created[comparableName(entity.Name)].ID, storage.EntityUpdateInput{
 				Name:                entity.Name,
 				NameKnown:           nameKnown,
 				Status:              entity.Status,
@@ -129,7 +132,7 @@ func Seed(ctx context.Context, backend storage.Backend, effective schemapkg.Sche
 				if err := validateRelationshipEndpoint(entity, relationship, from, to, rules); err != nil {
 					return err
 				}
-				if _, err := tx.CreateRelationship(ctx, storage.RelationshipInput{
+				if _, err := tx.CreateRelationship(seedCtx, storage.RelationshipInput{
 					FromID:             from.ID,
 					ToID:               to.ID,
 					Type:               relationship.Type,
@@ -210,12 +213,13 @@ func processSeedImage(path string) (*imagepipeline.Result, error) {
 }
 
 func prepareSeedSession(ctx context.Context, tx storage.Tx, parsed parsedCampaign, path string, opts Options) (storage.Entity, []storage.Entity, bool, error) {
-	if opts.CampaignID == 0 {
+	if opts.CampaignID == "" {
 		if _, err := tx.CreateCampaign(ctx, storage.CampaignInput{
 			Name:          parsed.Metadata.Name,
 			System:        parsed.Metadata.System,
 			Premise:       parsed.Metadata.Premise,
 			SchemaVersion: parsed.Metadata.SchemaVersion,
+			Activate:      true,
 		}); err != nil {
 			return storage.Entity{}, nil, false, err
 		}

@@ -443,8 +443,16 @@ templ Layout(data PageData, authed bool) {
 						var preview = section.querySelector("[data-image-preview]");
 						var removeBtn = section.querySelector("[data-image-remove]");
 						var flag = section.querySelector("[data-image-remove-flag]");
+						var filename = section.querySelector("[data-image-filename]");
 						var originalSrc = preview ? preview.getAttribute("src") || "" : "";
+						var emptyFilename = filename ? filename.getAttribute("data-empty-label") || "No file chosen" : "";
+						var originalFilename = filename ? filename.getAttribute("data-original-label") || emptyFilename : "";
 						var objectURL = "";
+						function setFilename(value) {
+							if (filename) {
+								filename.textContent = value || emptyFilename;
+							}
+						}
 						function revokeObjectURL() {
 							if (!objectURL) {
 								return;
@@ -467,6 +475,7 @@ templ Layout(data PageData, authed bool) {
 								revokeObjectURL();
 								if (!input.files || input.files.length === 0) {
 									showPreview(originalSrc);
+									setFilename(originalFilename);
 									if (flag) {
 										flag.value = originalSrc ? flag.value : "";
 									}
@@ -476,6 +485,7 @@ templ Layout(data PageData, authed bool) {
 									flag.value = "";
 								}
 								var file = input.files[0];
+								setFilename(file.name);
 								objectURL = URL.createObjectURL(file);
 								showPreview(objectURL);
 							});
@@ -487,6 +497,7 @@ templ Layout(data PageData, authed bool) {
 									input.value = "";
 								}
 								showPreview("");
+								setFilename(emptyFilename);
 								if (flag) {
 									flag.value = "1";
 								}
@@ -1725,8 +1736,27 @@ templ Layout(data PageData, authed bool) {
 						gap: var(--space-3);
 						flex-wrap: wrap;
 					}
-					.image-field-controls input[type="file"] {
-						flex: 0 1 auto;
+					.image-field-input {
+						position: absolute;
+						width: 1px;
+						height: 1px;
+						overflow: hidden;
+						clip: rect(0 0 0 0);
+						clip-path: inset(50%);
+						white-space: nowrap;
+						opacity: 0;
+					}
+					.image-field-input:focus-visible + .image-field-picker {
+						outline: 2px solid var(--focus);
+						outline-offset: 2px;
+					}
+					.image-field-picker {
+						width: auto;
+					}
+					.image-field-filename {
+						color: var(--muted);
+						font-size: 14px;
+						line-height: 1.35;
 					}
 					.image-field-remove[hidden] {
 						display: none;
@@ -1833,47 +1863,6 @@ templ Layout(data PageData, authed bool) {
 			</div>
 		</body>
 	</html>
-}
-
-templ OnboardingPage(data OnboardingPageData) {
-	@Layout(data.PageData, true) {
-		<div class="page-head">
-			<div>
-				<h1>Create Campaign</h1>
-				<p class="muted">Set the single self-hosted campaign for this Threadkeep database.</p>
-			</div>
-		</div>
-		<div class="panel">
-			<div class="panel-body">
-				if data.Error != "" {
-					<div class="error">{ data.Error }</div>
-				}
-				<form class="form" method="post" action="/onboarding">
-					<div class="field-row">
-						<div class="field">
-							<label for="name">Campaign name</label>
-							<input id="name" name="name" type="text" value={ data.Values.Name } required/>
-						</div>
-						<div class="field">
-							<label for="system">System</label>
-							<input id="system" name="system" type="text" value={ data.Values.System } placeholder="D&D 5e"/>
-						</div>
-					</div>
-					<div class="field">
-						<label for="premise">Premise</label>
-						<textarea id="premise" name="premise" rows="4">{ data.Values.Premise }</textarea>
-					</div>
-					<div class="field">
-						<label for="pcs">PCs, one per line</label>
-						<textarea id="pcs" name="pcs" rows="5">{ data.Values.PCs }</textarea>
-					</div>
-					<div class="actions">
-						<button type="submit">Create campaign</button>
-					</div>
-				</form>
-			</div>
-		</div>
-	}
 }
 
 templ LoginPage(data LoginPageData) {
@@ -2041,14 +2030,40 @@ templ SettingsPage(data SettingsPageData) {
 			<div class="page-head">
 				<div>
 					<h1>Settings</h1>
-					if data.PublicView {
-						<p class="muted">Adjust local display preferences.</p>
-					} else {
-						<p class="muted">Adjust local display preferences and player access.</p>
-					}
 				</div>
 			</div>
 			if !data.PublicView {
+				<div class="panel">
+					<div class="panel-body">
+						<h2>Campaigns</h2>
+						if data.SwitchCampaignError != "" {
+							<p class="error">{ data.SwitchCampaignError }</p>
+						}
+						<form class="form settings-form" method="post" action="/settings/campaigns/active">
+							<div class="field">
+								<label for="campaign_id">Active campaign</label>
+								<span class="select-control">
+									<select id="campaign_id" name="campaign_id" required>
+										for _, campaign := range data.Campaigns {
+											<option value={ campaign.ID } selected?={ campaign.Active }>
+												if campaign.System != "" {
+													{ campaign.Name } - { campaign.System }
+												} else {
+													{ campaign.Name }
+												}
+											</option>
+										}
+									</select>
+									<span class="select-chevron" aria-hidden="true">▾</span>
+								</span>
+							</div>
+							<div class="actions">
+								<button type="submit">Switch campaign</button>
+								<a class="button secondary" href="/campaign/new">New campaign</a>
+							</div>
+						</form>
+					</div>
+				</div>
 				<div class="panel">
 					<div class="panel-body">
 						<h2>Player Link</h2>
@@ -2182,14 +2197,17 @@ templ CampaignFormPage(data CampaignFormPageData) {
 		<article class="entity-form-page">
 			<div class="page-head">
 				<div>
-					<h1>Edit Campaign</h1>
+					<h1>{ data.Title }</h1>
 					<p class="entity-kicker">campaign</p>
 				</div>
-				<div class="actions">
-					<a class="button secondary" href="/wiki">Cancel</a>
-				</div>
+				if !data.IsNew {
+					<div class="actions">
+						<button type="submit" form="campaign_form">{ data.SubmitLabel }</button>
+						<a class="button secondary" href={ templ.URL(data.CancelURL) }>{ data.CancelLabel }</a>
+					</div>
+				}
 			</div>
-			<form class="form document-form" method="post" action="/campaign" enctype="multipart/form-data">
+			<form id="campaign_form" class="form document-form" method="post" action={ templ.URL(data.Action) } enctype="multipart/form-data">
 				if data.Error != "" {
 					<div class="error">{ data.Error }</div>
 				}
@@ -2212,8 +2230,17 @@ templ CampaignFormPage(data CampaignFormPageData) {
 					<textarea id="premise" name="premise" rows={ intString(int64(textareaRows(data.Values.Premise))) } placeholder="Add campaign premise...">{ data.Values.Premise }</textarea>
 				</div>
 				<div class="actions section">
-					<button type="submit">Save Campaign</button>
-					<a class="button secondary" href="/wiki">Cancel</a>
+					if data.IsNew && data.HasExistingCampaign {
+						<button class="secondary" type="submit" name="activate" value="0">Create</button>
+						<button type="submit" name="activate" value="1">Create and switch</button>
+					} else if data.IsNew {
+						<button type="submit" name="activate" value="1">Create</button>
+					} else {
+						<button type="submit">{ data.SubmitLabel }</button>
+					}
+					if data.CancelURL != "" {
+						<a class="button secondary" href={ templ.URL(data.CancelURL) }>{ data.CancelLabel }</a>
+					}
 				</div>
 			</form>
 		</article>
@@ -2585,7 +2612,15 @@ templ InlineImageField(props InlineImageProps) {
 		</figure>
 		<input type="hidden" name="remove_image" value="" data-image-remove-flag/>
 		<div class="image-field-controls">
-			<input id="image" type="file" name="image" accept="image/jpeg,image/png,image/gif,image/webp" data-image-input/>
+			<input id="image" class="image-field-input" type="file" name="image" accept="image/jpeg,image/png,image/gif,image/webp" data-image-input/>
+			<label class="button secondary image-field-picker" for="image">Choose file</label>
+			<span class="image-field-filename" data-image-filename data-empty-label="No file chosen" data-original-label={ imageFieldOriginalLabel(props.CurrentURL) }>
+				if props.CurrentURL != "" {
+					Current image
+				} else {
+					No file chosen
+				}
+			</span>
 			<button type="button" class="danger image-field-remove" data-image-remove hidden?={ props.CurrentURL == "" }>Remove</button>
 		</div>
 		if props.Hint != "" {

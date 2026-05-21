@@ -70,8 +70,8 @@ func TestCreateCampaignSeedsInitialManualSession(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create campaign: %v", err)
 	}
-	if campaign.ID != 1 {
-		t.Fatalf("campaign id = %d, want 1", campaign.ID)
+	if campaign.ID == "" || campaign.ID == "1" {
+		t.Fatalf("campaign id = %q, want generated non-singleton id", campaign.ID)
 	}
 	if campaign.SchemaVersion != 1 {
 		t.Fatalf("schema version = %d, want 1", campaign.SchemaVersion)
@@ -270,12 +270,102 @@ func TestWithTxRollsBackCampaignCreation(t *testing.T) {
 	if _, err := store.GetCampaign(ctx); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("get campaign err = %v, want ErrNotFound", err)
 	}
-	sessions, err := store.ListEntities(ctx, EntityFilter{Type: EntityTypeSession, IncludeArchived: true})
-	if err != nil {
-		t.Fatalf("list sessions: %v", err)
+	if _, err := store.ListEntities(ctx, EntityFilter{Type: EntityTypeSession, IncludeArchived: true}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("list sessions err = %v, want ErrNotFound", err)
 	}
-	if len(sessions) != 0 {
-		t.Fatalf("sessions len = %d, want 0", len(sessions))
+}
+
+func TestMultipleCampaignsSwitchActiveScope(t *testing.T) {
+	ctx, store := openMigratedSQLite(t)
+
+	first, err := store.CreateCampaign(ctx, CampaignInput{Name: "First Campaign"})
+	if err != nil {
+		t.Fatalf("create first campaign: %v", err)
+	}
+	if first.ID == "" || first.ID == "1" {
+		t.Fatalf("first campaign id = %q, want generated guid-like id", first.ID)
+	}
+	alive := "alive"
+	firstNPC, err := store.CreateEntity(ctx, EntityInput{
+		Type:    EntityTypeNPC,
+		Name:    "First NPC",
+		Status:  &alive,
+		Content: []byte(`{"sections":{"identity":"First NPC"}}`),
+	})
+	if err != nil {
+		t.Fatalf("create first npc: %v", err)
+	}
+
+	second, err := store.CreateCampaign(ctx, CampaignInput{Name: "Second Campaign"})
+	if err != nil {
+		t.Fatalf("create second campaign: %v", err)
+	}
+	secondCtx := WithCampaignID(ctx, second.ID)
+	secondNPC, err := store.CreateEntity(secondCtx, EntityInput{
+		Type:    EntityTypeNPC,
+		Name:    "Second NPC",
+		Status:  &alive,
+		Content: []byte(`{"sections":{"identity":"Second NPC"}}`),
+	})
+	if err != nil {
+		t.Fatalf("create second npc: %v", err)
+	}
+
+	active, err := store.GetCampaign(ctx)
+	if err != nil {
+		t.Fatalf("get active campaign: %v", err)
+	}
+	if active.ID != first.ID {
+		t.Fatalf("active campaign id = %q, want first %q", active.ID, first.ID)
+	}
+	activeNPCs, err := store.ListEntities(ctx, EntityFilter{Type: EntityTypeNPC})
+	if err != nil {
+		t.Fatalf("list active npcs: %v", err)
+	}
+	if len(activeNPCs) != 1 || activeNPCs[0].ID != firstNPC.ID {
+		t.Fatalf("active npcs = %#v, want only first npc", activeNPCs)
+	}
+	if _, err := store.GetEntity(ctx, secondNPC.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("get second npc while first active err = %v, want ErrNotFound", err)
+	}
+
+	firstCtx := WithCampaignID(ctx, first.ID)
+	scopedNPCs, err := store.ListEntities(firstCtx, EntityFilter{Type: EntityTypeNPC})
+	if err != nil {
+		t.Fatalf("list first scoped npcs: %v", err)
+	}
+	if len(scopedNPCs) != 1 || scopedNPCs[0].ID != firstNPC.ID {
+		t.Fatalf("first scoped npcs = %#v, want only first npc", scopedNPCs)
+	}
+
+	if _, err := store.SetActiveCampaign(ctx, second.ID); err != nil {
+		t.Fatalf("set active second campaign: %v", err)
+	}
+	activeNPCs, err = store.ListEntities(ctx, EntityFilter{Type: EntityTypeNPC})
+	if err != nil {
+		t.Fatalf("list second active npcs: %v", err)
+	}
+	if len(activeNPCs) != 1 || activeNPCs[0].ID != secondNPC.ID {
+		t.Fatalf("second active npcs = %#v, want only second npc", activeNPCs)
+	}
+
+	if _, err := store.SetActiveCampaign(ctx, first.ID); err != nil {
+		t.Fatalf("set active campaign: %v", err)
+	}
+	activeNPCs, err = store.ListEntities(ctx, EntityFilter{Type: EntityTypeNPC})
+	if err != nil {
+		t.Fatalf("list switched active npcs: %v", err)
+	}
+	if len(activeNPCs) != 1 || activeNPCs[0].ID != firstNPC.ID {
+		t.Fatalf("switched active npcs = %#v, want only first npc", activeNPCs)
+	}
+
+	campaigns, err := store.ListCampaigns(ctx)
+	if err != nil {
+		t.Fatalf("list campaigns: %v", err)
+	}
+	if len(campaigns) != 2 {
+		t.Fatalf("campaigns len = %d, want 2", len(campaigns))
 	}
 }
 

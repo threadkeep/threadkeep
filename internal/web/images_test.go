@@ -84,13 +84,70 @@ func TestCampaignFormUploadAttachesBanner(t *testing.T) {
 		t.Fatal("campaign image hash not set after upload")
 	}
 
-	rec = getAuthed(t, app, manager, "/wiki")
+	rec = getAuthed(t, app, manager, "/")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("wiki status = %d", rec.Code)
 	}
 	wantSrc := `/uploads/` + campaign.ImageHash + `.jpg`
 	if !strings.Contains(rec.Body.String(), wantSrc) {
 		t.Fatalf("wiki body missing banner src %q", wantSrc)
+	}
+}
+
+func TestCampaignNewUploadAttachesBannerToCreatedCampaign(t *testing.T) {
+	ctx := context.Background()
+	app, store, manager := newTestApp(t, ctx)
+	createCampaignForTest(t, ctx, store)
+	first, err := store.GetCampaign(ctx)
+	if err != nil {
+		t.Fatalf("get first campaign: %v", err)
+	}
+
+	body := &bytes.Buffer{}
+	writer := multipart.NewWriter(body)
+	addField(t, writer, "name", "Second Campaign")
+	addField(t, writer, "system", "Blades in the Dark")
+	addField(t, writer, "premise", "A different campaign.")
+	addField(t, writer, "activate", "0")
+	addFile(t, writer, "image", "banner.png", encodePNG(t, 320, 180))
+	if err := writer.Close(); err != nil {
+		t.Fatalf("close writer: %v", err)
+	}
+	rec := postMultipart(t, app, manager, "/campaign/new", body, writer.FormDataContentType())
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/settings" {
+		t.Fatalf("new campaign upload status = %d location = %q body: %s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
+	}
+
+	active, err := store.GetCampaign(ctx)
+	if err != nil {
+		t.Fatalf("get active campaign: %v", err)
+	}
+	if active.ID != first.ID {
+		t.Fatalf("active campaign id = %q, want first %q", active.ID, first.ID)
+	}
+	if active.ImageHash != "" {
+		t.Fatalf("active campaign image hash = %q, want empty", active.ImageHash)
+	}
+
+	campaigns, err := store.ListCampaigns(ctx)
+	if err != nil {
+		t.Fatalf("list campaigns: %v", err)
+	}
+	var second storage.Campaign
+	for _, campaign := range campaigns {
+		if campaign.Name == "Second Campaign" {
+			second = campaign
+		}
+	}
+	if second.ID == "" {
+		t.Fatal("second campaign was not created")
+	}
+	second, err = store.GetCampaign(storage.WithCampaignID(ctx, second.ID))
+	if err != nil {
+		t.Fatalf("get scoped second campaign: %v", err)
+	}
+	if second.ImageHash == "" {
+		t.Fatal("second campaign image hash not set after create upload")
 	}
 }
 

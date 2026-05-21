@@ -240,6 +240,126 @@ ALTER TABLE campaign ADD COLUMN llm_embedding_model TEXT NOT NULL DEFAULT '';
 ALTER TABLE campaign ADD COLUMN llm_provider TEXT NOT NULL DEFAULT 'openai_compatible';
 `,
 	},
+	{
+		version: "012_multi_campaign_guid_ids",
+		sql: `
+CREATE TEMP TABLE campaign_id_map (
+	old_id TEXT PRIMARY KEY,
+	new_id TEXT NOT NULL
+);
+
+INSERT INTO campaign_id_map (old_id, new_id)
+SELECT
+	CAST(id AS TEXT),
+	CASE
+		WHEN CAST(id AS TEXT) = '1' THEN
+			lower(hex(randomblob(4))) || '-' ||
+			lower(hex(randomblob(2))) || '-' ||
+			'4' || substr(lower(hex(randomblob(2))), 2) || '-' ||
+			substr('89ab', abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))), 2) || '-' ||
+			lower(hex(randomblob(6)))
+		ELSE CAST(id AS TEXT)
+	END
+FROM campaign;
+
+ALTER TABLE campaign RENAME TO campaign_legacy;
+
+CREATE TABLE campaign (
+	id TEXT PRIMARY KEY,
+	name TEXT NOT NULL,
+	system TEXT NOT NULL DEFAULT '',
+	schema_version INTEGER NOT NULL,
+	active_session_id INTEGER REFERENCES entities(id),
+	created_at TEXT NOT NULL,
+	premise TEXT,
+	image_hash TEXT,
+	share_token TEXT NOT NULL DEFAULT '',
+	llm_configured INTEGER NOT NULL DEFAULT 0 CHECK (llm_configured IN (0, 1)),
+	llm_base_url TEXT NOT NULL DEFAULT '',
+	llm_api_key TEXT NOT NULL DEFAULT '',
+	llm_chat_model TEXT NOT NULL DEFAULT '',
+	llm_structured_model TEXT NOT NULL DEFAULT '',
+	llm_embedding_model TEXT NOT NULL DEFAULT '',
+	llm_provider TEXT NOT NULL DEFAULT 'openai_compatible'
+);
+
+INSERT INTO campaign (
+	id, name, system, schema_version, active_session_id, created_at, premise,
+	image_hash, share_token, llm_configured, llm_base_url, llm_api_key,
+	llm_chat_model, llm_structured_model, llm_embedding_model, llm_provider
+)
+SELECT
+	m.new_id, c.name, c.system, c.schema_version, c.active_session_id, c.created_at,
+	c.premise, c.image_hash, c.share_token, c.llm_configured, c.llm_base_url,
+	c.llm_api_key, c.llm_chat_model, c.llm_structured_model, c.llm_embedding_model,
+	c.llm_provider
+FROM campaign_legacy c
+JOIN campaign_id_map m ON m.old_id = CAST(c.id AS TEXT);
+
+UPDATE entities
+SET campaign_id = (
+	SELECT new_id FROM campaign_id_map WHERE old_id = CAST(entities.campaign_id AS TEXT)
+)
+WHERE EXISTS (
+	SELECT 1 FROM campaign_id_map WHERE old_id = CAST(entities.campaign_id AS TEXT)
+);
+
+UPDATE relationships
+SET campaign_id = (
+	SELECT new_id FROM campaign_id_map WHERE old_id = CAST(relationships.campaign_id AS TEXT)
+)
+WHERE EXISTS (
+	SELECT 1 FROM campaign_id_map WHERE old_id = CAST(relationships.campaign_id AS TEXT)
+);
+
+UPDATE knowledge_facts
+SET campaign_id = (
+	SELECT new_id FROM campaign_id_map WHERE old_id = CAST(knowledge_facts.campaign_id AS TEXT)
+)
+WHERE EXISTS (
+	SELECT 1 FROM campaign_id_map WHERE old_id = CAST(knowledge_facts.campaign_id AS TEXT)
+);
+
+UPDATE attachments
+SET campaign_id = (
+	SELECT new_id FROM campaign_id_map WHERE old_id = CAST(attachments.campaign_id AS TEXT)
+)
+WHERE EXISTS (
+	SELECT 1 FROM campaign_id_map WHERE old_id = CAST(attachments.campaign_id AS TEXT)
+);
+
+UPDATE entity_links
+SET campaign_id = (
+	SELECT new_id FROM campaign_id_map WHERE old_id = CAST(entity_links.campaign_id AS TEXT)
+)
+WHERE EXISTS (
+	SELECT 1 FROM campaign_id_map WHERE old_id = CAST(entity_links.campaign_id AS TEXT)
+);
+
+UPDATE entity_search
+SET campaign_id = (
+	SELECT new_id FROM campaign_id_map WHERE old_id = CAST(entity_search.campaign_id AS TEXT)
+)
+WHERE EXISTS (
+	SELECT 1 FROM campaign_id_map WHERE old_id = CAST(entity_search.campaign_id AS TEXT)
+);
+
+CREATE TABLE IF NOT EXISTS app_state (
+	id INTEGER PRIMARY KEY CHECK (id = 1),
+	active_campaign_id TEXT REFERENCES campaign(id)
+);
+
+INSERT OR IGNORE INTO app_state (id, active_campaign_id)
+VALUES (1, (SELECT id FROM campaign ORDER BY created_at, id LIMIT 1));
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_campaign_share_token_nonempty
+ON campaign(share_token)
+WHERE share_token <> '';
+
+DROP TABLE campaign_legacy;
+DROP TABLE campaign_id_map;
+`,
+	},
 }
 
 func (s *SQLite) migrate(ctx context.Context) error {

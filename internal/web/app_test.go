@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"html"
 	"net/http"
 	"net/http/httptest"
@@ -17,7 +18,7 @@ import (
 	"github.com/threadkeep/threadkeep/internal/uploadstore"
 )
 
-func TestOnboardingCreatesSingleCampaign(t *testing.T) {
+func TestCampaignNewCreatesSingleCampaign(t *testing.T) {
 	ctx := context.Background()
 	app, store, manager := newTestApp(t, ctx)
 
@@ -32,28 +33,61 @@ func TestOnboardingCreatesSingleCampaign(t *testing.T) {
 	req = httptest.NewRequest(http.MethodGet, "/", nil)
 	req.AddCookie(manager.LoginCookie())
 	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/campaign/new" {
+		t.Fatalf("GET / status = %d location = %q", rec.Code, rec.Header().Get("Location"))
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/campaign/new", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
-		t.Fatalf("GET / status = %d", rec.Code)
+		t.Fatalf("GET /campaign/new status = %d", rec.Code)
 	}
 	if !strings.Contains(rec.Body.String(), "Create Campaign") {
-		t.Fatalf("GET / body did not contain onboarding form:\n%s", rec.Body.String())
+		t.Fatalf("GET /campaign/new body did not contain campaign form:\n%s", rec.Body.String())
+	}
+	for _, want := range []string{
+		`enctype="multipart/form-data"`,
+		`class="form document-form"`,
+		`<section class="image-field"`,
+		`<input id="image" class="image-field-input" type="file" name="image"`,
+		`<label class="button secondary image-field-picker" for="image">Choose file</label>`,
+		`data-image-filename`,
+	} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Fatalf("GET /campaign/new body missing %q:\n%s", want, rec.Body.String())
+		}
+	}
+	if !strings.Contains(rec.Body.String(), `name="activate" value="1">Create</button>`) {
+		t.Fatalf("first campaign form missing create button:\n%s", rec.Body.String())
+	}
+	for _, unwanted := range []string{
+		"Create and switch",
+		`>Cancel</a>`,
+		`name="pcs"`,
+		"Create the first campaign for this Threadkeep database.",
+		`action="/onboarding"`,
+	} {
+		if strings.Contains(rec.Body.String(), unwanted) {
+			t.Fatalf("first campaign form contained %q:\n%s", unwanted, rec.Body.String())
+		}
 	}
 
 	form := url.Values{
 		"name":    {"The Veshren Inheritance"},
 		"system":  {"D&D 5e"},
 		"premise": {"A low-magic political inheritance campaign."},
-		"pcs":     {"Bjorn\nKaelin"},
 	}
 	rec = httptest.NewRecorder()
-	req = httptest.NewRequest(http.MethodPost, "/onboarding", strings.NewReader(form.Encode()))
+	req = httptest.NewRequest(http.MethodPost, "/campaign/new", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.AddCookie(manager.LoginCookie())
 	app.ServeHTTP(rec, req)
 	if rec.Code != http.StatusSeeOther {
-		t.Fatalf("POST /onboarding status = %d, body = %s", rec.Code, rec.Body.String())
+		t.Fatalf("POST /campaign/new status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	if got := rec.Header().Get("Location"); got != "/wiki" {
+	if got := rec.Header().Get("Location"); got != "/" {
 		t.Fatalf("redirect location = %q", got)
 	}
 
@@ -71,8 +105,8 @@ func TestOnboardingCreatesSingleCampaign(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list pcs: %v", err)
 	}
-	if len(pcs) != 2 {
-		t.Fatalf("pc count = %d, want 2", len(pcs))
+	if len(pcs) != 0 {
+		t.Fatalf("pc count = %d, want 0", len(pcs))
 	}
 	lore, err := store.ListEntities(ctx, storage.EntityFilter{Type: storage.EntityTypeLoreConcept})
 	if err != nil {
@@ -83,11 +117,11 @@ func TestOnboardingCreatesSingleCampaign(t *testing.T) {
 	}
 
 	rec = httptest.NewRecorder()
-	req = httptest.NewRequest(http.MethodGet, "/wiki", nil)
+	req = httptest.NewRequest(http.MethodGet, "/", nil)
 	req.AddCookie(manager.LoginCookie())
 	app.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /wiki status = %d", rec.Code)
+		t.Fatalf("GET / status = %d", rec.Code)
 	}
 	if !strings.Contains(rec.Body.String(), "A low-magic political inheritance campaign.") {
 		t.Fatalf("wiki body missing campaign premise:\n%s", rec.Body.String())
@@ -118,8 +152,8 @@ func TestOnboardingCreatesSingleCampaign(t *testing.T) {
 	req = httptest.NewRequest(http.MethodGet, "/", nil)
 	req.AddCookie(manager.LoginCookie())
 	app.ServeHTTP(rec, req)
-	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/wiki" {
-		t.Fatalf("GET / after onboarding = %d %q", rec.Code, rec.Header().Get("Location"))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET / after campaign create = %d", rec.Code)
 	}
 }
 
@@ -871,7 +905,7 @@ func TestWikiUsesNaturalTypeAndRecentSessionOrdering(t *testing.T) {
 	}
 
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/wiki", nil)
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.AddCookie(manager.LoginCookie())
 	app.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -1374,7 +1408,7 @@ func TestWikiRecentActivityPreloadsHoverPreview(t *testing.T) {
 	})
 
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/wiki", nil)
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.AddCookie(manager.LoginCookie())
 	app.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -1567,7 +1601,7 @@ func TestSearchPageRendersFTSResults(t *testing.T) {
 	}`))
 
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/wiki", nil)
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.AddCookie(manager.LoginCookie())
 	app.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -1740,6 +1774,169 @@ func TestSettingsShowsAndRegeneratesPlayerLink(t *testing.T) {
 	}
 	if updated.ShareToken == "" || updated.ShareToken == campaign.ShareToken {
 		t.Fatalf("share token was not regenerated: before %q after %q", campaign.ShareToken, updated.ShareToken)
+	}
+}
+
+func TestSettingsCreatesAndSwitchesCampaigns(t *testing.T) {
+	ctx := context.Background()
+	app, store, manager := newTestApp(t, ctx)
+	createCampaignForTest(t, ctx, store)
+	first, err := store.GetCampaign(ctx)
+	if err != nil {
+		t.Fatalf("get first campaign: %v", err)
+	}
+	firstNPC := createEntityForTest(t, ctx, store, storage.EntityTypeNPC, "First Campaign NPC", "alive")
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/settings", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("settings status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		"<h2>Campaigns</h2>",
+		`action="/settings/campaigns/active"`,
+		`href="/campaign/new">New campaign</a>`,
+		`Switch campaign</button> <a class="button secondary" href="/campaign/new">New campaign</a>`,
+		first.Name,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("settings body missing %q:\n%s", want, body)
+		}
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/campaign/new", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("new campaign status = %d", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), `<h1>Create Campaign</h1>`) {
+		t.Fatalf("new campaign body missing create campaign heading:\n%s", rec.Body.String())
+	}
+	for _, want := range []string{
+		`action="/campaign/new"`,
+		`class="form document-form"`,
+		`name="activate" value="0">Create</button>`,
+		`name="activate" value="1">Create and switch</button>`,
+		`<label class="button secondary image-field-picker" for="image">Choose file</label>`,
+	} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Fatalf("new campaign body missing %q:\n%s", want, rec.Body.String())
+		}
+	}
+	if strings.Contains(rec.Body.String(), `name="pcs"`) {
+		t.Fatalf("new campaign body still contains PCs field:\n%s", rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), `/onboarding`) {
+		t.Fatalf("new campaign body still references onboarding:\n%s", rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), `>Cancel</a>`) {
+		t.Fatalf("new campaign body should not include cancel:\n%s", rec.Body.String())
+	}
+
+	newCampaignForm := url.Values{
+		"name":     {"Second Campaign"},
+		"system":   {"Blades in the Dark"},
+		"premise":  {"A different campaign."},
+		"activate": {"0"},
+	}
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/campaign/new", strings.NewReader(newCampaignForm.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/settings" {
+		t.Fatalf("create campaign status = %d location = %q", rec.Code, rec.Header().Get("Location"))
+	}
+	active, err := store.GetCampaign(ctx)
+	if err != nil {
+		t.Fatalf("get active campaign after create only: %v", err)
+	}
+	if active.ID != first.ID {
+		t.Fatalf("active campaign id after create only = %q, want first %q", active.ID, first.ID)
+	}
+	campaigns, err := store.ListCampaigns(ctx)
+	if err != nil {
+		t.Fatalf("list campaigns: %v", err)
+	}
+	var second storage.Campaign
+	for _, campaign := range campaigns {
+		if campaign.Name == "Second Campaign" {
+			second = campaign
+		}
+	}
+	if second.ID == "" || second.ID == first.ID || second.ID == "1" {
+		t.Fatalf("second campaign = %#v, first = %q", second, first.ID)
+	}
+	secondPCs, err := store.ListEntities(storage.WithCampaignID(ctx, second.ID), storage.EntityFilter{Type: storage.EntityTypePC})
+	if err != nil {
+		t.Fatalf("list second pcs: %v", err)
+	}
+	if len(secondPCs) != 0 {
+		t.Fatalf("second pcs = %#v, want none", secondPCs)
+	}
+
+	switchingCampaignForm := url.Values{
+		"name":     {"Third Campaign"},
+		"system":   {"Mothership"},
+		"premise":  {"A switched campaign."},
+		"activate": {"1"},
+	}
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/campaign/new", strings.NewReader(switchingCampaignForm.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/" {
+		t.Fatalf("create and switch status = %d location = %q", rec.Code, rec.Header().Get("Location"))
+	}
+	third, err := store.GetCampaign(ctx)
+	if err != nil {
+		t.Fatalf("get active third campaign: %v", err)
+	}
+	if third.ID == first.ID || third.ID == second.ID || third.ID == "" || third.ID == "1" {
+		t.Fatalf("third campaign id = %q, first = %q, second = %q", third.ID, first.ID, second.ID)
+	}
+	if third.Name != "Third Campaign" {
+		t.Fatalf("active third campaign = %#v", third)
+	}
+	thirdPCs, err := store.ListEntities(ctx, storage.EntityFilter{Type: storage.EntityTypePC})
+	if err != nil {
+		t.Fatalf("list third pcs: %v", err)
+	}
+	if len(thirdPCs) != 0 {
+		t.Fatalf("third pcs = %#v, want none", thirdPCs)
+	}
+	if _, err := store.GetEntity(ctx, firstNPC.ID); !errors.Is(err, storage.ErrNotFound) {
+		t.Fatalf("get first npc while third active err = %v, want ErrNotFound", err)
+	}
+
+	switchForm := url.Values{"campaign_id": {first.ID}}
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/settings/campaigns/active", strings.NewReader(switchForm.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/" {
+		t.Fatalf("switch campaign status = %d location = %q", rec.Code, rec.Header().Get("Location"))
+	}
+	active, err = store.GetCampaign(ctx)
+	if err != nil {
+		t.Fatalf("get switched campaign: %v", err)
+	}
+	if active.ID != first.ID {
+		t.Fatalf("active campaign id = %q, want first %q", active.ID, first.ID)
+	}
+	npcs, err := store.ListEntities(ctx, storage.EntityFilter{Type: storage.EntityTypeNPC})
+	if err != nil {
+		t.Fatalf("list first npcs: %v", err)
+	}
+	if len(npcs) != 1 || npcs[0].ID != firstNPC.ID {
+		t.Fatalf("first npcs after switch = %#v, want first npc only", npcs)
 	}
 }
 
@@ -1964,6 +2161,46 @@ func TestPublicPlayerViewUsesVisibilityAndReadOnlyRoutes(t *testing.T) {
 	app.ServeHTTP(rec, req)
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("invalid public settings token status = %d, want 404", rec.Code)
+	}
+}
+
+func TestPublicShareRoutesUseTokenCampaignWhenInactive(t *testing.T) {
+	ctx := context.Background()
+	app, store, _ := newTestApp(t, ctx)
+	createCampaignForTest(t, ctx, store)
+	firstCampaign, err := store.GetCampaign(ctx)
+	if err != nil {
+		t.Fatalf("get first campaign: %v", err)
+	}
+	publicContent, err := marshalEntityContent(map[string]string{
+		"identity": "Visible from the first campaign.",
+	}, map[string]any{
+		"visibility": string(storage.VisibilityPublic),
+	})
+	if err != nil {
+		t.Fatalf("marshal public content: %v", err)
+	}
+	firstNPC := createEntityWithContentForTest(t, ctx, store, storage.EntityTypeNPC, "First Public NPC", "alive", publicContent)
+
+	if _, err := store.CreateCampaign(ctx, storage.CampaignInput{Name: "Second Campaign", Activate: true}); err != nil {
+		t.Fatalf("create second campaign: %v", err)
+	}
+	active, err := store.GetCampaign(ctx)
+	if err != nil {
+		t.Fatalf("get active campaign: %v", err)
+	}
+	if active.ID == firstCampaign.ID {
+		t.Fatal("second campaign did not become active")
+	}
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/share/"+firstCampaign.ShareToken+"/entities/"+intString(firstNPC.ID), nil)
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("inactive campaign public detail status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "First Public NPC") {
+		t.Fatalf("inactive campaign public detail missing entity:\n%s", rec.Body.String())
 	}
 }
 
@@ -2458,7 +2695,7 @@ func TestHTMXWorkspaceShellAndStaticAsset(t *testing.T) {
 	createCampaignForTest(t, ctx, store)
 
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/wiki", nil)
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.AddCookie(manager.LoginCookie())
 	app.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -2485,7 +2722,7 @@ func TestHTMXWorkspaceShellAndStaticAsset(t *testing.T) {
 		`class="header-search"`,
 		`<details class="new-menu">`,
 		`<summary>Browse</summary>`,
-		`href="/wiki">Home</a>`,
+		`href="/">Home</a>`,
 		`href="/settings">Settings</a>`,
 		`href="/entities/lore_concept"`,
 		`<h2>Browse</h2>`,
@@ -2506,7 +2743,7 @@ func TestHTMXWorkspaceShellAndStaticAsset(t *testing.T) {
 	if strings.Contains(body, `<h2>Create</h2>`) {
 		t.Fatalf("wiki body still contains create sidebar:\n%s", body)
 	}
-	if strings.Contains(body, `data-theme-toggle`) || strings.Contains(body, `<summary>New</summary>`) || strings.Contains(body, `href="/wiki">Wiki</a>`) {
+	if strings.Contains(body, `data-theme-toggle`) || strings.Contains(body, `<summary>New</summary>`) || strings.Contains(body, `href="/">Wiki</a>`) {
 		t.Fatalf("wiki body still contains old header controls:\n%s", body)
 	}
 	if strings.Contains(body, `<h2>Entity Counts</h2>`) {
@@ -2574,7 +2811,7 @@ func TestAuthHeaderVisibilityUsesSwappedShell(t *testing.T) {
 	if !strings.Contains(body, `<div id="app-shell">`) {
 		t.Fatalf("login body missing app shell:\n%s", body)
 	}
-	if strings.Contains(body, `href="/wiki"`) || strings.Contains(body, "Sign out") {
+	if strings.Contains(body, "Sign out") {
 		t.Fatalf("logged-out header exposed authenticated navigation:\n%s", body)
 	}
 	if strings.Contains(body, `data-theme-toggle`) || strings.Contains(body, `href="/settings"`) {
@@ -2582,14 +2819,14 @@ func TestAuthHeaderVisibilityUsesSwappedShell(t *testing.T) {
 	}
 
 	rec = httptest.NewRecorder()
-	req = httptest.NewRequest(http.MethodGet, "/wiki", nil)
+	req = httptest.NewRequest(http.MethodGet, "/", nil)
 	req.AddCookie(manager.LoginCookie())
 	app.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("wiki status = %d", rec.Code)
 	}
 	body = rec.Body.String()
-	for _, want := range []string{`<div id="app-shell">`, `href="/wiki"`, "Sign out"} {
+	for _, want := range []string{`<div id="app-shell">`, `href="/"`, "Sign out"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("authenticated wiki body missing %q:\n%s", want, body)
 		}
@@ -2605,19 +2842,19 @@ func TestLoginFlow(t *testing.T) {
 	createCampaignForTest(t, ctx, store)
 
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/wiki", nil)
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	app.ServeHTTP(rec, req)
 	if rec.Code != http.StatusSeeOther {
-		t.Fatalf("unauthenticated /wiki status = %d", rec.Code)
+		t.Fatalf("unauthenticated / status = %d", rec.Code)
 	}
-	if got := rec.Header().Get("Location"); got != "/login?next=%2Fwiki" {
+	if got := rec.Header().Get("Location"); got != "/login?next=%2F" {
 		t.Fatalf("unauthenticated redirect = %q", got)
 	}
 
 	badForm := url.Values{
 		"username": {"keeper"},
 		"password": {"wrong"},
-		"next":     {"/wiki"},
+		"next":     {"/"},
 	}
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(badForm.Encode()))
@@ -2630,13 +2867,13 @@ func TestLoginFlow(t *testing.T) {
 	goodForm := url.Values{
 		"username": {"keeper"},
 		"password": {"secret"},
-		"next":     {"/wiki"},
+		"next":     {"/"},
 	}
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(goodForm.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	app.ServeHTTP(rec, req)
-	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/wiki" {
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/" {
 		t.Fatalf("good login = %d %q", rec.Code, rec.Header().Get("Location"))
 	}
 	if len(rec.Result().Cookies()) == 0 {

@@ -42,13 +42,14 @@ func (a *App) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /share/{token}/entities/{id}", a.handlePublicEntityDetail)
 	mux.HandleFunc("GET /share/{token}/uploads/{filename}", a.handlePublicServeUpload)
 	mux.HandleFunc("POST /logout", a.withAuth(a.handleLogout))
-	mux.HandleFunc("GET /", a.withAuth(a.handleHome))
-	mux.HandleFunc("POST /onboarding", a.withAuth(a.handleCreateCampaign))
-	mux.HandleFunc("GET /wiki", a.withAuth(a.handleWiki))
+	mux.HandleFunc("GET /{$}", a.withAuth(a.handleHome))
 	mux.HandleFunc("GET /search", a.withAuth(a.handleSearch))
 	mux.HandleFunc("GET /settings", a.withAuth(a.handleSettings))
+	mux.HandleFunc("POST /settings/campaigns/active", a.withAuth(a.handleSwitchCampaign))
 	mux.HandleFunc("POST /settings/llm", a.withAuth(a.handleUpdateLLMSettings))
 	mux.HandleFunc("POST /settings/share-link/regenerate", a.withAuth(a.handleRegenerateShareLink))
+	mux.HandleFunc("GET /campaign/new", a.withAuth(a.handleNewCampaign))
+	mux.HandleFunc("POST /campaign/new", a.withAuth(a.handleCreateCampaign))
 	mux.HandleFunc("GET /campaign/edit", a.withAuth(a.handleEditCampaign))
 	mux.HandleFunc("POST /campaign", a.withAuth(a.handleUpdateCampaign))
 	mux.HandleFunc("POST /campaign/image", a.withAuth(a.handleUploadCampaignImage))
@@ -128,74 +129,119 @@ func (a *App) withAuth(next http.HandlerFunc) http.HandlerFunc {
 func (a *App) handleHome(w http.ResponseWriter, r *http.Request) {
 	_, err := a.store.GetCampaign(r.Context())
 	if err == nil {
-		http.Redirect(w, r, "/wiki", http.StatusSeeOther)
+		a.renderWiki(w, r)
 		return
 	}
 	if !errors.Is(err, storage.ErrNotFound) {
 		a.serverError(w, err)
 		return
 	}
-	a.render(w, r, OnboardingPage(OnboardingPageData{
-		PageData: PageData{Title: "Create Campaign"},
-		Values: OnboardingValues{
-			PCs: "Bjorn\nKaelin\nVoss\nLyra",
-		},
-	}))
+	http.Redirect(w, r, "/campaign/new", http.StatusSeeOther)
+}
+
+func (a *App) handleNewCampaign(w http.ResponseWriter, r *http.Request) {
+	a.renderNewCampaignForm(w, r, CampaignFormValues{}, "")
 }
 
 func (a *App) handleCreateCampaign(w http.ResponseWriter, r *http.Request) {
-	if err := r.ParseForm(); err != nil {
+	if err := parseEntityMultipartForm(r); err != nil {
 		a.badRequest(w, err)
 		return
 	}
-	values := OnboardingValues{
+	values := CampaignFormValues{
 		Name:    strings.TrimSpace(r.FormValue("name")),
 		System:  strings.TrimSpace(r.FormValue("system")),
 		Premise: strings.TrimSpace(r.FormValue("premise")),
-		PCs:     strings.TrimSpace(r.FormValue("pcs")),
 	}
 	if values.Name == "" {
-		a.render(w, r, OnboardingPage(OnboardingPageData{
-			PageData: PageData{Title: "Create Campaign"},
-			Values:   values,
-			Error:    "Campaign name is required.",
-		}))
+		a.renderNewCampaignForm(w, r, values, "Campaign name is required.")
+		return
+	}
+	image, _, err := readFormImage(r)
+	if err != nil {
+		a.renderNewCampaignForm(w, r, values, userFacingError(err))
 		return
 	}
 
-	pcNames := parseLines(values.PCs)
-	err := a.store.WithTx(r.Context(), func(tx storage.Tx) error {
-		if _, err := tx.CreateCampaign(r.Context(), storage.CampaignInput{
+	campaigns, err := a.store.ListCampaigns(r.Context())
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
+	hasExistingCampaign := len(campaigns) > 0
+	activate := !hasExistingCampaign || r.FormValue("activate") == "1"
+	if image != nil && a.uploads != nil {
+		if err := a.uploads.SaveImage(*image); err != nil {
+			a.serverError(w, err)
+			return
+		}
+	}
+	err = a.store.WithTx(r.Context(), func(tx storage.Tx) error {
+		campaign, err := tx.CreateCampaign(r.Context(), storage.CampaignInput{
 			Name:          values.Name,
 			System:        values.System,
 			Premise:       values.Premise,
 			SchemaVersion: a.schema.Version,
-		}); err != nil {
-			return err
-		}
-		session, err := initialCampaignSession(r.Context(), tx)
+			Activate:      activate,
+		})
 		if err != nil {
 			return err
 		}
-		for _, pcName := range pcNames {
-			if err := createInitialPC(r.Context(), tx, session.ID, pcName); err != nil {
+		if image != nil {
+			if _, err := tx.SetCampaignImage(storage.WithCampaignID(r.Context(), campaign.ID), image.Hash); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
 	if err != nil {
-		a.render(w, r, OnboardingPage(OnboardingPageData{
-			PageData: PageData{Title: "Create Campaign"},
-			Values:   values,
-			Error:    userFacingError(err),
-		}))
+		if image != nil {
+			a.bestEffortRemove(image.Hash)
+		}
+		a.renderNewCampaignForm(w, r, values, userFacingError(err))
 		return
 	}
-	http.Redirect(w, r, "/wiki", http.StatusSeeOther)
+	if !activate {
+		http.Redirect(w, r, "/settings", http.StatusSeeOther)
+		return
+	}
+	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
-func (a *App) handleWiki(w http.ResponseWriter, r *http.Request) {
+func (a *App) renderNewCampaignForm(w http.ResponseWriter, r *http.Request, values CampaignFormValues, message string) {
+	campaigns, err := a.store.ListCampaigns(r.Context())
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
+	hasExistingCampaign := len(campaigns) > 0
+	data := CampaignFormPageData{
+		PageData:            a.pageData(r.Context(), "Create Campaign"),
+		Title:               "Create Campaign",
+		Action:              "/campaign/new",
+		Values:              values,
+		IsNew:               true,
+		HasExistingCampaign: hasExistingCampaign,
+		Error:               message,
+	}
+	a.render(w, r, CampaignFormPage(data))
+}
+
+func (a *App) campaignEditFormData(ctx context.Context, values CampaignFormValues, imageURL string, message string) CampaignFormPageData {
+	return CampaignFormPageData{
+		PageData:    a.pageData(ctx, "Edit Campaign"),
+		Title:       "Edit Campaign",
+		Action:      "/campaign",
+		SubmitLabel: "Save Campaign",
+		CancelURL:   "/",
+		CancelLabel: "Cancel",
+		Values:      values,
+		ImageURL:    imageURL,
+		Error:       message,
+	}
+}
+
+func (a *App) renderWiki(w http.ResponseWriter, r *http.Request) {
 	campaign, ok := a.requireCampaign(w, r)
 	if !ok {
 		return
@@ -283,11 +329,72 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, err)
 		return
 	}
+	campaigns, err := a.campaignOptions(r.Context(), campaign.ID)
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
 	a.render(w, r, SettingsPage(SettingsPageData{
-		PageData: a.pageData(r.Context(), "Settings"),
-		ShareURL: absoluteShareURL(r, campaign.ShareToken),
-		LLM:      llmSettingsForm(a.effectiveLLMSettings(campaign)),
+		PageData:         a.pageData(r.Context(), "Settings"),
+		Campaigns:        campaigns,
+		ActiveCampaignID: campaign.ID,
+		ShareURL:         absoluteShareURL(r, campaign.ShareToken),
+		LLM:              llmSettingsForm(a.effectiveLLMSettings(campaign)),
 	}))
+}
+
+func (a *App) handleSwitchCampaign(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		a.badRequest(w, err)
+		return
+	}
+	if _, err := a.store.SetActiveCampaign(r.Context(), strings.TrimSpace(r.FormValue("campaign_id"))); err != nil {
+		a.renderSettingsError(w, r, userFacingError(err))
+		return
+	}
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+func (a *App) renderSettingsError(w http.ResponseWriter, r *http.Request, switchCampaignError string) {
+	campaign, ok := a.requireCampaign(w, r)
+	if !ok {
+		return
+	}
+	campaign, err := a.ensureCampaignShareToken(r.Context(), campaign)
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
+	campaigns, err := a.campaignOptions(r.Context(), campaign.ID)
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
+	a.render(w, r, SettingsPage(SettingsPageData{
+		PageData:            a.pageData(r.Context(), "Settings"),
+		Campaigns:           campaigns,
+		ActiveCampaignID:    campaign.ID,
+		SwitchCampaignError: switchCampaignError,
+		ShareURL:            absoluteShareURL(r, campaign.ShareToken),
+		LLM:                 llmSettingsForm(a.effectiveLLMSettings(campaign)),
+	}))
+}
+
+func (a *App) campaignOptions(ctx context.Context, activeID string) ([]CampaignOption, error) {
+	campaigns, err := a.store.ListCampaigns(ctx)
+	if err != nil {
+		return nil, err
+	}
+	options := make([]CampaignOption, 0, len(campaigns))
+	for _, campaign := range campaigns {
+		options = append(options, CampaignOption{
+			ID:     campaign.ID,
+			Name:   campaign.Name,
+			System: campaign.System,
+			Active: campaign.ID == activeID,
+		})
+	}
+	return options, nil
 }
 
 func (a *App) handleUpdateLLMSettings(w http.ResponseWriter, r *http.Request) {
@@ -405,15 +512,16 @@ func (a *App) handleEditCampaign(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	a.render(w, r, CampaignFormPage(CampaignFormPageData{
-		PageData: a.pageData(r.Context(), "Edit Campaign"),
-		Values: CampaignFormValues{
+	a.render(w, r, CampaignFormPage(a.campaignEditFormData(
+		r.Context(),
+		CampaignFormValues{
 			Name:    campaign.Name,
 			System:  campaign.System,
 			Premise: campaign.Premise,
 		},
-		ImageURL: displayImageURL(campaign.ImageHash),
-	}))
+		displayImageURL(campaign.ImageHash),
+		"",
+	)))
 }
 
 func (a *App) handleUpdateCampaign(w http.ResponseWriter, r *http.Request) {
@@ -430,12 +538,7 @@ func (a *App) handleUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 		Premise: strings.TrimSpace(r.FormValue("premise")),
 	}
 	renderFormError := func(message string, imageURL string) {
-		a.render(w, r, CampaignFormPage(CampaignFormPageData{
-			PageData: a.pageData(r.Context(), "Edit Campaign"),
-			Values:   values,
-			ImageURL: imageURL,
-			Error:    message,
-		}))
+		a.render(w, r, CampaignFormPage(a.campaignEditFormData(r.Context(), values, imageURL, message)))
 	}
 	if values.Name == "" {
 		currentHash := ""
@@ -488,7 +591,7 @@ func (a *App) handleUpdateCampaign(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	a.cleanupOrphanHash(r.Context(), prevHash)
-	http.Redirect(w, r, "/wiki", http.StatusSeeOther)
+	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
 func (a *App) handleNewEntity(w http.ResponseWriter, r *http.Request) {
@@ -1018,59 +1121,4 @@ func safeNext(value string) string {
 		return "/"
 	}
 	return value
-}
-
-func parseLines(value string) []string {
-	lines := strings.Split(value, "\n")
-	out := make([]string, 0, len(lines))
-	seen := make(map[string]bool, len(lines))
-	for _, line := range lines {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		key := comparableName(line)
-		if key == "" || seen[key] {
-			continue
-		}
-		seen[key] = true
-		out = append(out, line)
-	}
-	return out
-}
-
-func initialCampaignSession(ctx context.Context, tx storage.Tx) (storage.Entity, error) {
-	sessions, err := tx.ListEntities(ctx, storage.EntityFilter{Type: storage.EntityTypeSession, IncludeArchived: true})
-	if err != nil {
-		return storage.Entity{}, err
-	}
-	for _, session := range sessions {
-		if session.Name == "Campaign created" {
-			return session, nil
-		}
-	}
-	return storage.Entity{}, fmt.Errorf("campaign created session was not found")
-}
-
-func createInitialPC(ctx context.Context, tx storage.Tx, sessionID int64, name string) error {
-	status := "active"
-	content, err := marshalEntityContent(map[string]string{
-		"identity":        name,
-		"knowledge_state": "No campaign facts recorded yet.",
-	}, map[string]any{
-		"player":        "",
-		"class_or_role": "",
-		"visibility":    "public",
-	})
-	if err != nil {
-		return err
-	}
-	_, err = tx.CreateEntity(ctx, storage.EntityInput{
-		Type:               storage.EntityTypePC,
-		Name:               name,
-		Status:             &status,
-		Content:            content,
-		CreatedInSessionID: sessionID,
-	})
-	return err
 }

@@ -38,8 +38,12 @@ func (s *SQLite) ListAttachments(ctx context.Context, filter AttachmentFilter) (
 }
 
 func listAttachmentsTx(ctx context.Context, q queryer, filter AttachmentFilter) ([]Attachment, error) {
+	campaignID, err := campaignIDForContext(ctx, q)
+	if err != nil {
+		return nil, err
+	}
 	query := `SELECT id, entity_id, kind, hash, content_type, size_bytes, created_at FROM attachments WHERE campaign_id = ?`
-	args := []any{singleCampaignID}
+	args := []any{campaignID}
 	if filter.EntityID != 0 {
 		query += ` AND entity_id = ?`
 		args = append(args, filter.EntityID)
@@ -116,6 +120,10 @@ func (s *SQLite) IsHashReferenced(ctx context.Context, hash string) (bool, error
 }
 
 func attachEntityImageTx(ctx context.Context, tx *sql.Tx, entityID int64, sessionID int64, input AttachmentInput) (Attachment, string, error) {
+	campaignID, err := campaignIDForContext(ctx, tx)
+	if err != nil {
+		return Attachment{}, "", err
+	}
 	if entityID == 0 {
 		return Attachment{}, "", fmt.Errorf("entity id is required")
 	}
@@ -150,14 +158,14 @@ func attachEntityImageTx(ctx context.Context, tx *sql.Tx, entityID int64, sessio
 			UPDATE attachments
 			SET hash = ?, content_type = ?, size_bytes = ?, created_at = ?
 			WHERE entity_id = ? AND kind = ? AND campaign_id = ?;
-		`, input.Hash, input.ContentType, input.SizeBytes, now, entityID, AttachmentKindPrimaryImage, singleCampaignID); err != nil {
+		`, input.Hash, input.ContentType, input.SizeBytes, now, entityID, AttachmentKindPrimaryImage, campaignID); err != nil {
 			return Attachment{}, "", fmt.Errorf("update attachment: %w", err)
 		}
 	} else {
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO attachments (campaign_id, entity_id, kind, hash, content_type, size_bytes, created_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?);
-		`, singleCampaignID, entityID, AttachmentKindPrimaryImage, input.Hash, input.ContentType, input.SizeBytes, now); err != nil {
+		`, campaignID, entityID, AttachmentKindPrimaryImage, input.Hash, input.ContentType, input.SizeBytes, now); err != nil {
 			return Attachment{}, "", fmt.Errorf("insert attachment: %w", err)
 		}
 	}
@@ -180,6 +188,10 @@ func attachEntityImageTx(ctx context.Context, tx *sql.Tx, entityID int64, sessio
 }
 
 func removeEntityImageTx(ctx context.Context, tx *sql.Tx, entityID int64, sessionID int64) (string, error) {
+	campaignID, err := campaignIDForContext(ctx, tx)
+	if err != nil {
+		return "", err
+	}
 	if entityID == 0 {
 		return "", fmt.Errorf("entity id is required")
 	}
@@ -205,7 +217,7 @@ func removeEntityImageTx(ctx context.Context, tx *sql.Tx, entityID int64, sessio
 	if _, err := tx.ExecContext(ctx, `
 		DELETE FROM attachments
 		WHERE entity_id = ? AND kind = ? AND campaign_id = ?;
-	`, entityID, AttachmentKindPrimaryImage, singleCampaignID); err != nil {
+	`, entityID, AttachmentKindPrimaryImage, campaignID); err != nil {
 		return "", fmt.Errorf("delete attachment: %w", err)
 	}
 
@@ -220,12 +232,16 @@ func removeEntityImageTx(ctx context.Context, tx *sql.Tx, entityID int64, sessio
 }
 
 func setCampaignImageTx(ctx context.Context, tx *sql.Tx, hash string) (string, error) {
+	campaignID, err := campaignIDForContext(ctx, tx)
+	if err != nil {
+		return "", err
+	}
 	prev, _, err := loadCampaignImageHashTx(ctx, tx)
 	if err != nil {
 		return "", err
 	}
 	value := nullableHash(hash)
-	if _, err := tx.ExecContext(ctx, `UPDATE campaign SET image_hash = ? WHERE id = ?;`, value, singleCampaignID); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE campaign SET image_hash = ? WHERE id = ?;`, value, campaignID); err != nil {
 		return "", fmt.Errorf("update campaign image: %w", err)
 	}
 	if prev == hash {
@@ -242,12 +258,16 @@ func nullableHash(hash string) any {
 }
 
 func loadEntityImageHashTx(ctx context.Context, tx *sql.Tx, entityID int64) (string, bool, error) {
+	campaignID, err := campaignIDForContext(ctx, tx)
+	if err != nil {
+		return "", false, err
+	}
 	var hash string
-	err := tx.QueryRowContext(ctx, `
+	err = tx.QueryRowContext(ctx, `
 		SELECT hash
 		FROM attachments
 		WHERE entity_id = ? AND kind = ? AND campaign_id = ?;
-	`, entityID, AttachmentKindPrimaryImage, singleCampaignID).Scan(&hash)
+	`, entityID, AttachmentKindPrimaryImage, campaignID).Scan(&hash)
 	if err == nil {
 		return hash, true, nil
 	}
@@ -258,8 +278,12 @@ func loadEntityImageHashTx(ctx context.Context, tx *sql.Tx, entityID int64) (str
 }
 
 func loadCampaignImageHashTx(ctx context.Context, q queryer) (string, bool, error) {
+	campaignID, err := campaignIDForContext(ctx, q)
+	if err != nil {
+		return "", false, err
+	}
 	var hash sql.NullString
-	if err := q.QueryRowContext(ctx, `SELECT image_hash FROM campaign WHERE id = ?;`, singleCampaignID).Scan(&hash); err != nil {
+	if err := q.QueryRowContext(ctx, `SELECT image_hash FROM campaign WHERE id = ?;`, campaignID).Scan(&hash); err != nil {
 		if err == sql.ErrNoRows {
 			return "", false, nil
 		}
@@ -272,11 +296,15 @@ func loadCampaignImageHashTx(ctx context.Context, q queryer) (string, bool, erro
 }
 
 func getEntityImageTx(ctx context.Context, q queryer, entityID int64) (Attachment, error) {
+	campaignID, err := campaignIDForContext(ctx, q)
+	if err != nil {
+		return Attachment{}, err
+	}
 	row := q.QueryRowContext(ctx, `
 		SELECT id, entity_id, kind, hash, content_type, size_bytes, created_at
 		FROM attachments
 		WHERE entity_id = ? AND kind = ? AND campaign_id = ?;
-	`, entityID, AttachmentKindPrimaryImage, singleCampaignID)
+	`, entityID, AttachmentKindPrimaryImage, campaignID)
 	var attachment Attachment
 	var kind string
 	var createdAt string
@@ -297,33 +325,41 @@ func isHashReferencedTx(ctx context.Context, q queryer, hash string) (bool, erro
 		return false, nil
 	}
 	var count int
-	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM attachments WHERE hash = ? AND campaign_id = ?;`, hash, singleCampaignID).Scan(&count); err != nil {
+	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM attachments WHERE hash = ?;`, hash).Scan(&count); err != nil {
 		return false, fmt.Errorf("count attachments by hash: %w", err)
 	}
 	if count > 0 {
 		return true, nil
 	}
 	var campaignCount int
-	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM campaign WHERE image_hash = ? AND id = ?;`, hash, singleCampaignID).Scan(&campaignCount); err != nil {
+	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM campaign WHERE image_hash = ?;`, hash).Scan(&campaignCount); err != nil {
 		return false, fmt.Errorf("count campaign by hash: %w", err)
 	}
 	return campaignCount > 0, nil
 }
 
 func ensureEntityExists(ctx context.Context, tx *sql.Tx, id int64) error {
+	campaignID, err := campaignIDForContext(ctx, tx)
+	if err != nil {
+		return err
+	}
 	var existing int64
-	if err := tx.QueryRowContext(ctx, `SELECT id FROM entities WHERE id = ? AND campaign_id = ?;`, id, singleCampaignID).Scan(&existing); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT id FROM entities WHERE id = ? AND campaign_id = ?;`, id, campaignID).Scan(&existing); err != nil {
 		return rowNotFound(fmt.Errorf("load entity %d: %w", id, err))
 	}
 	return nil
 }
 
 func touchEntityModificationTx(ctx context.Context, tx *sql.Tx, entityID int64, sessionID int64, now string) error {
+	campaignID, err := campaignIDForContext(ctx, tx)
+	if err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE entities
 		SET updated_at = ?, last_modified_in_session_id = ?
 		WHERE id = ? AND campaign_id = ?;
-	`, now, sessionID, entityID, singleCampaignID); err != nil {
+	`, now, sessionID, entityID, campaignID); err != nil {
 		return fmt.Errorf("touch entity modification: %w", err)
 	}
 	return nil

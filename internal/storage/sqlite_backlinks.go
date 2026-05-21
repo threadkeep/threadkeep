@@ -34,8 +34,12 @@ func (s *SQLite) RebuildBacklinks(ctx context.Context) (int, error) {
 }
 
 func listBacklinksTx(ctx context.Context, q queryer, filter BacklinkFilter) ([]EntityBacklink, error) {
+	campaignID, err := campaignIDForContext(ctx, q)
+	if err != nil {
+		return nil, err
+	}
 	clauses := []string{`l.campaign_id = ?`}
-	args := []any{singleCampaignID}
+	args := []any{campaignID}
 	if filter.SourceEntityID != 0 {
 		clauses = append(clauses, `l.source_entity_id = ?`)
 		args = append(args, filter.SourceEntityID)
@@ -116,7 +120,11 @@ func scanBacklink(row scanner) (EntityBacklink, error) {
 }
 
 func rebuildBacklinksTx(ctx context.Context, tx *sql.Tx) (int, error) {
-	if _, err := tx.ExecContext(ctx, `DELETE FROM entity_links WHERE campaign_id = ?;`, singleCampaignID); err != nil {
+	campaignID, err := campaignIDForContext(ctx, tx)
+	if err != nil {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM entity_links WHERE campaign_id = ?;`, campaignID); err != nil {
 		return 0, fmt.Errorf("clear backlinks: %w", err)
 	}
 
@@ -149,7 +157,7 @@ func rebuildBacklinksTx(ctx context.Context, tx *sql.Tx) (int, error) {
 					campaign_id, source_entity_id, target_entity_id, target_text, created_at
 				)
 				VALUES (?, ?, ?, ?, ?);
-			`, singleCampaignID, source.ID, targetID, targets[targetID], now); err != nil {
+			`, campaignID, source.ID, targetID, targets[targetID], now); err != nil {
 				return 0, fmt.Errorf("insert backlink %d -> %d: %w", source.ID, targetID, err)
 			}
 			count++

@@ -39,6 +39,10 @@ func (s *SQLite) RebuildSearchIndex(ctx context.Context) (int, error) {
 }
 
 func searchEntitiesTx(ctx context.Context, q queryer, input SearchInput) ([]SearchResult, error) {
+	campaignID, err := campaignIDForContext(ctx, q)
+	if err != nil {
+		return nil, err
+	}
 	match := ftsMatchQuery(input.Query)
 	if match == "" {
 		return nil, nil
@@ -52,7 +56,7 @@ func searchEntitiesTx(ctx context.Context, q queryer, input SearchInput) ([]Sear
 	}
 
 	clauses := []string{`entity_search MATCH ?`, `e.campaign_id = ?`}
-	whereArgs := []any{match, singleCampaignID}
+	whereArgs := []any{match, campaignID}
 	if input.Type != "" {
 		clauses = append(clauses, `e.type = ?`)
 		whereArgs = append(whereArgs, string(input.Type))
@@ -180,7 +184,11 @@ func scanSearchResult(row scanner) (Entity, string, float64, error) {
 }
 
 func rebuildSearchIndexTx(ctx context.Context, tx *sql.Tx) (int, error) {
-	if _, err := tx.ExecContext(ctx, `DELETE FROM entity_search;`); err != nil {
+	campaignID, err := campaignIDForContext(ctx, tx)
+	if err != nil {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM entity_search WHERE campaign_id = ?;`, campaignID); err != nil {
 		return 0, fmt.Errorf("clear search index: %w", err)
 	}
 	entities, err := listEntitiesTx(ctx, tx, EntityFilter{IncludeArchived: true})
@@ -201,7 +209,11 @@ func rebuildSearchIndexTx(ctx context.Context, tx *sql.Tx) (int, error) {
 }
 
 func indexEntitySearchTx(ctx context.Context, tx *sql.Tx, entity Entity) error {
-	if _, err := tx.ExecContext(ctx, `DELETE FROM entity_search WHERE entity_id = ? AND campaign_id = ?;`, entity.ID, singleCampaignID); err != nil {
+	campaignID, err := campaignIDForContext(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM entity_search WHERE entity_id = ? AND campaign_id = ?;`, entity.ID, campaignID); err != nil {
 		return fmt.Errorf("clear entity search row %d: %w", entity.ID, err)
 	}
 	if !isSearchIndexableEntity(entity) {
@@ -212,7 +224,7 @@ func indexEntitySearchTx(ctx context.Context, tx *sql.Tx, entity Entity) error {
 			rowid, campaign_id, entity_id, name, type, status, body
 		)
 		VALUES (?, ?, ?, ?, ?, ?, ?);
-	`, entity.ID, singleCampaignID, entity.ID, entity.Name, string(entity.Type), statusText(entity.Status), entitySearchBody(entity)); err != nil {
+	`, entity.ID, campaignID, entity.ID, entity.Name, string(entity.Type), statusText(entity.Status), entitySearchBody(entity)); err != nil {
 		return fmt.Errorf("index entity search row %d: %w", entity.ID, err)
 	}
 	return nil

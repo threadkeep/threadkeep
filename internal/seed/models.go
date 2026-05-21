@@ -9,7 +9,7 @@ import (
 )
 
 type Options struct {
-	CampaignID int64
+	CampaignID string
 	Uploads    *uploadstore.Store
 }
 

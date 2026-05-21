@@ -104,7 +104,7 @@ type EntityLifecycleFilter struct {
 }
 
 type Campaign struct {
-	ID              int64
+	ID              string
 	Name            string
 	System          string
 	Premise         string
@@ -184,11 +184,13 @@ type SearchResult struct {
 }
 
 type CampaignInput struct {
+	ID            string
 	Name          string
 	System        string
 	Premise       string
 	SchemaVersion int
 	ShareToken    string
+	Activate      bool
 }
 
 type CampaignUpdateInput struct {

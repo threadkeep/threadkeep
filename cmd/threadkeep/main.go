@@ -75,7 +75,7 @@ func main() {
 		}
 	default:
 		fmt.Fprintf(os.Stderr, "unknown command %q\n", cmd)
-		fmt.Fprintln(os.Stderr, "usage: threadkeep [serve|migrate|llm-smoke|schema dump [campaign-root]|dev seed <path> [--campaign 1]|dev backlinks|dev search-index|dev stop [addr-or-port]]")
+		fmt.Fprintln(os.Stderr, "usage: threadkeep [serve|migrate|llm-smoke|schema dump [campaign-root]|dev seed <path> [--campaign <id>]|dev backlinks|dev search-index|dev stop [addr-or-port]]")
 		os.Exit(2)
 	}
 }
@@ -354,7 +354,7 @@ func schemaCommand(cfg config.Config, args []string) error {
 
 func devCommand(ctx context.Context, cfg config.Config, args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: threadkeep dev [seed <path> [--campaign 1]|backlinks|search-index|stop [addr-or-port]]")
+		return fmt.Errorf("usage: threadkeep dev [seed <path> [--campaign <id>]|backlinks|search-index|stop [addr-or-port]]")
 	}
 	if args[0] == "stop" {
 		return stopDevServer(cfg, args[1:])
@@ -372,14 +372,14 @@ func devCommand(ctx context.Context, cfg config.Config, args []string) error {
 		return rebuildSearchIndexCommand(ctx, cfg)
 	}
 	if args[0] != "seed" {
-		return fmt.Errorf("usage: threadkeep dev [seed <path> [--campaign 1]|backlinks|search-index|stop [addr-or-port]]")
+		return fmt.Errorf("usage: threadkeep dev [seed <path> [--campaign <id>]|backlinks|search-index|stop [addr-or-port]]")
 	}
 	path, campaignID, err := parseDevSeedArgs(args[1:])
 	if err != nil {
 		return err
 	}
 	schemaRoot := path
-	if campaignID != 0 {
+	if campaignID != "" {
 		schemaRoot = campaignRoot(cfg)
 	}
 	loadedSchema, err := schemapkg.LoadCampaign(schemaRoot)
@@ -560,39 +560,34 @@ func joinInts(values []int) string {
 	return strings.Join(parts, ", ")
 }
 
-func parseDevSeedArgs(args []string) (string, int64, error) {
+func parseDevSeedArgs(args []string) (string, string, error) {
 	var path string
-	var campaignID int64
+	var campaignID string
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		switch {
 		case arg == "--campaign":
 			i++
 			if i >= len(args) {
-				return "", 0, fmt.Errorf("--campaign requires an id")
+				return "", "", fmt.Errorf("--campaign requires an id")
 			}
-			parsed, err := strconv.ParseInt(args[i], 10, 64)
-			if err != nil {
-				return "", 0, fmt.Errorf("parse --campaign: %w", err)
-			}
-			campaignID = parsed
+			campaignID = strings.TrimSpace(args[i])
 		case strings.HasPrefix(arg, "--campaign="):
-			parsed, err := strconv.ParseInt(strings.TrimPrefix(arg, "--campaign="), 10, 64)
-			if err != nil {
-				return "", 0, fmt.Errorf("parse --campaign: %w", err)
-			}
-			campaignID = parsed
+			campaignID = strings.TrimSpace(strings.TrimPrefix(arg, "--campaign="))
 		case strings.HasPrefix(arg, "-"):
-			return "", 0, fmt.Errorf("unknown flag %q", arg)
+			return "", "", fmt.Errorf("unknown flag %q", arg)
 		default:
 			if path != "" {
-				return "", 0, fmt.Errorf("usage: threadkeep dev seed <path> [--campaign 1]")
+				return "", "", fmt.Errorf("usage: threadkeep dev seed <path> [--campaign <id>]")
 			}
 			path = arg
 		}
 	}
 	if path == "" {
-		return "", 0, fmt.Errorf("usage: threadkeep dev seed <path> [--campaign 1]")
+		return "", "", fmt.Errorf("usage: threadkeep dev seed <path> [--campaign <id>]")
+	}
+	if campaignID == "" && strings.Contains(strings.Join(args, " "), "--campaign") {
+		return "", "", fmt.Errorf("--campaign requires an id")
 	}
 	return path, campaignID, nil
 }

@@ -153,7 +153,11 @@ Existing campaign location.
 `,
 	})
 
-	result, err := Seed(ctx, store, effective, root, Options{CampaignID: 1})
+	campaign, err := store.GetCampaign(ctx)
+	if err != nil {
+		t.Fatalf("get campaign: %v", err)
+	}
+	result, err := Seed(ctx, store, effective, root, Options{CampaignID: campaign.ID})
 	if err != nil {
 		t.Fatalf("seed existing campaign: %v", err)
 	}

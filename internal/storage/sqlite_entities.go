@@ -4,11 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 )
-
-const singleCampaignID int64 = 1
 
 func (s *SQLite) CreateCampaign(ctx context.Context, input CampaignInput) (Campaign, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -29,6 +28,14 @@ func (s *SQLite) CreateCampaign(ctx context.Context, input CampaignInput) (Campa
 
 func (s *SQLite) GetCampaign(ctx context.Context) (Campaign, error) {
 	return getCampaignTx(ctx, s.db)
+}
+
+func (s *SQLite) GetCampaignByShareToken(ctx context.Context, token string) (Campaign, error) {
+	return getCampaignByShareTokenTx(ctx, s.db, token)
+}
+
+func (s *SQLite) ListCampaigns(ctx context.Context) ([]Campaign, error) {
+	return listCampaignsTx(ctx, s.db)
 }
 
 func (s *SQLite) UpdateCampaign(ctx context.Context, input CampaignUpdateInput) (Campaign, error) {
@@ -82,12 +89,70 @@ func (s *SQLite) SetCampaignShareToken(ctx context.Context, token string) (Campa
 	return campaign, nil
 }
 
+func (s *SQLite) SetActiveCampaign(ctx context.Context, campaignID string) (Campaign, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Campaign{}, fmt.Errorf("begin set active campaign: %w", err)
+	}
+	defer tx.Rollback()
+
+	campaign, err := setActiveCampaignTx(ctx, tx, campaignID)
+	if err != nil {
+		return Campaign{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Campaign{}, fmt.Errorf("commit set active campaign: %w", err)
+	}
+	return campaign, nil
+}
+
 func getCampaignTx(ctx context.Context, q queryer) (Campaign, error) {
-	campaign, err := scanCampaign(q.QueryRowContext(ctx, campaignSelectSQL+` WHERE id = ?;`, singleCampaignID))
+	campaignID, err := campaignIDForContext(ctx, q)
+	if err != nil {
+		return Campaign{}, err
+	}
+	return getCampaignByIDTx(ctx, q, campaignID)
+}
+
+func getCampaignByIDTx(ctx context.Context, q queryer, campaignID string) (Campaign, error) {
+	campaign, err := scanCampaign(q.QueryRowContext(ctx, campaignSelectSQL+` WHERE id = ?;`, campaignID))
 	if err != nil {
 		return Campaign{}, rowNotFound(fmt.Errorf("get campaign: %w", err))
 	}
 	return campaign, nil
+}
+
+func getCampaignByShareTokenTx(ctx context.Context, q queryer, token string) (Campaign, error) {
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return Campaign{}, ErrNotFound
+	}
+	campaign, err := scanCampaign(q.QueryRowContext(ctx, campaignSelectSQL+` WHERE share_token = ?;`, token))
+	if err != nil {
+		return Campaign{}, rowNotFound(fmt.Errorf("get campaign by share token: %w", err))
+	}
+	return campaign, nil
+}
+
+func listCampaignsTx(ctx context.Context, q queryer) ([]Campaign, error) {
+	rows, err := q.QueryContext(ctx, campaignSelectSQL+` ORDER BY name, created_at, id;`)
+	if err != nil {
+		return nil, fmt.Errorf("list campaigns: %w", err)
+	}
+	defer rows.Close()
+
+	var campaigns []Campaign
+	for rows.Next() {
+		campaign, err := scanCampaign(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan campaign: %w", err)
+		}
+		campaigns = append(campaigns, campaign)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate campaigns: %w", err)
+	}
+	return campaigns, nil
 }
 
 func (s *SQLite) SetActiveSession(ctx context.Context, sessionID int64) (Campaign, error) {
@@ -129,7 +194,11 @@ func (s *SQLite) GetEntity(ctx context.Context, id int64) (Entity, error) {
 }
 
 func getEntityTx(ctx context.Context, q queryer, id int64) (Entity, error) {
-	entity, err := scanEntity(q.QueryRowContext(ctx, entitySelectSQL+` WHERE id = ? AND campaign_id = ?;`, id, singleCampaignID))
+	campaignID, err := campaignIDForContext(ctx, q)
+	if err != nil {
+		return Entity{}, err
+	}
+	entity, err := scanEntity(q.QueryRowContext(ctx, entitySelectSQL+` WHERE id = ? AND campaign_id = ?;`, id, campaignID))
 	if err != nil {
 		return Entity{}, rowNotFound(fmt.Errorf("get entity %d: %w", id, err))
 	}
@@ -141,10 +210,14 @@ func (s *SQLite) ListEntities(ctx context.Context, filter EntityFilter) ([]Entit
 }
 
 func listEntitiesTx(ctx context.Context, q queryer, filter EntityFilter) ([]Entity, error) {
+	campaignID, err := campaignIDForContext(ctx, q)
+	if err != nil {
+		return nil, err
+	}
 	query := entitySelectSQL
 	clauses := []string{`campaign_id = ?`}
 	args := make([]any, 0, 1)
-	args = append(args, singleCampaignID)
+	args = append(args, campaignID)
 	if filter.ArchivedOnly {
 		clauses = append(clauses, `archived_at IS NOT NULL`)
 	} else if !filter.IncludeArchived {
@@ -233,13 +306,16 @@ func createCampaignTx(ctx context.Context, tx *sql.Tx, effective schemaForValida
 	if input.SchemaVersion == 0 {
 		input.SchemaVersion = 1
 	}
-
-	var existing int
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM campaign`).Scan(&existing); err != nil {
-		return Campaign{}, fmt.Errorf("count campaigns: %w", err)
+	campaignID := strings.TrimSpace(input.ID)
+	if campaignID == "" {
+		var err error
+		campaignID, err = NewCampaignID()
+		if err != nil {
+			return Campaign{}, err
+		}
 	}
-	if existing > 0 {
-		return Campaign{}, fmt.Errorf("campaign already exists")
+	if err := validateCampaignID(campaignID); err != nil {
+		return Campaign{}, err
 	}
 
 	createdAt := nowString()
@@ -257,10 +333,11 @@ func createCampaignTx(ctx context.Context, tx *sql.Tx, effective schemaForValida
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO campaign (id, name, system, premise, schema_version, share_token, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?);
-	`, singleCampaignID, input.Name, input.System, input.Premise, input.SchemaVersion, shareToken, createdAt); err != nil {
+	`, campaignID, input.Name, input.System, input.Premise, input.SchemaVersion, shareToken, createdAt); err != nil {
 		return Campaign{}, fmt.Errorf("insert campaign: %w", err)
 	}
 
+	campaignCtx := WithCampaignID(ctx, campaignID)
 	initialSession := EntityInput{
 		Type:   EntityTypeSession,
 		Name:   "Campaign created",
@@ -274,7 +351,7 @@ func createCampaignTx(ctx context.Context, tx *sql.Tx, effective schemaForValida
 			}
 		}`),
 	}
-	if _, err := createEntityTx(ctx, tx, effective, initialSession); err != nil {
+	if _, err := createEntityTx(campaignCtx, tx, effective, initialSession); err != nil {
 		return Campaign{}, fmt.Errorf("create initial session: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `
@@ -285,11 +362,30 @@ func createCampaignTx(ctx context.Context, tx *sql.Tx, effective schemaForValida
 			LIMIT 1
 		)
 		WHERE id = ?;
-	`, EntityTypeSession, "Campaign created", singleCampaignID, singleCampaignID); err != nil {
+	`, EntityTypeSession, "Campaign created", campaignID, campaignID); err != nil {
 		return Campaign{}, fmt.Errorf("set initial active session: %w", err)
 	}
+	activate := input.Activate
+	if !activate {
+		activeID, err := activeCampaignIDTx(ctx, tx)
+		if err != nil && !errors.Is(err, ErrNotFound) {
+			return Campaign{}, err
+		}
+		if activeID == "" {
+			activate = true
+		}
+	}
+	if activate {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO app_state (id, active_campaign_id)
+			VALUES (1, ?)
+			ON CONFLICT(id) DO UPDATE SET active_campaign_id = excluded.active_campaign_id;
+		`, campaignID); err != nil {
+			return Campaign{}, fmt.Errorf("set active campaign: %w", err)
+		}
+	}
 
-	campaign, err := scanCampaign(tx.QueryRowContext(ctx, campaignSelectSQL+` WHERE id = ?;`, singleCampaignID))
+	campaign, err := getCampaignByIDTx(ctx, tx, campaignID)
 	if err != nil {
 		return Campaign{}, fmt.Errorf("read inserted campaign: %w", err)
 	}
@@ -297,6 +393,10 @@ func createCampaignTx(ctx context.Context, tx *sql.Tx, effective schemaForValida
 }
 
 func setCampaignShareTokenTx(ctx context.Context, tx *sql.Tx, token string) (Campaign, error) {
+	campaignID, err := campaignIDForContext(ctx, tx)
+	if err != nil {
+		return Campaign{}, err
+	}
 	token = strings.TrimSpace(token)
 	if err := validateCampaignShareToken(token); err != nil {
 		return Campaign{}, err
@@ -305,7 +405,7 @@ func setCampaignShareTokenTx(ctx context.Context, tx *sql.Tx, token string) (Cam
 		UPDATE campaign
 		SET share_token = ?
 		WHERE id = ?;
-	`, token, singleCampaignID)
+	`, token, campaignID)
 	if err != nil {
 		return Campaign{}, fmt.Errorf("set campaign share token: %w", err)
 	}
@@ -320,6 +420,10 @@ func setCampaignShareTokenTx(ctx context.Context, tx *sql.Tx, token string) (Cam
 }
 
 func updateCampaignTx(ctx context.Context, tx *sql.Tx, input CampaignUpdateInput) (Campaign, error) {
+	campaignID, err := campaignIDForContext(ctx, tx)
+	if err != nil {
+		return Campaign{}, err
+	}
 	if strings.TrimSpace(input.Name) == "" {
 		return Campaign{}, fmt.Errorf("campaign name is required")
 	}
@@ -327,7 +431,7 @@ func updateCampaignTx(ctx context.Context, tx *sql.Tx, input CampaignUpdateInput
 		UPDATE campaign
 		SET name = ?, system = ?, premise = ?
 		WHERE id = ?;
-	`, input.Name, input.System, input.Premise, singleCampaignID)
+	`, input.Name, input.System, input.Premise, campaignID)
 	if err != nil {
 		return Campaign{}, fmt.Errorf("update campaign: %w", err)
 	}
@@ -346,6 +450,10 @@ func updateCampaignTx(ctx context.Context, tx *sql.Tx, input CampaignUpdateInput
 }
 
 func updateCampaignLLMSettingsTx(ctx context.Context, tx *sql.Tx, input LLMSettingsInput) (Campaign, error) {
+	campaignID, err := campaignIDForContext(ctx, tx)
+	if err != nil {
+		return Campaign{}, err
+	}
 	provider := input.Provider
 	if provider == "" {
 		provider = LLMProviderOpenAICompatible
@@ -361,7 +469,7 @@ func updateCampaignLLMSettingsTx(ctx context.Context, tx *sql.Tx, input LLMSetti
 			llm_structured_model = ?,
 			llm_embedding_model = ?
 		WHERE id = ?;
-	`, provider, input.BaseURL, input.APIKey, input.Model, input.Model, "", singleCampaignID)
+	`, provider, input.BaseURL, input.APIKey, input.Model, input.Model, "", campaignID)
 	if err != nil {
 		return Campaign{}, fmt.Errorf("update campaign llm settings: %w", err)
 	}
@@ -375,7 +483,30 @@ func updateCampaignLLMSettingsTx(ctx context.Context, tx *sql.Tx, input LLMSetti
 	return getCampaignTx(ctx, tx)
 }
 
+func setActiveCampaignTx(ctx context.Context, tx *sql.Tx, campaignID string) (Campaign, error) {
+	campaignID = strings.TrimSpace(campaignID)
+	if err := validateCampaignID(campaignID); err != nil {
+		return Campaign{}, err
+	}
+	campaign, err := getCampaignByIDTx(ctx, tx, campaignID)
+	if err != nil {
+		return Campaign{}, err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO app_state (id, active_campaign_id)
+		VALUES (1, ?)
+		ON CONFLICT(id) DO UPDATE SET active_campaign_id = excluded.active_campaign_id;
+	`, campaignID); err != nil {
+		return Campaign{}, fmt.Errorf("set active campaign: %w", err)
+	}
+	return campaign, nil
+}
+
 func setActiveSessionTx(ctx context.Context, tx *sql.Tx, sessionID int64) (Campaign, error) {
+	campaignID, err := campaignIDForContext(ctx, tx)
+	if err != nil {
+		return Campaign{}, err
+	}
 	if sessionID == 0 {
 		return Campaign{}, fmt.Errorf("session id is required")
 	}
@@ -387,7 +518,7 @@ func setActiveSessionTx(ctx context.Context, tx *sql.Tx, sessionID int64) (Campa
 		SELECT archived_at
 		FROM entities
 		WHERE id = ? AND campaign_id = ?;
-	`, sessionID, singleCampaignID).Scan(&archivedAt); err != nil {
+	`, sessionID, campaignID).Scan(&archivedAt); err != nil {
 		return Campaign{}, rowNotFound(fmt.Errorf("load active session candidate: %w", err))
 	}
 	if archivedAt.Valid {
@@ -397,7 +528,7 @@ func setActiveSessionTx(ctx context.Context, tx *sql.Tx, sessionID int64) (Campa
 		UPDATE campaign
 		SET active_session_id = ?
 		WHERE id = ?;
-	`, sessionID, singleCampaignID)
+	`, sessionID, campaignID)
 	if err != nil {
 		return Campaign{}, fmt.Errorf("set active session: %w", err)
 	}
@@ -412,6 +543,10 @@ func setActiveSessionTx(ctx context.Context, tx *sql.Tx, sessionID int64) (Campa
 }
 
 func archiveEntityTx(ctx context.Context, tx *sql.Tx, id int64, sessionID int64) error {
+	campaignID, err := campaignIDForContext(ctx, tx)
+	if err != nil {
+		return err
+	}
 	if id == 0 {
 		return fmt.Errorf("entity id is required")
 	}
@@ -442,7 +577,7 @@ func archiveEntityTx(ctx context.Context, tx *sql.Tx, id int64, sessionID int64)
 			updated_at = ?,
 			last_modified_in_session_id = ?
 		WHERE id = ? AND campaign_id = ? AND archived_at IS NULL;
-	`, now, sessionID, now, sessionID, id, singleCampaignID)
+	`, now, sessionID, now, sessionID, id, campaignID)
 	if err != nil {
 		return fmt.Errorf("archive entity %d: %w", id, err)
 	}
@@ -458,6 +593,10 @@ func archiveEntityTx(ctx context.Context, tx *sql.Tx, id int64, sessionID int64)
 }
 
 func restoreEntityTx(ctx context.Context, tx *sql.Tx, id int64, sessionID int64) error {
+	campaignID, err := campaignIDForContext(ctx, tx)
+	if err != nil {
+		return err
+	}
 	if id == 0 {
 		return fmt.Errorf("entity id is required")
 	}
@@ -481,7 +620,7 @@ func restoreEntityTx(ctx context.Context, tx *sql.Tx, id int64, sessionID int64)
 			updated_at = ?,
 			last_modified_in_session_id = ?
 		WHERE id = ? AND campaign_id = ? AND archived_at IS NOT NULL;
-	`, now, sessionID, id, singleCampaignID)
+	`, now, sessionID, id, campaignID)
 	if err != nil {
 		return fmt.Errorf("restore entity %d: %w", id, err)
 	}
@@ -497,6 +636,10 @@ func restoreEntityTx(ctx context.Context, tx *sql.Tx, id int64, sessionID int64)
 }
 
 func updateEntityTx(ctx context.Context, tx *sql.Tx, effective schemaForValidation, id int64, input EntityUpdateInput) (Entity, error) {
+	campaignID, err := campaignIDForContext(ctx, tx)
+	if err != nil {
+		return Entity{}, err
+	}
 	if id == 0 {
 		return Entity{}, fmt.Errorf("entity id is required")
 	}
@@ -517,10 +660,20 @@ func updateEntityTx(ctx context.Context, tx *sql.Tx, effective schemaForValidati
 	if err := ensureSession(ctx, tx, input.ModifiedInSessionID); err != nil {
 		return Entity{}, fmt.Errorf("modified_in_session_id: %w", err)
 	}
+	if input.CurrentLocationID != nil {
+		if err := ensureEntityExists(ctx, tx, *input.CurrentLocationID); err != nil {
+			return Entity{}, fmt.Errorf("current_location_id: %w", err)
+		}
+	}
+	if input.ParentID != nil {
+		if err := ensureEntityExists(ctx, tx, *input.ParentID); err != nil {
+			return Entity{}, fmt.Errorf("parent_id: %w", err)
+		}
+	}
 
 	var oldContent string
 	var entityTypeValue string
-	if err := tx.QueryRowContext(ctx, `SELECT type, content FROM entities WHERE id = ? AND campaign_id = ?;`, id, singleCampaignID).Scan(&entityTypeValue, &oldContent); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT type, content FROM entities WHERE id = ? AND campaign_id = ?;`, id, campaignID).Scan(&entityTypeValue, &oldContent); err != nil {
 		return Entity{}, rowNotFound(fmt.Errorf("load existing entity content: %w", err))
 	}
 	if err := validateEntityStatus(effective, EntityType(entityTypeValue), input.Status); err != nil {
@@ -539,7 +692,7 @@ func updateEntityTx(ctx context.Context, tx *sql.Tx, effective schemaForValidati
 			updated_at = ?,
 			last_modified_in_session_id = ?
 		WHERE id = ? AND campaign_id = ?;
-	`, input.Name, boolInt(input.NameKnown), nullableString(input.Status), nullableInt(input.CurrentLocationID), nullableInt(input.ParentID), string(content), nowString(), input.ModifiedInSessionID, id, singleCampaignID)
+	`, input.Name, boolInt(input.NameKnown), nullableString(input.Status), nullableInt(input.CurrentLocationID), nullableInt(input.ParentID), string(content), nowString(), input.ModifiedInSessionID, id, campaignID)
 	if err != nil {
 		return Entity{}, fmt.Errorf("update entity %d: %w", id, err)
 	}
@@ -554,7 +707,7 @@ func updateEntityTx(ctx context.Context, tx *sql.Tx, effective schemaForValidati
 	if err := recordEntityClaimsTx(ctx, tx, id, input.ModifiedInSessionID, json.RawMessage(oldContent), content); err != nil {
 		return Entity{}, err
 	}
-	entity, err := scanEntity(tx.QueryRowContext(ctx, entitySelectSQL+` WHERE id = ? AND campaign_id = ?;`, id, singleCampaignID))
+	entity, err := scanEntity(tx.QueryRowContext(ctx, entitySelectSQL+` WHERE id = ? AND campaign_id = ?;`, id, campaignID))
 	if err != nil {
 		return Entity{}, fmt.Errorf("read updated entity: %w", err)
 	}
@@ -568,6 +721,10 @@ func updateEntityTx(ctx context.Context, tx *sql.Tx, effective schemaForValidati
 }
 
 func createEntityTx(ctx context.Context, tx *sql.Tx, effective schemaForValidation, input EntityInput) (Entity, error) {
+	campaignID, err := campaignIDForContext(ctx, tx)
+	if err != nil {
+		return Entity{}, err
+	}
 	if input.Type == "" {
 		return Entity{}, fmt.Errorf("entity type is required")
 	}
@@ -620,6 +777,16 @@ func createEntityTx(ctx context.Context, tx *sql.Tx, effective schemaForValidati
 			return Entity{}, fmt.Errorf("last_modified_in_session_id: %w", err)
 		}
 	}
+	if input.CurrentLocationID != nil {
+		if err := ensureEntityExists(ctx, tx, *input.CurrentLocationID); err != nil {
+			return Entity{}, fmt.Errorf("current_location_id: %w", err)
+		}
+	}
+	if input.ParentID != nil {
+		if err := ensureEntityExists(ctx, tx, *input.ParentID); err != nil {
+			return Entity{}, fmt.Errorf("parent_id: %w", err)
+		}
+	}
 
 	if id == 0 {
 		result, err := tx.ExecContext(ctx, `
@@ -628,7 +795,7 @@ func createEntityTx(ctx context.Context, tx *sql.Tx, effective schemaForValidati
 				created_at, updated_at, created_in_session_id, last_modified_in_session_id
 			)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
-		`, singleCampaignID, input.Type, input.Name, boolInt(nameKnown), nullableString(input.Status), nullableInt(input.CurrentLocationID), nullableInt(input.ParentID), string(content), now, now, createdInSessionID, lastModifiedInSessionID)
+		`, campaignID, input.Type, input.Name, boolInt(nameKnown), nullableString(input.Status), nullableInt(input.CurrentLocationID), nullableInt(input.ParentID), string(content), now, now, createdInSessionID, lastModifiedInSessionID)
 		if err != nil {
 			return Entity{}, fmt.Errorf("insert entity: %w", err)
 		}
@@ -643,7 +810,7 @@ func createEntityTx(ctx context.Context, tx *sql.Tx, effective schemaForValidati
 				created_at, updated_at, created_in_session_id, last_modified_in_session_id
 			)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
-		`, id, singleCampaignID, input.Type, input.Name, boolInt(nameKnown), nullableString(input.Status), nullableInt(input.CurrentLocationID), nullableInt(input.ParentID), string(content), now, now, createdInSessionID, lastModifiedInSessionID); err != nil {
+		`, id, campaignID, input.Type, input.Name, boolInt(nameKnown), nullableString(input.Status), nullableInt(input.CurrentLocationID), nullableInt(input.ParentID), string(content), now, now, createdInSessionID, lastModifiedInSessionID); err != nil {
 			return Entity{}, fmt.Errorf("insert session entity: %w", err)
 		}
 	}
@@ -654,7 +821,7 @@ func createEntityTx(ctx context.Context, tx *sql.Tx, effective schemaForValidati
 	if err := recordEntityClaimsTx(ctx, tx, id, createdInSessionID, nil, content); err != nil {
 		return Entity{}, err
 	}
-	entity, err := scanEntity(tx.QueryRowContext(ctx, entitySelectSQL+` WHERE id = ? AND campaign_id = ?;`, id, singleCampaignID))
+	entity, err := scanEntity(tx.QueryRowContext(ctx, entitySelectSQL+` WHERE id = ? AND campaign_id = ?;`, id, campaignID))
 	if err != nil {
 		return Entity{}, fmt.Errorf("read inserted entity: %w", err)
 	}
@@ -806,8 +973,12 @@ func nextEntityID(ctx context.Context, tx *sql.Tx) (int64, error) {
 }
 
 func ensureSession(ctx context.Context, tx *sql.Tx, id int64) error {
+	campaignID, err := campaignIDForContext(ctx, tx)
+	if err != nil {
+		return err
+	}
 	var entityType string
-	err := tx.QueryRowContext(ctx, `SELECT type FROM entities WHERE id = ? AND campaign_id = ?;`, id, singleCampaignID).Scan(&entityType)
+	err = tx.QueryRowContext(ctx, `SELECT type FROM entities WHERE id = ? AND campaign_id = ?;`, id, campaignID).Scan(&entityType)
 	if err != nil {
 		return rowNotFound(err)
 	}
@@ -818,18 +989,44 @@ func ensureSession(ctx context.Context, tx *sql.Tx, id int64) error {
 }
 
 func activeSessionIDTx(ctx context.Context, q queryer) (int64, error) {
+	campaignID, err := campaignIDForContext(ctx, q)
+	if err != nil {
+		return 0, err
+	}
 	var sessionID sql.NullInt64
 	if err := q.QueryRowContext(ctx, `
 		SELECT active_session_id
 		FROM campaign
 		WHERE id = ?;
-	`, singleCampaignID).Scan(&sessionID); err != nil {
+	`, campaignID).Scan(&sessionID); err != nil {
 		return 0, rowNotFound(fmt.Errorf("load active session: %w", err))
 	}
 	if !sessionID.Valid || sessionID.Int64 == 0 {
 		return 0, fmt.Errorf("campaign has no active session")
 	}
 	return sessionID.Int64, nil
+}
+
+func campaignIDForContext(ctx context.Context, q queryer) (string, error) {
+	if campaignID, ok := campaignIDFromContext(ctx); ok {
+		return campaignID, nil
+	}
+	return activeCampaignIDTx(ctx, q)
+}
+
+func activeCampaignIDTx(ctx context.Context, q queryer) (string, error) {
+	var campaignID sql.NullString
+	if err := q.QueryRowContext(ctx, `
+		SELECT active_campaign_id
+		FROM app_state
+		WHERE id = 1;
+	`).Scan(&campaignID); err != nil {
+		return "", rowNotFound(fmt.Errorf("load active campaign: %w", err))
+	}
+	if !campaignID.Valid || strings.TrimSpace(campaignID.String) == "" {
+		return "", ErrNotFound
+	}
+	return campaignID.String, nil
 }
 
 type scanner interface {

@@ -36,14 +36,15 @@ func (a *App) handlePublicWiki(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	entities, err := a.store.ListEntities(r.Context(), storage.EntityFilter{})
+	ctx := storage.WithCampaignID(r.Context(), campaign.ID)
+	entities, err := a.store.ListEntities(ctx, storage.EntityFilter{})
 	if err != nil {
 		a.serverError(w, err)
 		return
 	}
 	visibleEntities := a.playerVisibleEntities(entities)
 	page.CreateLinks = a.publicBrowseLinks(visibleEntities)
-	images, err := a.loadEntityImageHashes(r.Context())
+	images, err := a.loadEntityImageHashes(ctx)
 	if err != nil {
 		a.serverError(w, err)
 		return
@@ -51,7 +52,7 @@ func (a *App) handlePublicWiki(w http.ResponseWriter, r *http.Request) {
 	recentSessionEntities := recentSessions(visibleEntities, 5)
 	sessionColumns := a.publicIndexColumnsFor(storage.EntityTypeSession, recentSessionEntities, visibleEntities)
 	recentSessionRows := a.indexRowsFor(storage.EntityTypeSession, sessionColumns, recentSessionEntities, visibleEntities, images, page)
-	page.PreviewJSON = a.wikilinkPreviewJSONForEntitiesForPage(r.Context(), mergePreviewEntities(
+	page.PreviewJSON = a.wikilinkPreviewJSONForEntitiesForPage(ctx, mergePreviewEntities(
 		previewEntitiesForText(campaign.Premise, visibleEntities),
 		a.publicPreviewEntitiesForIndexRows(recentSessionRows, visibleEntities),
 	), page)
@@ -67,17 +68,18 @@ func (a *App) handlePublicWiki(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handlePublicSearch(w http.ResponseWriter, r *http.Request) {
-	_, page, ok := a.requirePublicCampaign(w, r)
+	campaign, page, ok := a.requirePublicCampaign(w, r)
 	if !ok {
 		return
 	}
+	ctx := storage.WithCampaignID(r.Context(), campaign.ID)
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
-	entities, err := a.store.ListEntities(r.Context(), storage.EntityFilter{})
+	entities, err := a.store.ListEntities(ctx, storage.EntityFilter{})
 	if err != nil {
 		a.serverError(w, err)
 		return
 	}
-	images, err := a.loadEntityImageHashes(r.Context())
+	images, err := a.loadEntityImageHashes(ctx)
 	if err != nil {
 		a.serverError(w, err)
 		return
@@ -95,11 +97,12 @@ func (a *App) handlePublicSearch(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handlePublicSettings(w http.ResponseWriter, r *http.Request) {
-	_, page, ok := a.requirePublicCampaign(w, r)
+	campaign, page, ok := a.requirePublicCampaign(w, r)
 	if !ok {
 		return
 	}
-	entities, err := a.store.ListEntities(r.Context(), storage.EntityFilter{})
+	ctx := storage.WithCampaignID(r.Context(), campaign.ID)
+	entities, err := a.store.ListEntities(ctx, storage.EntityFilter{})
 	if err != nil {
 		a.serverError(w, err)
 		return
@@ -116,13 +119,14 @@ func (a *App) handlePublicEntityDetail(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	ctx := storage.WithCampaignID(r.Context(), campaign.ID)
 	idValue := r.PathValue("id")
 	id, err := strconv.ParseInt(idValue, 10, 64)
 	if err != nil || id <= 0 {
 		a.handlePublicEntityTypeIndex(w, r, campaign, page, idValue)
 		return
 	}
-	entity, err := a.store.GetEntity(r.Context(), id)
+	entity, err := a.store.GetEntity(ctx, id)
 	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
 			http.NotFound(w, r)
@@ -135,14 +139,14 @@ func (a *App) handlePublicEntityDetail(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	allEntities, err := a.store.ListEntities(r.Context(), storage.EntityFilter{})
+	allEntities, err := a.store.ListEntities(ctx, storage.EntityFilter{})
 	if err != nil {
 		a.serverError(w, err)
 		return
 	}
 	visibleEntities := a.playerVisibleEntities(allEntities)
 	page.CreateLinks = a.publicBrowseLinks(visibleEntities)
-	backlinks, err := a.store.ListBacklinks(r.Context(), storage.BacklinkFilter{TargetEntityID: entity.ID})
+	backlinks, err := a.store.ListBacklinks(ctx, storage.BacklinkFilter{TargetEntityID: entity.ID})
 	if err != nil {
 		a.serverError(w, err)
 		return
@@ -155,7 +159,7 @@ func (a *App) handlePublicEntityDetail(w http.ResponseWriter, r *http.Request) {
 	if session.IsSession {
 		sections = filterSessionSections(sections)
 	}
-	page.PreviewJSON = a.wikilinkPreviewJSONForEntitiesForPage(r.Context(), a.publicPreviewEntitiesForEntity(entity, visibleEntities), page)
+	page.PreviewJSON = a.wikilinkPreviewJSONForEntitiesForPage(ctx, a.publicPreviewEntitiesForEntity(entity, visibleEntities), page)
 	a.render(w, r, EntityDetailPage(EntityDetailPageData{
 		PageData:          page,
 		Campaign:          campaign,
@@ -164,7 +168,7 @@ func (a *App) handlePublicEntityDetail(w http.ResponseWriter, r *http.Request) {
 		TypeName:          a.entityTypeName(entity.Type),
 		Fields:            a.fieldViews(def, entity, visibleEntities, page),
 		Sections:          sections,
-		ImageURL:          page.ImageURL(a.entityImageHash(r.Context(), entity.ID)),
+		ImageURL:          page.ImageURL(a.entityImageHash(ctx, entity.ID)),
 		BacklinkGroups:    a.backlinkGroups(backlinks, page),
 		Archived:          entity.ArchivedAt != nil,
 		Session:           session,
@@ -177,17 +181,18 @@ func (a *App) handlePublicEntityDetail(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handlePublicEntityTypeIndex(w http.ResponseWriter, r *http.Request, campaign storage.Campaign, page PageData, typeID string) {
+	ctx := storage.WithCampaignID(r.Context(), campaign.ID)
 	entityType, ok := a.entityTypeFromID(typeID)
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	allEntities, err := a.store.ListEntities(r.Context(), storage.EntityFilter{})
+	allEntities, err := a.store.ListEntities(ctx, storage.EntityFilter{})
 	if err != nil {
 		a.serverError(w, err)
 		return
 	}
-	images, err := a.loadEntityImageHashes(r.Context())
+	images, err := a.loadEntityImageHashes(ctx)
 	if err != nil {
 		a.serverError(w, err)
 		return
@@ -200,7 +205,7 @@ func (a *App) handlePublicEntityTypeIndex(w http.ResponseWriter, r *http.Request
 	page.Title = plural
 	columns := a.publicIndexColumnsFor(entityType, entities, visibleEntities)
 	rows := a.indexRowsFor(entityType, columns, entities, visibleEntities, images, page)
-	page.PreviewJSON = a.wikilinkPreviewJSONForEntitiesForPage(r.Context(), a.publicPreviewEntitiesForIndexRows(rows, visibleEntities), page)
+	page.PreviewJSON = a.wikilinkPreviewJSONForEntitiesForPage(ctx, a.publicPreviewEntitiesForIndexRows(rows, visibleEntities), page)
 	a.render(w, r, EntityIndexPage(EntityIndexPageData{
 		PageData:   page,
 		Campaign:   campaign,
@@ -223,7 +228,8 @@ func (a *App) handlePublicServeUpload(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	allowed, err := a.publicUploadAllowed(r.Context(), campaign, hash)
+	ctx := storage.WithCampaignID(r.Context(), campaign.ID)
+	allowed, err := a.publicUploadAllowed(ctx, campaign, hash)
 	if err != nil {
 		a.serverError(w, err)
 		return
@@ -241,17 +247,13 @@ func (a *App) handlePublicNotFound(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) requirePublicCampaign(w http.ResponseWriter, r *http.Request) (storage.Campaign, PageData, bool) {
 	token := strings.TrimSpace(r.PathValue("token"))
-	campaign, err := a.store.GetCampaign(r.Context())
+	campaign, err := a.store.GetCampaignByShareToken(r.Context(), token)
 	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
 			http.NotFound(w, r)
 			return storage.Campaign{}, PageData{}, false
 		}
 		a.serverError(w, err)
-		return storage.Campaign{}, PageData{}, false
-	}
-	if !shareTokenMatches(token, campaign.ShareToken) {
-		http.NotFound(w, r)
 		return storage.Campaign{}, PageData{}, false
 	}
 	return campaign, a.publicPageData(campaign.Name, token), true
