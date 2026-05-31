@@ -7,50 +7,22 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-type statusVocabularyOverride struct {
-	Values    []string
-	AddValues []string
-}
-
 type linkingOverride struct {
 	FuzzyMatchThreshold    *float64 `yaml:"fuzzy_match_threshold"`
 	AmbiguityPicker        *bool    `yaml:"ambiguity_picker"`
 	UnresolvedCreatesDraft *bool    `yaml:"unresolved_creates_draft"`
 }
 
-func (o *statusVocabularyOverride) UnmarshalYAML(value *yaml.Node) error {
-	switch value.Kind {
-	case yaml.SequenceNode:
-		var values []string
-		if err := value.Decode(&values); err != nil {
-			return err
-		}
-		o.Values = values
-		return nil
-	case yaml.MappingNode:
-		var raw struct {
-			AddValues []string `yaml:"add_values"`
-		}
-		if err := value.Decode(&raw); err != nil {
-			return err
-		}
-		o.AddValues = raw.AddValues
-		return nil
-	default:
-		return fmt.Errorf("expected list or add_values mapping")
-	}
-}
-
 type entityTypeOverride struct {
-	AddSections          []string                `yaml:"add_sections"`
-	AddFields            []StructuredField       `yaml:"add_fields"`
-	FolderAliases        []string                `yaml:"folder_aliases"`
-	IndexColumns         []string                `yaml:"index_columns"`
-	PrimarySection       *string                 `yaml:"primary_section"`
-	VisibilityDefaults   *VisibilityDefaults     `yaml:"visibility_defaults"`
-	StatusVocabulary     *string                 `yaml:"status_vocabulary"`
-	DisplayName          *string                 `yaml:"display_name"`
-	RelationshipsAllowed []RelationshipAllowance `yaml:"relationships_allowed"`
+	AddSections        []string            `yaml:"add_sections"`
+	AddFields          []StructuredField   `yaml:"add_fields"`
+	FolderAliases      []string            `yaml:"folder_aliases"`
+	IndexColumns       []string            `yaml:"index_columns"`
+	PrimarySection     *string             `yaml:"primary_section"`
+	VisibilityDefaults *VisibilityDefaults `yaml:"visibility_defaults"`
+	StatusValues       []string            `yaml:"status_values"`
+	AddStatusValues    []string            `yaml:"add_status_values"`
+	DisplayName        *string             `yaml:"display_name"`
 }
 
 type entityTypesCustomization struct {
@@ -114,19 +86,10 @@ func applyCustomization(effective *Schema, name string, path string, data []byte
 
 func applyCoreCustomization(effective *Schema, path string, data []byte) ([]Diagnostic, error) {
 	var raw struct {
-		StatusVocabularies map[string]statusVocabularyOverride `yaml:"status_vocabularies"`
-		Linking            *linkingOverride                    `yaml:"linking"`
+		Linking *linkingOverride `yaml:"linking"`
 	}
 	if err := unmarshalCustom(path, data, &raw); err != nil {
 		return nil, err
-	}
-	for id, override := range raw.StatusVocabularies {
-		if len(override.Values) > 0 {
-			effective.StatusVocabularies[id] = uniqueStrings(override.Values)
-		}
-		if len(override.AddValues) > 0 {
-			effective.StatusVocabularies[id] = appendUnique(effective.StatusVocabularies[id], override.AddValues...)
-		}
 	}
 	if raw.Linking != nil {
 		if raw.Linking.FuzzyMatchThreshold != nil {
@@ -159,7 +122,6 @@ func applyEntityTypeCustomization(effective *Schema, path string, data []byte) (
 		def.Sections = appendUnique(def.Sections, override.AddSections...)
 		def.StructuredFields = appendFields(def.StructuredFields, override.AddFields...)
 		def.FolderAliases = appendUnique(def.FolderAliases, override.FolderAliases...)
-		def.RelationshipsAllowed = append(def.RelationshipsAllowed, override.RelationshipsAllowed...)
 		if override.IndexColumns != nil {
 			def.IndexColumns = uniqueStrings(override.IndexColumns)
 		}
@@ -169,8 +131,11 @@ func applyEntityTypeCustomization(effective *Schema, path string, data []byte) (
 		if override.VisibilityDefaults != nil {
 			def.VisibilityDefaults = mergeVisibilityDefaults(def.VisibilityDefaults, *override.VisibilityDefaults)
 		}
-		if override.StatusVocabulary != nil {
-			def.StatusVocabulary = strings.TrimSpace(*override.StatusVocabulary)
+		if override.StatusValues != nil {
+			def.StatusValues = uniqueStrings(override.StatusValues)
+		}
+		if len(override.AddStatusValues) > 0 {
+			def.StatusValues = appendUnique(def.StatusValues, override.AddStatusValues...)
 		}
 		if override.DisplayName != nil {
 			def.DisplayName = strings.TrimSpace(*override.DisplayName)

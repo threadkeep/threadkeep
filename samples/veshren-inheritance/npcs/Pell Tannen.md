@@ -5,7 +5,8 @@ relationships:
   - type: family_of
     to: "[[Mira Tannen]]"
     qualifier:
-      kinship_term: cousin
+      from_label: cousin
+      to_label: cousin
   - type: resides_at
     to: "[[Bramwell Docks]]"
 ---

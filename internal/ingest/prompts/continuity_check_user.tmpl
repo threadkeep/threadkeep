@@ -1,0 +1,57 @@
+/no_think
+Review these draft wiki proposals for material continuity, support, visibility,
+and schema issues.
+
+Do not apply changes. Do not create new proposals.
+
+Only produce warnings that would materially affect whether the DM should accept,
+edit, or reject a proposal.
+
+Do not warn about uncertainty when the proposal preserves attribution or
+uncertainty with words like claimed, reported, appeared, suspected, may be,
+party believes, or party was told.
+
+Do not warn about harmless section-placement preferences. Warn only when a
+section choice materially misstates current canon, creates a contradiction,
+leaks hidden information, or makes the proposal hard to apply.
+
+Return only structured warnings using the required `warnings`,
+`contradictions`, and `missing_dependencies` arrays. The current response schema
+does not support `clean_proposal_ids`; omit clean proposals entirely.
+
+<campaign_metadata>
+name: {{.CampaignName}}
+system: {{.CampaignSystem}}
+</campaign_metadata>
+
+<session_metadata>
+current_session_label: {{.SessionName}}
+</session_metadata>
+
+<campaign_schema>
+{{.SchemaPrompt}}
+</campaign_schema>
+
+<bounded_wiki_context>
+{{.ContextJSON}}
+</bounded_wiki_context>
+
+<session_notes>
+{{.SessionText}}
+</session_notes>
+
+<draft_proposals>
+{{.ProposalsJSON}}
+</draft_proposals>
+
+Reminder: bounded context is intentionally incomplete. Do not create a
+missing-page warning just because a referenced name is absent from the bounded
+context. Only flag missing dependencies that make a proposal impossible or
+unsafe to apply as written.
+
+Return:
+- material warnings only;
+- no clean proposal IDs because the current schema has no field for them;
+- no speculative or redundant warnings.
+
+/no_think

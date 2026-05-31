@@ -1,15 +1,5 @@
 version: 1
 
-status_vocabularies:
-  npc.status: [alive, dead, missing, unknown, in_hiding]
-  pc.status: [active, retired, dead, departed]
-  location.status: [intact, damaged, destroyed, abandoned, hidden, lost]
-  faction.status: [active, fragmented, dissolved, hidden, defeated]
-  item.status: [in_use, hidden, lost, destroyed, sealed]
-  plot_thread.status: [open, advancing, dormant, resolved, abandoned]
-  session.status: [draft, completed]
-  lore_concept.status: [established, hypothesized, retconned]
-
 confidence_levels: [established, hypothesized, suspected, speculative]
 
 linking:
@@ -22,6 +12,67 @@ tone:
   style: sparse not flowery
 
 entity_types:
+  session:
+    display_name: Session
+    folder_aliases: [sessions]
+    index_columns: [name, status, date]
+    primary_section: identity
+    sections: [identity, dm_notes, raw_notes, summary, player_recap, participants, key_events, unresolved, affected_entities]
+    required_sections: [identity]
+    status_values: [draft, processing, review_failed, review, completed]
+    visibility_defaults:
+      sections:
+        identity: public
+        dm_notes: dm_only
+        raw_notes: dm_only
+        summary: dm_only
+        player_recap: public
+        participants: public
+        key_events: public
+        unresolved: dm_only
+        affected_entities: dm_only
+      fields:
+        number: public
+        real_date: public
+        in_world_date: public
+        visibility: dm_only
+    structured_fields:
+      - name: number
+        type: integer
+      - name: real_date
+        type: date
+      - name: in_world_date
+        type: string
+      - name: visibility
+        type: visibility
+
+  pc:
+    display_name: PC
+    folder_aliases: [pcs]
+    index_columns: [name, status, player]
+    primary_section: identity
+    sections: [identity, knowledge_state, relationships, character_notes, session_history]
+    required_sections: [identity, knowledge_state]
+    status_values: [active, retired, dead, departed]
+    visibility_defaults:
+      sections:
+        identity: public
+        knowledge_state: dm_only
+        relationships: public
+        character_notes: public
+        session_history: public
+      fields:
+        player: dm_only
+        class_or_role: public
+        visibility: dm_only
+    structured_fields:
+      - name: player
+        type: string
+      - name: class_or_role
+        type: string
+      - name: visibility
+        type: visibility
+
   npc:
     display_name: NPC
     folder_aliases: [npcs]
@@ -29,7 +80,7 @@ entity_types:
     primary_section: identity
     sections: [identity, appearance, voice_notes, current_state, relationships, session_history, knowledge_state, dm_notes]
     required_sections: [identity]
-    status_vocabulary: npc.status
+    status_values: [alive, dead, missing, unknown, in_hiding]
     visibility_defaults:
       sections:
         identity: public
@@ -58,33 +109,6 @@ entity_types:
       - name: visibility
         type: visibility
 
-  pc:
-    display_name: PC
-    folder_aliases: [pcs]
-    index_columns: [name, status, player]
-    primary_section: identity
-    sections: [identity, knowledge_state, relationships, character_notes, session_history]
-    required_sections: [identity, knowledge_state]
-    status_vocabulary: pc.status
-    visibility_defaults:
-      sections:
-        identity: public
-        knowledge_state: dm_only
-        relationships: public
-        character_notes: public
-        session_history: public
-      fields:
-        player: dm_only
-        class_or_role: public
-        visibility: dm_only
-    structured_fields:
-      - name: player
-        type: string
-      - name: class_or_role
-        type: string
-      - name: visibility
-        type: visibility
-
   location:
     display_name: Location
     folder_aliases: [locations]
@@ -92,7 +116,7 @@ entity_types:
     primary_section: identity
     sections: [identity, description, current_state, history, relationships, dm_notes]
     required_sections: [identity]
-    status_vocabulary: location.status
+    status_values: [intact, damaged, destroyed, abandoned, hidden, lost]
     visibility_defaults:
       sections:
         identity: public
@@ -123,7 +147,7 @@ entity_types:
     primary_section: identity
     sections: [identity, goals, structure, relationships, history, dm_notes]
     required_sections: [identity, goals]
-    status_vocabulary: faction.status
+    status_values: [active, fragmented, dissolved, hidden, defeated]
     visibility_defaults:
       sections:
         identity: public
@@ -154,7 +178,7 @@ entity_types:
     primary_section: identity
     sections: [identity, properties, custodial_history, history, dm_notes]
     required_sections: [identity]
-    status_vocabulary: item.status
+    status_values: [in_use, hidden, lost, destroyed, sealed]
     visibility_defaults:
       sections:
         identity: public
@@ -184,7 +208,7 @@ entity_types:
     primary_section: summary
     sections: [summary, stakes, events, open_questions, involved_entities, dm_notes]
     required_sections: [summary]
-    status_vocabulary: plot_thread.status
+    status_values: [open, advancing, dormant, resolved, abandoned]
     visibility_defaults:
       sections:
         summary: public
@@ -205,40 +229,6 @@ entity_types:
       - name: visibility
         type: visibility
 
-  session:
-    display_name: Session
-    folder_aliases: [sessions]
-    index_columns: [name, status, date]
-    primary_section: identity
-    sections: [identity, dm_notes, raw_notes, summary, player_recap, participants, key_events, unresolved, affected_entities]
-    required_sections: [identity]
-    status_vocabulary: session.status
-    visibility_defaults:
-      sections:
-        identity: public
-        dm_notes: dm_only
-        raw_notes: dm_only
-        summary: dm_only
-        player_recap: public
-        participants: public
-        key_events: public
-        unresolved: dm_only
-        affected_entities: dm_only
-      fields:
-        number: public
-        real_date: public
-        in_world_date: public
-        visibility: dm_only
-    structured_fields:
-      - name: number
-        type: integer
-      - name: real_date
-        type: date
-      - name: in_world_date
-        type: string
-      - name: visibility
-        type: visibility
-
   lore_concept:
     display_name: Lore Concept
     folder_aliases: [lore]
@@ -246,7 +236,7 @@ entity_types:
     primary_section: identity
     sections: [identity, description, established_via, related_entities, dm_notes, player_facing]
     required_sections: [identity]
-    status_vocabulary: lore_concept.status
+    status_values: [established, hypothesized, retconned]
     visibility_defaults:
       sections:
         identity: public
@@ -280,7 +270,6 @@ relationship_types:
     symmetric: true
     from: npc
     to: npc
-    qualifier: kinship_term
   - name: associate_of
     symmetric: true
     from: npc
@@ -341,7 +330,6 @@ relationship_types:
     symmetric: false
     from: lore_concept
     to: any
-    qualifier: confidence
 
 continuity_rules:
   - name: dead_npc_speaking

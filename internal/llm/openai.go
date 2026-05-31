@@ -50,9 +50,7 @@ func NewOpenAICompatible(cfg config.LLMConfig) (*OpenAICompatible, error) {
 		defaultChatModel:       cfg.ChatModel,
 		defaultStructuredModel: cfg.StructuredModel,
 		defaultEmbeddingModel:  cfg.EmbeddingModel,
-		client: &http.Client{
-			Timeout: 60 * time.Second,
-		},
+		client:                 &http.Client{},
 	}, nil
 }
 
@@ -72,22 +70,10 @@ func (c *OpenAICompatible) Complete(ctx context.Context, req CompleteRequest) (C
 		return CompleteResponse{}, fmt.Errorf("complete request model is required")
 	}
 
-	payload := chatCompletionPayload{
-		Model:    model,
-		Messages: openAIMessages(messages),
-	}
-	if req.Temperature != nil {
-		payload.Temperature = req.Temperature
-	}
-	if req.MaxTokens > 0 {
-		payload.MaxTokens = req.MaxTokens
-	}
-	if req.JSONMode {
-		payload.ResponseFormat = map[string]string{"type": "json_object"}
-	}
+	payload := c.chatCompletionPayload(model, messages, req)
 
 	var body chatCompletionResponse
-	raw, err := c.doJSON(ctx, http.MethodPost, "/v1/chat/completions", payload, &body, req.MaxRetries, req.Timeout)
+	raw, err := c.doJSON(ctx, http.MethodPost, chatCompletionsPathForBaseURL(c.baseURL), payload, &body, req.MaxRetries, req.Timeout)
 	if err != nil {
 		return CompleteResponse{}, err
 	}
@@ -102,6 +88,31 @@ func (c *OpenAICompatible) Complete(ctx context.Context, req CompleteRequest) (C
 		Usage: usage,
 		Raw:   raw,
 	}, nil
+}
+
+func (c *OpenAICompatible) chatCompletionPayload(model string, messages []Message, req CompleteRequest) chatCompletionPayload {
+	payload := chatCompletionPayload{
+		Model:    model,
+		Messages: openAIMessages(messages),
+	}
+	mode := chatCompletionParameterModeForBaseURL(c.baseURL)
+	if req.Temperature != nil && mode == chatCompletionLocalParameters {
+		payload.Temperature = req.Temperature
+	}
+	if req.MaxTokens > 0 {
+		if mode == chatCompletionOpenAIParameters {
+			payload.MaxCompletionTokens = req.MaxTokens
+		} else {
+			payload.MaxTokens = req.MaxTokens
+		}
+	}
+	if req.JSONMode {
+		payload.ResponseFormat = map[string]string{"type": "json_object"}
+	}
+	if shouldDisableDeepSeekThinking(c.baseURL, model) {
+		payload.Thinking = &deepSeekThinking{Type: "disabled"}
+	}
+	return payload
 }
 
 func (c *OpenAICompatible) CompleteStructured(ctx context.Context, req StructuredRequest) (StructuredResponse, error) {
@@ -159,6 +170,9 @@ func (c *OpenAICompatible) CompleteStructured(ctx context.Context, req Structure
 }
 
 func (c *OpenAICompatible) Embed(ctx context.Context, req EmbedRequest) (EmbedResponse, error) {
+	if chatCompletionAPIProfileForBaseURL(c.baseURL) == chatCompletionDeepSeekAPI {
+		return EmbedResponse{}, fmt.Errorf("DeepSeek API does not provide an OpenAI-compatible embeddings endpoint")
+	}
 	if strings.TrimSpace(req.Text) == "" {
 		return EmbedResponse{}, fmt.Errorf("embed request text is required")
 	}
@@ -193,7 +207,7 @@ func (c *OpenAICompatible) Embed(ctx context.Context, req EmbedRequest) (EmbedRe
 }
 
 func (c *OpenAICompatible) ListModels(ctx context.Context) (ModelList, error) {
-	req, err := c.newRequest(ctx, http.MethodGet, "/v1/models", nil)
+	req, err := c.newRequest(ctx, http.MethodGet, modelsPathForBaseURL(c.baseURL), nil)
 	if err != nil {
 		return ModelList{}, err
 	}
@@ -331,17 +345,86 @@ func prependStructuredInstruction(messages []Message, schemaName string, schema 
 	return append([]Message{{Role: RoleSystem, Content: instruction}}, messages...)
 }
 
+type chatCompletionParameterMode int
+
+const (
+	chatCompletionLocalParameters chatCompletionParameterMode = iota
+	chatCompletionOpenAIParameters
+)
+
+type chatCompletionAPIProfile int
+
+const (
+	chatCompletionLocalAPI chatCompletionAPIProfile = iota
+	chatCompletionOpenAIAPI
+	chatCompletionDeepSeekAPI
+)
+
+func chatCompletionParameterModeForBaseURL(raw string) chatCompletionParameterMode {
+	if chatCompletionAPIProfileForBaseURL(raw) == chatCompletionOpenAIAPI {
+		return chatCompletionOpenAIParameters
+	}
+	return chatCompletionLocalParameters
+}
+
+func chatCompletionAPIProfileForBaseURL(raw string) chatCompletionAPIProfile {
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return chatCompletionLocalAPI
+	}
+	host := strings.ToLower(parsed.Hostname())
+	if host == "api.deepseek.com" {
+		return chatCompletionDeepSeekAPI
+	}
+	if strings.Contains(host, "openai") {
+		return chatCompletionOpenAIAPI
+	}
+	return chatCompletionLocalAPI
+}
+
+func chatCompletionsPathForBaseURL(raw string) string {
+	if chatCompletionAPIProfileForBaseURL(raw) == chatCompletionDeepSeekAPI {
+		return "/chat/completions"
+	}
+	return "/v1/chat/completions"
+}
+
+func modelsPathForBaseURL(raw string) string {
+	if chatCompletionAPIProfileForBaseURL(raw) == chatCompletionDeepSeekAPI {
+		return "/models"
+	}
+	return "/v1/models"
+}
+
+func shouldDisableDeepSeekThinking(baseURL string, model string) bool {
+	if chatCompletionAPIProfileForBaseURL(baseURL) != chatCompletionDeepSeekAPI {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(model)) {
+	case "deepseek-v4-flash", "deepseek-v4-pro":
+		return true
+	default:
+		return false
+	}
+}
+
 type chatCompletionPayload struct {
-	Model          string          `json:"model"`
-	Messages       []openAIMessage `json:"messages"`
-	Temperature    *float64        `json:"temperature,omitempty"`
-	MaxTokens      int             `json:"max_tokens,omitempty"`
-	ResponseFormat any             `json:"response_format,omitempty"`
+	Model               string            `json:"model"`
+	Messages            []openAIMessage   `json:"messages"`
+	Temperature         *float64          `json:"temperature,omitempty"`
+	MaxTokens           int               `json:"max_tokens,omitempty"`
+	MaxCompletionTokens int               `json:"max_completion_tokens,omitempty"`
+	ResponseFormat      any               `json:"response_format,omitempty"`
+	Thinking            *deepSeekThinking `json:"thinking,omitempty"`
 }
 
 type openAIMessage struct {
 	Role    string `json:"role"`
 	Content string `json:"content"`
+}
+
+type deepSeekThinking struct {
+	Type string `json:"type"`
 }
 
 type chatCompletionResponse struct {

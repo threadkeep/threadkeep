@@ -30,12 +30,13 @@ type CreateLink struct {
 }
 
 type ActiveSessionView struct {
-	ID         int64
-	Label      string
-	Status     string
-	BadgeText  string
-	BadgeClass string
-	URL        string
+	ID           int64
+	Label        string
+	Status       string
+	BadgeText    string
+	BadgeClass   string
+	IsProcessing bool
+	URL          string
 }
 
 func (d PageData) HomePath() string {
@@ -71,6 +72,10 @@ func (d PageData) EntityEditPath(id int64) string {
 
 func (d PageData) EntityNotesPath(id int64) string {
 	return "/entities/" + strconv.FormatInt(id, 10) + "/notes"
+}
+
+func (d PageData) EntityReviewPath(id int64) string {
+	return "/entities/" + strconv.FormatInt(id, 10) + "/review"
 }
 
 func (d PageData) EntityActionPath(id int64, action string) string {
@@ -246,21 +251,30 @@ type ActivityItem struct {
 
 type EntityDetailPageData struct {
 	PageData
-	Campaign          storage.Campaign
+	Campaign        storage.Campaign
+	Entity          storage.Entity
+	Type            string
+	TypeName        string
+	Fields          []FieldView
+	Relationships   RelationshipSectionView
+	Sections        []SectionView
+	BacklinkGroups  []BacklinkGroup
+	ImageURL        string
+	Archived        bool
+	Session         SessionDetailView
+	Actions         EntityActionsView
+	ReviewNotice    *SessionReviewNotice
+	IsActiveSession bool
+	ShowBacklinks   bool
+}
+
+type EntityActionsView struct {
+	Show              bool
 	Entity            storage.Entity
-	Type              string
-	TypeName          string
-	Fields            []FieldView
-	Sections          []SectionView
-	BacklinkGroups    []BacklinkGroup
-	ImageURL          string
-	Archived          bool
 	Session           SessionDetailView
-	IsActiveSession   bool
+	Archived          bool
 	CanEdit           bool
 	CanArchiveRestore bool
-	ShowActions       bool
-	ShowBacklinks     bool
 }
 
 type SessionNotesPageData struct {
@@ -268,32 +282,181 @@ type SessionNotesPageData struct {
 	Campaign storage.Campaign
 	Entity   storage.Entity
 	Session  SessionDetailView
+	Actions  EntityActionsView
+	Error    string
+}
+
+type SessionReviewPageData struct {
+	PageData
+	Campaign                storage.Campaign
+	Entity                  storage.Entity
+	Session                 SessionDetailView
+	Actions                 EntityActionsView
+	Error                   string
+	StartAction             string
+	StartLabel              string
+	CanStart                bool
+	AutoRefresh             bool
+	LatestMentionExtraction *MentionExtractionView
+}
+
+type MentionExtractionView struct {
+	RunID                  int64
+	CreatedAt              string
+	Status                 string
+	StatusLabel            string
+	StageLabel             string
+	Model                  string
+	Usage                  string
+	ErrorMessage           string
+	IsRunning              bool
+	CanApply               bool
+	ApplyAction            string
+	CompleteAction         string
+	PendingReviewItemCount int
+	Recap                  *SessionRecapView
+	Proposals              *DiffProposalView
+	Continuity             *ContinuityCheckView
+}
+
+func pendingReviewItemLabel(count int) string {
+	if count == 1 {
+		return "1 pending item"
+	}
+	return fmt.Sprintf("%d pending items", count)
+}
+
+type SessionRecapView struct {
+	Summary       string
+	PlayerRecap   string
+	State         string
+	StateLabel    string
+	StateClass    string
+	IsPending     bool
+	IsApplied     bool
+	IsDiscarded   bool
+	ApplyAction   string
+	DiscardAction string
+	UndoAction    string
+}
+
+type DiffProposalView struct {
+	SummaryLabel string
+	Proposals    []DiffProposalCardView
+	Skipped      []SkippedDiffTargetView
+}
+
+type DiffProposalCardView struct {
+	ID            string
+	Kind          string
+	KindLabel     string
+	KindClass     string
+	CardClass     string
+	State         string
+	StateLabel    string
+	StateClass    string
+	IsPending     bool
+	IsApplied     bool
+	IsDiscarded   bool
+	ApplyAction   string
+	DiscardAction string
+	UndoAction    string
+	EntityID      int64
+	EntityType    string
+	EntityName    string
+	Summary       string
+	Warnings      []ContinuityWarningView
+	Changes       []DiffProposalChangeView
+}
+
+type DiffProposalChangeView struct {
+	Section   string
+	Operation string
+	Field     string
+	Label     string
+	Before    string
+	After     string
+	Rationale string
+	InputName string
+	EditLabel string
+	Rows      int
+}
+
+type SkippedDiffTargetView struct {
+	Text   string
+	Reason string
+}
+
+type ContinuityCheckView struct {
+	SummaryLabel string
+	Items        []ContinuityWarningView
+}
+
+type ContinuityWarningView struct {
+	ID               string
+	Severity         string
+	SeverityLabel    string
+	SeverityClass    string
+	Type             string
+	Message          string
+	RelatedEntities  string
+	RelatedProposals string
 }
 
 type SessionDetailView struct {
-	IsSession    bool
-	IsActive     bool
-	IsDraft      bool
-	IsCompleted  bool
-	IsArchived   bool
-	Label        string
-	BadgeText    string
-	BadgeClass   string
-	RawNotes     string
-	RawNotesHTML string
-	RawNotesRows int
-	HasRawNotes  bool
-	CanSetActive bool
-	CanComplete  bool
-	CanArchive   bool
-	CanRestore   bool
-	ShowStatus   bool
+	IsSession      bool
+	IsActive       bool
+	IsDraft        bool
+	IsProcessing   bool
+	IsReviewFailed bool
+	IsReview       bool
+	IsCompleted    bool
+	IsArchived     bool
+	Label          string
+	BadgeText      string
+	BadgeClass     string
+	RawNotes       string
+	RawNotesHTML   string
+	RawNotesRows   int
+	HasRawNotes    bool
+	CanEditNotes   bool
+	CanStartReview bool
+	CanOpenReview  bool
+	CanSetActive   bool
+	CanComplete    bool
+	CanArchive     bool
+	CanRestore     bool
+	ShowStatus     bool
+}
+
+type SessionReviewNotice struct {
+	Title      string
+	Message    string
+	Detail     string
+	Class      string
+	ReviewURL  string
+	NotesURL   string
+	RetryLabel string
 }
 
 type FieldView struct {
 	Label string
 	Value string
 	HTML  string
+}
+
+type RelationshipSectionView struct {
+	Show bool
+	Rows []RelationshipView
+}
+
+type RelationshipView struct {
+	OtherID           int64
+	OtherURL          string
+	OtherName         string
+	RelationshipLabel string
+	RelationshipMeta  string
+	ConfidenceLabel   string
 }
 
 type SectionView struct {
@@ -316,22 +479,24 @@ type BacklinkGroup struct {
 
 type EntityFormPageData struct {
 	PageData
-	Campaign    storage.Campaign
-	Action      string
-	SubmitLabel string
-	CancelURL   string
-	CancelLabel string
-	Entity      storage.Entity
-	Type        storage.EntityType
-	TypeID      string
-	TypeName    string
-	Name        string
-	Fields      []FormField
-	Sections    []FormSection
-	ImageURL    string
-	Error       string
-	IsNew       bool
-	IsSession   bool
+	Campaign      storage.Campaign
+	Action        string
+	SubmitLabel   string
+	CancelURL     string
+	CancelLabel   string
+	Entity        storage.Entity
+	Type          storage.EntityType
+	TypeID        string
+	TypeName      string
+	Name          string
+	Fields        []FormField
+	Relationships RelationshipFormData
+	Sections      []FormSection
+	ImageURL      string
+	Actions       EntityActionsView
+	Error         string
+	IsNew         bool
+	IsSession     bool
 }
 
 type FormField struct {
@@ -349,8 +514,11 @@ type FormField struct {
 }
 
 type FormOption struct {
-	Value string
-	Label string
+	Value            string
+	Label            string
+	EntityType       string
+	RelationshipFrom string
+	RelationshipTo   string
 }
 
 type FormSection struct {
@@ -362,6 +530,46 @@ type FormSection struct {
 	Required    bool
 	Rows        int
 	Visibility  VisibilityControl
+}
+
+type RelationshipFormData struct {
+	Show              bool
+	ShowVisibility    bool
+	CurrentType       string
+	Rows              []RelationshipFormRow
+	TypeOptions       []FormOption
+	EntityOptions     []FormOption
+	DirectionOptions  []FormOption
+	ConfidenceOptions []FormOption
+	VisibilityOptions []FormOption
+	Count             int
+	ExistingCount     int
+}
+
+type RelationshipFormRow struct {
+	Index             int
+	ID                int64
+	Direction         string
+	Type              string
+	OtherID           int64
+	ThisLabel         string
+	OtherLabel        string
+	Confidence        string
+	Visibility        string
+	TypeOptions       []FormOption
+	EntityOptions     []FormOption
+	ConfidenceOptions []FormOption
+	VisibilityOptions []FormOption
+	IsExisting        bool
+	IDName            string
+	DirectionName     string
+	TypeName          string
+	OtherName         string
+	ThisLabelName     string
+	OtherLabelName    string
+	ConfidenceName    string
+	VisibilityName    string
+	RemoveName        string
 }
 
 type VisibilityControl struct {
@@ -499,7 +707,7 @@ func (a *App) sectionViews(def schemapkg.EntityType, entity storage.Entity, allE
 		text := sectionText(content.Sections[id])
 		views = append(views, SectionView{
 			ID:    id,
-			Label: displayLabel(id),
+			Label: sectionDisplayLabel(id),
 			HTML:  renderMarkdown(text, linkIndex),
 			Empty: strings.TrimSpace(text) == "",
 		})
@@ -518,7 +726,7 @@ func (a *App) sectionViews(def schemapkg.EntityType, entity storage.Entity, allE
 		text := sectionText(content.Sections[id])
 		views = append(views, SectionView{
 			ID:    id,
-			Label: displayLabel(id),
+			Label: sectionDisplayLabel(id),
 			HTML:  renderMarkdown(text, linkIndex),
 			Empty: strings.TrimSpace(text) == "",
 		})
@@ -533,32 +741,54 @@ func (a *App) sessionDetailView(entity storage.Entity, campaign storage.Campaign
 	content := parseEntityContent(entity.Content)
 	rawNotes := strings.TrimSpace(sectionText(content.Sections["raw_notes"]))
 	isArchived := entity.ArchivedAt != nil
-	status := strings.ToLower(statusString(entity.Status))
-	if status == "" {
-		status = storage.SessionStatusDraft
-	}
+	status := normalizedSessionStatus(entity.Status)
 	isDraft := status == storage.SessionStatusDraft
+	isProcessing := status == storage.SessionStatusProcessing
+	isReviewFailed := status == storage.SessionStatusReviewFailed
+	isReview := status == storage.SessionStatusReview
 	isCompleted := status == storage.SessionStatusCompleted
 	label := sessionShortLabel(entity, content)
 	stateLabel, badgeClass := sessionStateBadge(entity.Status, isArchived)
 	return SessionDetailView{
-		IsSession:    true,
-		IsActive:     campaign.ActiveSessionID == entity.ID,
-		IsDraft:      isDraft,
-		IsCompleted:  isCompleted,
-		IsArchived:   isArchived,
-		Label:        label,
-		BadgeText:    stateLabel,
-		BadgeClass:   badgeClass,
-		RawNotes:     rawNotes,
-		RawNotesHTML: renderMarkdown(rawNotes, newLinkIndex(allEntities)),
-		RawNotesRows: sessionNotesRows(rawNotes),
-		HasRawNotes:  rawNotes != "",
-		CanSetActive: !isArchived && campaign.ActiveSessionID != entity.ID,
-		CanComplete:  !isArchived && !isCompleted,
-		CanArchive:   !isArchived && isCompleted && campaign.ActiveSessionID != entity.ID,
-		CanRestore:   isArchived,
-		ShowStatus:   a.statusVisibleForPage(entity, page),
+		IsSession:      true,
+		IsActive:       campaign.ActiveSessionID == entity.ID,
+		IsDraft:        isDraft,
+		IsProcessing:   isProcessing,
+		IsReviewFailed: isReviewFailed,
+		IsReview:       isReview,
+		IsCompleted:    isCompleted,
+		IsArchived:     isArchived,
+		Label:          label,
+		BadgeText:      stateLabel,
+		BadgeClass:     badgeClass,
+		RawNotes:       rawNotes,
+		RawNotesHTML:   renderMarkdown(rawNotes, newLinkIndex(allEntities)),
+		RawNotesRows:   sessionNotesRows(rawNotes),
+		HasRawNotes:    rawNotes != "",
+		CanEditNotes:   !isArchived && sessionStatusAllowsNotesEdit(status),
+		CanStartReview: !isArchived && sessionStatusAllowsReviewStart(status),
+		CanOpenReview:  !isArchived && sessionStatusAllowsReviewOpen(status),
+		CanSetActive:   !isArchived && campaign.ActiveSessionID != entity.ID,
+		CanComplete:    !isArchived && !isCompleted,
+		CanArchive:     !isArchived && isCompleted && campaign.ActiveSessionID != entity.ID,
+		CanRestore:     isArchived,
+		ShowStatus:     a.statusVisibleForPage(entity, page),
+	}
+}
+
+func (a *App) entityActionsView(entity storage.Entity, campaign storage.Campaign, allEntities []storage.Entity, page PageData) EntityActionsView {
+	if entity.ID == 0 || page.PublicView {
+		return EntityActionsView{}
+	}
+	session := a.sessionDetailView(entity, campaign, allEntities, page)
+	isActiveSession := session.IsSession && session.IsActive
+	return EntityActionsView{
+		Show:              true,
+		Entity:            entity,
+		Session:           session,
+		Archived:          entity.ArchivedAt != nil,
+		CanEdit:           true,
+		CanArchiveRestore: !isActiveSession,
 	}
 }
 
@@ -571,10 +801,7 @@ func (a *App) statusVisibleForPage(entity storage.Entity, page PageData) bool {
 }
 
 func sessionStateBadge(status *string, archived bool) (string, string) {
-	state := strings.ToLower(statusString(status))
-	if state == "" {
-		state = storage.SessionStatusDraft
-	}
+	state := normalizedSessionStatus(status)
 	label := displayLabel(state)
 	class := "session-state-badge session-state-" + state
 	if archived {
@@ -582,6 +809,36 @@ func sessionStateBadge(status *string, archived bool) (string, string) {
 		class = "session-state-badge session-state-archived"
 	}
 	return label, class
+}
+
+func normalizedSessionStatus(status *string) string {
+	state := strings.ToLower(strings.TrimSpace(statusString(status)))
+	if state == "" {
+		return storage.SessionStatusDraft
+	}
+	return state
+}
+
+func sessionStatusAllowsNotesEdit(status string) bool {
+	switch strings.ToLower(strings.TrimSpace(status)) {
+	case "", storage.SessionStatusDraft, storage.SessionStatusReviewFailed, storage.SessionStatusReview:
+		return true
+	default:
+		return false
+	}
+}
+
+func sessionStatusAllowsReviewStart(status string) bool {
+	return sessionStatusAllowsNotesEdit(status)
+}
+
+func sessionStatusAllowsReviewOpen(status string) bool {
+	switch strings.ToLower(strings.TrimSpace(status)) {
+	case storage.SessionStatusProcessing, storage.SessionStatusReviewFailed, storage.SessionStatusReview:
+		return true
+	default:
+		return false
+	}
 }
 
 func sessionNotesRows(value string) int {
@@ -717,10 +974,10 @@ func (a *App) formSections(entityType storage.EntityType, def schemapkg.EntityTy
 		value := sectionText(content.Sections[id])
 		sections = append(sections, FormSection{
 			ID:          id,
-			Label:       displayLabel(id),
+			Label:       sectionDisplayLabel(id),
 			FieldName:   "section_" + id,
 			Value:       value,
-			Placeholder: sectionPlaceholder(displayLabel(id)),
+			Placeholder: sectionPlaceholder(sectionDisplayLabel(id)),
 			Required:    required[id],
 			Rows:        textareaRows(value),
 			Visibility:  a.sectionVisibilityControl(entityType, id, content.VisibilityOverrides),
@@ -842,7 +1099,7 @@ func sectionPlaceholder(label string) string {
 	}
 	label = strings.Join(words, " ")
 	switch strings.ToLower(label) {
-	case "affected entities", "dm notes", "key events", "knowledge state", "participants", "player recap", "relationships", "session history", "summary", "voice notes":
+	case "affected entities", "dm notes", "key events", "knowledge state", "participants", "player recap", "relationship notes", "relationships", "session history", "summary", "voice notes":
 		return "Add " + label + "..."
 	default:
 		return "Add " + label + " details..."
@@ -954,11 +1211,425 @@ func (a *App) fieldViews(def schemapkg.EntityType, entity storage.Entity, allEnt
 
 func (a *App) detailFields(def schemapkg.EntityType, entityType storage.EntityType) []schemapkg.StructuredField {
 	fields := make([]schemapkg.StructuredField, 0, len(def.StructuredFields)+1)
-	if _, ok := a.schema.StatusVocabularyForEntity(string(entityType)); ok && !hasStructuredField(def, "status") {
+	if _, ok := a.schema.StatusValuesForEntity(string(entityType)); ok && !hasStructuredField(def, "status") {
 		fields = append(fields, schemapkg.StructuredField{Name: "status", Type: "status"})
 	}
 	fields = append(fields, def.StructuredFields...)
 	return fields
+}
+
+func (a *App) relationshipSectionView(entity storage.Entity, relationships []storage.Relationship, allEntities []storage.Entity, page PageData) RelationshipSectionView {
+	byID := make(map[int64]storage.Entity, len(allEntities))
+	for _, candidate := range allEntities {
+		byID[candidate.ID] = candidate
+	}
+	rows := make([]RelationshipView, 0, len(relationships))
+	for _, relationship := range relationships {
+		if page.PublicView && relationship.Visibility != storage.VisibilityPublic {
+			continue
+		}
+		otherID := relationshipOtherID(entity.ID, relationship)
+		if otherID == 0 {
+			continue
+		}
+		other, ok := byID[otherID]
+		if !ok {
+			continue
+		}
+		rule, _ := a.relationshipType(relationship.Type)
+		relationshipLabel, relationshipMeta := relationshipDisplayForEntity(entity.ID, relationship, rule)
+		rows = append(rows, RelationshipView{
+			OtherID:           other.ID,
+			OtherURL:          page.EntityPath(other.ID),
+			OtherName:         other.Name,
+			RelationshipLabel: relationshipLabel,
+			RelationshipMeta:  relationshipMeta,
+			ConfidenceLabel:   displayLabel(string(relationship.Confidence)),
+		})
+	}
+	sort.SliceStable(rows, func(i, j int) bool {
+		leftLabel := strings.ToLower(rows[i].RelationshipLabel)
+		rightLabel := strings.ToLower(rows[j].RelationshipLabel)
+		if leftLabel != rightLabel {
+			return leftLabel < rightLabel
+		}
+		leftMeta := strings.ToLower(rows[i].RelationshipMeta)
+		rightMeta := strings.ToLower(rows[j].RelationshipMeta)
+		if leftMeta != rightMeta {
+			return leftMeta < rightMeta
+		}
+		return rows[i].OtherName < rows[j].OtherName
+	})
+	show := len(rows) > 0 || (!page.PublicView && a.relationshipTypeParticipates(entity.Type))
+	return RelationshipSectionView{
+		Show: show,
+		Rows: rows,
+	}
+}
+
+func relationshipOtherEntities(entityID int64, relationships []storage.Relationship, allEntities []storage.Entity) []storage.Entity {
+	byID := make(map[int64]storage.Entity, len(allEntities))
+	for _, entity := range allEntities {
+		byID[entity.ID] = entity
+	}
+	out := make(map[int64]storage.Entity)
+	for _, relationship := range relationships {
+		otherID := relationshipOtherID(entityID, relationship)
+		if otherID == 0 {
+			continue
+		}
+		if entity, ok := byID[otherID]; ok {
+			out[entity.ID] = entity
+		}
+	}
+	return sortedPreviewEntities(out)
+}
+
+func relationshipOtherID(entityID int64, relationship storage.Relationship) int64 {
+	switch entityID {
+	case relationship.FromID:
+		return relationship.ToID
+	case relationship.ToID:
+		return relationship.FromID
+	default:
+		return 0
+	}
+}
+
+func relationshipTypeLabel(value string) string {
+	return displayLabel(strings.TrimSpace(value))
+}
+
+func relationshipDirectionLabel(entityID int64, relationship storage.Relationship, rule schemapkg.RelationshipType) string {
+	if rule.Symmetric {
+		return "Mutual"
+	}
+	if relationship.FromID == entityID {
+		return "Outgoing"
+	}
+	return "Incoming"
+}
+
+func relationshipDisplayForEntity(entityID int64, relationship storage.Relationship, rule schemapkg.RelationshipType) (string, string) {
+	if label := relationshipQualifierForEntity(entityID, relationship); label != "" {
+		return label, ""
+	}
+	return relationshipTypeLabel(relationship.Type), relationshipDirectionLabel(entityID, relationship, rule)
+}
+
+func relationshipQualifierForEntity(entityID int64, relationship storage.Relationship) string {
+	values := relationshipQualifierValues(relationship.Qualifier)
+	if relationship.FromID == entityID {
+		if label := strings.TrimSpace(values["to_label"]); label != "" {
+			return label
+		}
+	} else if relationship.ToID == entityID {
+		if label := strings.TrimSpace(values["from_label"]); label != "" {
+			return label
+		}
+	}
+	return strings.TrimSpace(values["label"])
+}
+
+func relationshipQualifierValues(raw json.RawMessage) map[string]string {
+	out := map[string]string{}
+	if len(raw) == 0 {
+		return out
+	}
+	var values map[string]any
+	if err := json.Unmarshal(raw, &values); err != nil {
+		return out
+	}
+	for key, value := range values {
+		switch typed := value.(type) {
+		case string:
+			out[key] = typed
+		case nil:
+		default:
+			out[key] = fmt.Sprint(typed)
+		}
+	}
+	return out
+}
+
+func (a *App) relationshipFormData(entity storage.Entity, relationships []storage.Relationship, allEntities []storage.Entity) RelationshipFormData {
+	if len(relationships) == 0 && !a.relationshipTypeParticipates(entity.Type) {
+		return RelationshipFormData{}
+	}
+	typeOptions := a.relationshipTypeOptionsFor(entity.Type)
+	if len(typeOptions) == 0 && len(relationships) == 0 {
+		return RelationshipFormData{}
+	}
+	entityOptions := relationshipEntityOptions(entity.ID, allEntities)
+	confidenceOptions := a.confidenceOptions()
+	visibilityOptions := visibilityOptions()
+	showVisibility := entityFormVisibility(entity) == storage.VisibilityPublic
+	rows := make([]RelationshipFormRow, 0, len(relationships)+1)
+	for _, relationship := range relationships {
+		if relationshipOtherID(entity.ID, relationship) == 0 {
+			continue
+		}
+		rows = append(rows, a.relationshipFormRow(entity, relationship, allEntities, len(rows), true))
+	}
+	existingCount := len(rows)
+	rows = append(rows, RelationshipFormRow{
+		Index:             len(rows),
+		Direction:         "out",
+		Confidence:        string(storage.ConfidenceEstablished),
+		Visibility:        string(storage.VisibilityDMOnly),
+		TypeOptions:       typeOptions,
+		EntityOptions:     entityOptions,
+		ConfidenceOptions: confidenceOptions,
+		VisibilityOptions: visibilityOptions,
+		IsExisting:        false,
+		IDName:            relationshipFormFieldName(len(rows), "id"),
+		DirectionName:     relationshipFormFieldName(len(rows), "direction"),
+		TypeName:          relationshipFormFieldName(len(rows), "type"),
+		OtherName:         relationshipFormFieldName(len(rows), "other_id"),
+		ThisLabelName:     relationshipFormFieldName(len(rows), "this_label"),
+		OtherLabelName:    relationshipFormFieldName(len(rows), "other_label"),
+		ConfidenceName:    relationshipFormFieldName(len(rows), "confidence"),
+		VisibilityName:    relationshipFormFieldName(len(rows), "visibility"),
+		RemoveName:        relationshipFormFieldName(len(rows), "remove"),
+	})
+	return RelationshipFormData{
+		Show:              true,
+		ShowVisibility:    showVisibility,
+		CurrentType:       string(entity.Type),
+		Rows:              rows,
+		TypeOptions:       typeOptions,
+		EntityOptions:     entityOptions,
+		DirectionOptions:  relationshipDirectionOptions(),
+		ConfidenceOptions: confidenceOptions,
+		VisibilityOptions: visibilityOptions,
+		Count:             len(rows),
+		ExistingCount:     existingCount,
+	}
+}
+
+func entityFormVisibility(entity storage.Entity) storage.Visibility {
+	value := structuredValue(parseEntityContent(entity.Content), "visibility")
+	if strings.TrimSpace(value) != "" {
+		return visibilityValue(value)
+	}
+	return defaultEntityVisibility(entity.Type)
+}
+
+func (a *App) relationshipFormRow(entity storage.Entity, relationship storage.Relationship, allEntities []storage.Entity, index int, existing bool) RelationshipFormRow {
+	currentID := entity.ID
+	direction := "out"
+	if relationship.ToID == currentID {
+		direction = "in"
+	}
+	otherID := relationshipOtherID(currentID, relationship)
+	thisLabel, otherLabel := relationshipPageLabels(currentID, relationship)
+	return RelationshipFormRow{
+		Index:             index,
+		ID:                relationship.ID,
+		Direction:         direction,
+		Type:              relationship.Type,
+		OtherID:           otherID,
+		ThisLabel:         thisLabel,
+		OtherLabel:        otherLabel,
+		Confidence:        string(relationship.Confidence),
+		Visibility:        string(relationship.Visibility),
+		TypeOptions:       ensureFormOption(a.relationshipTypeOptionsFor(entity.Type), relationship.Type, relationshipTypeLabel(relationship.Type)),
+		EntityOptions:     relationshipEntityOptionsWithSelected(currentID, allEntities, otherID),
+		ConfidenceOptions: ensureFormOption(a.confidenceOptions(), string(relationship.Confidence), displayLabel(string(relationship.Confidence))),
+		VisibilityOptions: ensureFormOption(visibilityOptions(), string(relationship.Visibility), displayLabel(string(relationship.Visibility))),
+		IsExisting:        existing,
+		IDName:            relationshipFormFieldName(index, "id"),
+		DirectionName:     relationshipFormFieldName(index, "direction"),
+		TypeName:          relationshipFormFieldName(index, "type"),
+		OtherName:         relationshipFormFieldName(index, "other_id"),
+		ThisLabelName:     relationshipFormFieldName(index, "this_label"),
+		OtherLabelName:    relationshipFormFieldName(index, "other_label"),
+		ConfidenceName:    relationshipFormFieldName(index, "confidence"),
+		VisibilityName:    relationshipFormFieldName(index, "visibility"),
+		RemoveName:        relationshipFormFieldName(index, "remove"),
+	}
+}
+
+func relationshipPageLabels(currentID int64, relationship storage.Relationship) (string, string) {
+	values := relationshipQualifierValues(relationship.Qualifier)
+	if relationship.FromID == currentID {
+		return strings.TrimSpace(values["to_label"]), strings.TrimSpace(values["from_label"])
+	}
+	return strings.TrimSpace(values["from_label"]), strings.TrimSpace(values["to_label"])
+}
+
+func relationshipFormFieldName(index int, field string) string {
+	return fmt.Sprintf("relationship_%d_%s", index, field)
+}
+
+func (a *App) relationshipTypeOptionsFor(entityType storage.EntityType) []FormOption {
+	options := make([]FormOption, 0, len(a.schema.RelationshipTypes)+1)
+	options = append(options, FormOption{Value: "", Label: "Choose type"})
+	for _, relationship := range a.schema.RelationshipTypes {
+		if relationship.From != string(entityType) && relationship.From != "any" && !relationshipTargetAllowed(relationship.To, entityType) {
+			continue
+		}
+		options = append(options, relationshipTypeFormOption(relationship))
+	}
+	return options
+}
+
+func relationshipTypeFormOption(relationship schemapkg.RelationshipType) FormOption {
+	return FormOption{
+		Value:            relationship.Name,
+		Label:            relationshipTypeLabel(relationship.Name),
+		RelationshipFrom: strings.TrimSpace(relationship.From),
+		RelationshipTo:   relationshipTypeTargetValue(relationship.To),
+	}
+}
+
+func relationshipTypeTargetValue(targets schemapkg.StringList) string {
+	values := make([]string, 0, len(targets))
+	for _, target := range targets {
+		target = strings.TrimSpace(target)
+		if target != "" {
+			values = append(values, target)
+		}
+	}
+	return strings.Join(values, "|")
+}
+
+func relationshipEntityOptions(currentID int64, allEntities []storage.Entity) []FormOption {
+	return relationshipEntityOptionsWithSelected(currentID, allEntities, 0)
+}
+
+func relationshipEntityOptionsWithSelected(currentID int64, allEntities []storage.Entity, selectedID int64) []FormOption {
+	options := []FormOption{{Value: "", Label: "Choose entity"}}
+	foundSelected := selectedID == 0
+	for _, entity := range allEntities {
+		if entity.ID == currentID {
+			continue
+		}
+		if entity.ID == selectedID {
+			foundSelected = true
+		} else if entity.ArchivedAt != nil || entity.Type == storage.EntityTypeSession {
+			continue
+		}
+		label := entity.Name
+		if entity.ArchivedAt != nil {
+			label += " (Archived)"
+		}
+		if entity.Type == storage.EntityTypeSession {
+			label += " (Session)"
+		}
+		options = append(options, FormOption{
+			Value:      strconv.FormatInt(entity.ID, 10),
+			Label:      label,
+			EntityType: string(entity.Type),
+		})
+	}
+	if !foundSelected {
+		options = append(options, FormOption{
+			Value: strconv.FormatInt(selectedID, 10),
+			Label: fmt.Sprintf("Unknown entity %d", selectedID),
+		})
+	}
+	return options
+}
+
+func ensureFormOption(options []FormOption, value string, label string) []FormOption {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return options
+	}
+	for _, option := range options {
+		if option.Value == value {
+			return options
+		}
+	}
+	if strings.TrimSpace(label) == "" {
+		label = displayLabel(value)
+	}
+	out := make([]FormOption, 0, len(options)+1)
+	if len(options) > 0 && options[0].Value == "" {
+		out = append(out, options[0], FormOption{Value: value, Label: label})
+		out = append(out, options[1:]...)
+		return out
+	}
+	out = append(out, FormOption{Value: value, Label: label})
+	out = append(out, options...)
+	return out
+}
+
+func relationshipDirectionOptions() []FormOption {
+	return []FormOption{
+		{Value: "out", Label: "This page -> other"},
+		{Value: "in", Label: "Other -> this page"},
+	}
+}
+
+func (a *App) confidenceOptions() []FormOption {
+	values := a.schema.ConfidenceLevels
+	if len(values) == 0 {
+		values = []string{
+			string(storage.ConfidenceEstablished),
+			string(storage.ConfidenceHypothesized),
+			string(storage.ConfidenceSuspected),
+			string(storage.ConfidenceSpeculative),
+		}
+	}
+	options := make([]FormOption, 0, len(values))
+	for _, value := range values {
+		value = strings.TrimSpace(value)
+		if value == "" {
+			continue
+		}
+		options = append(options, FormOption{Value: value, Label: displayLabel(value)})
+	}
+	return options
+}
+
+func (a *App) relationshipType(name string) (schemapkg.RelationshipType, bool) {
+	name = strings.TrimSpace(name)
+	for _, relationship := range a.schema.RelationshipTypes {
+		if relationship.Name == name {
+			return relationship, true
+		}
+	}
+	return schemapkg.RelationshipType{}, false
+}
+
+func (a *App) relationshipTypeParticipates(entityType storage.EntityType) bool {
+	for _, relationship := range a.schema.RelationshipTypes {
+		if relationship.From == string(entityType) || relationship.From == "any" {
+			return true
+		}
+		if relationshipTargetExplicitlyAllowed(relationship.To, entityType) {
+			return true
+		}
+	}
+	return false
+}
+
+func relationshipEditorRowClass(row RelationshipFormRow) string {
+	classes := []string{"relationship-editor-row"}
+	if row.IsExisting {
+		classes = append(classes, "relationship-editor-row-existing")
+	} else {
+		classes = append(classes, "relationship-editor-row-new")
+	}
+	return strings.Join(classes, " ")
+}
+
+func relationshipExistingValue(row RelationshipFormRow) string {
+	if row.IsExisting {
+		return "1"
+	}
+	return "0"
+}
+
+func relationshipTargetExplicitlyAllowed(allowed schemapkg.StringList, entityType storage.EntityType) bool {
+	for _, value := range allowed {
+		if strings.TrimSpace(value) == string(entityType) {
+			return true
+		}
+	}
+	return false
 }
 
 func boolDisplayLabel(value string) (string, bool) {
@@ -976,7 +1647,7 @@ func (a *App) indexColumnsFor(entityType storage.EntityType) []IndexColumn {
 	def := a.schema.EntityTypes[string(entityType)]
 	ids := cleanColumnIDs(def.IndexColumns)
 	if len(ids) == 0 {
-		if _, ok := a.schema.StatusVocabularyForEntity(string(entityType)); ok {
+		if _, ok := a.schema.StatusValuesForEntity(string(entityType)); ok {
 			ids = []string{"name", "status", "last_touched"}
 		} else {
 			ids = []string{"name", "last_touched"}
@@ -1593,6 +2264,13 @@ func displayLabel(id string) string {
 		parts[i] = strings.ToUpper(part[:1]) + part[1:]
 	}
 	return strings.Join(parts, " ")
+}
+
+func sectionDisplayLabel(id string) string {
+	if id == "relationships" {
+		return "Relationship Notes"
+	}
+	return displayLabel(id)
 }
 
 func statusString(status *string) string {

@@ -152,6 +152,11 @@ func (a *App) handlePublicEntityDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	backlinks = a.publicBacklinksForEntity(entity, backlinks, visibleEntities)
+	relationships, err := a.store.ListRelationships(ctx, storage.RelationshipFilter{EntityID: entity.ID})
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
 	def := a.schema.EntityTypes[string(entity.Type)]
 	page.Title = entity.Name
 	sections := a.sectionViews(def, entity, visibleEntities, page)
@@ -159,24 +164,25 @@ func (a *App) handlePublicEntityDetail(w http.ResponseWriter, r *http.Request) {
 	if session.IsSession {
 		sections = filterSessionSections(sections)
 	}
-	page.PreviewJSON = a.wikilinkPreviewJSONForEntitiesForPage(ctx, a.publicPreviewEntitiesForEntity(entity, visibleEntities), page)
+	page.PreviewJSON = a.wikilinkPreviewJSONForEntitiesForPage(ctx, mergePreviewEntities(
+		a.publicPreviewEntitiesForEntity(entity, visibleEntities),
+		relationshipOtherEntities(entity.ID, relationships, visibleEntities),
+	), page)
 	a.render(w, r, EntityDetailPage(EntityDetailPageData{
-		PageData:          page,
-		Campaign:          campaign,
-		Entity:            entity,
-		Type:              string(entity.Type),
-		TypeName:          a.entityTypeName(entity.Type),
-		Fields:            a.fieldViews(def, entity, visibleEntities, page),
-		Sections:          sections,
-		ImageURL:          page.ImageURL(a.entityImageHash(ctx, entity.ID)),
-		BacklinkGroups:    a.backlinkGroups(backlinks, page),
-		Archived:          entity.ArchivedAt != nil,
-		Session:           session,
-		IsActiveSession:   false,
-		CanEdit:           false,
-		CanArchiveRestore: false,
-		ShowActions:       false,
-		ShowBacklinks:     true,
+		PageData:        page,
+		Campaign:        campaign,
+		Entity:          entity,
+		Type:            string(entity.Type),
+		TypeName:        a.entityTypeName(entity.Type),
+		Fields:          a.fieldViews(def, entity, visibleEntities, page),
+		Relationships:   a.relationshipSectionView(entity, relationships, visibleEntities, page),
+		Sections:        sections,
+		ImageURL:        page.ImageURL(a.entityImageHash(ctx, entity.ID)),
+		BacklinkGroups:  a.backlinkGroups(backlinks, page),
+		Archived:        entity.ArchivedAt != nil,
+		Session:         session,
+		IsActiveSession: false,
+		ShowBacklinks:   true,
 	}))
 }
 

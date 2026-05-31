@@ -44,27 +44,6 @@ func (s Schema) Validate() error {
 		diagnostics = append(diagnostics, Diagnostic{Message: "at least one entity type is required"})
 	}
 
-	for vocabularyID, values := range s.StatusVocabularies {
-		if strings.TrimSpace(vocabularyID) == "" {
-			diagnostics = append(diagnostics, Diagnostic{Message: "status vocabulary id is required"})
-			continue
-		}
-		seen := make(map[string]bool, len(values))
-		for _, value := range values {
-			if strings.TrimSpace(value) == "" {
-				diagnostics = append(diagnostics, Diagnostic{Message: fmt.Sprintf("status vocabulary %q contains an empty value", vocabularyID)})
-				continue
-			}
-			if seen[value] {
-				diagnostics = append(diagnostics, Diagnostic{Message: fmt.Sprintf("status vocabulary %q contains duplicate value %q", vocabularyID, value)})
-			}
-			seen[value] = true
-		}
-		if len(values) == 0 {
-			diagnostics = append(diagnostics, Diagnostic{Message: fmt.Sprintf("status vocabulary %q must contain at least one value", vocabularyID)})
-		}
-	}
-
 	for id, def := range s.EntityTypes {
 		if strings.TrimSpace(id) == "" {
 			diagnostics = append(diagnostics, Diagnostic{Message: "entity type id is required"})
@@ -100,10 +79,16 @@ func (s Schema) Validate() error {
 				diagnostics = append(diagnostics, Diagnostic{Message: fmt.Sprintf("entity type %q section %q has invalid visibility %q", id, section, visibility)})
 			}
 		}
-		if def.StatusVocabulary != "" {
-			if _, ok := s.StatusVocabularies[def.StatusVocabulary]; !ok {
-				diagnostics = append(diagnostics, Diagnostic{Message: fmt.Sprintf("entity type %q references unknown status vocabulary %q", id, def.StatusVocabulary)})
+		seenStatuses := make(map[string]bool, len(def.StatusValues))
+		for _, value := range def.StatusValues {
+			if strings.TrimSpace(value) == "" {
+				diagnostics = append(diagnostics, Diagnostic{Message: fmt.Sprintf("entity type %q contains an empty status value", id)})
+				continue
 			}
+			if seenStatuses[value] {
+				diagnostics = append(diagnostics, Diagnostic{Message: fmt.Sprintf("entity type %q contains duplicate status value %q", id, value)})
+			}
+			seenStatuses[value] = true
 		}
 		fields := make(map[string]bool, len(def.StructuredFields))
 		for _, field := range def.StructuredFields {

@@ -61,6 +61,26 @@ func (t *SQLiteTx) SetActiveSession(ctx context.Context, sessionID int64) (Campa
 	return setActiveSessionTx(ctx, t.tx, sessionID)
 }
 
+func (t *SQLiteTx) CreateIngestRun(ctx context.Context, input IngestRunInput) (IngestRun, error) {
+	return createIngestRunTx(ctx, t.tx, input)
+}
+
+func (t *SQLiteTx) GetIngestRun(ctx context.Context, id int64) (IngestRun, error) {
+	return getIngestRunTx(ctx, t.tx, id)
+}
+
+func (t *SQLiteTx) ListIngestRuns(ctx context.Context, filter IngestRunFilter) ([]IngestRun, error) {
+	return listIngestRunsTx(ctx, t.tx, filter)
+}
+
+func (t *SQLiteTx) UpdateIngestRunStatus(ctx context.Context, id int64, input IngestRunStatusInput) (IngestRun, error) {
+	return updateIngestRunStatusTx(ctx, t.tx, id, input)
+}
+
+func (t *SQLiteTx) UpdateIngestRunResult(ctx context.Context, id int64, input IngestRunResultInput) (IngestRun, error) {
+	return updateIngestRunResultTx(ctx, t.tx, id, input)
+}
+
 func (t *SQLiteTx) CreateEntity(ctx context.Context, input EntityInput) (Entity, error) {
 	return createEntityTx(ctx, t.tx, t.schema, input)
 }

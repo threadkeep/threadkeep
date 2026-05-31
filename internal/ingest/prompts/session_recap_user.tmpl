@@ -1,0 +1,26 @@
+/no_think
+
+Draft the session log for this session.
+
+<session_metadata>
+current_session_label: {{ .SessionName }}
+</session_metadata>
+
+<session_notes>
+{{ .SessionText }}
+</session_notes>
+
+<bounded_wiki_context>
+{{ .ContextJSON }}
+</bounded_wiki_context>
+
+<draft_proposals>
+{{ .ProposalsJSON }}
+</draft_proposals>
+
+<continuity_warnings>
+{{ .ContinuityJSON }}
+</continuity_warnings>
+
+Use the notes as the source of truth. The bounded wiki context and draft
+proposals are supporting context only.

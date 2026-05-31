@@ -7,7 +7,8 @@ relationships:
   - type: serves
     to: "[[The Crown]]"
     qualifier:
-      pressure: allied_under_pressure
+      from_label: served by
+      to_label: serves under pressure
 ---
 
 # Lord Aldric Veshren
@@ -22,4 +23,4 @@ Aldric is alive, worried, and trying not to reveal how much the missing
 
 ## Session History
 
-Session 17: Met with [[Voss]] and [[Kaelin]] at Veshren Manor.
+Session 2: Met with [[Voss]] and [[Kaelin]] at Veshren Manor.

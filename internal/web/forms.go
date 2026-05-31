@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"sort"
@@ -48,13 +49,21 @@ func (a *App) parseEntityForm(r *http.Request, entityType storage.EntityType, ex
 	if existing != nil {
 		input.NameKnown = existing.NameKnown
 	}
-	if _, ok := a.schema.StatusVocabularyForEntity(string(entityType)); ok && !hasStructuredField(def, "status") {
-		raw := strings.TrimSpace(r.FormValue("field_status"))
-		if raw == "" {
-			raw = defaultStatusValue(a.schema, string(entityType))
+	if _, ok := a.schema.StatusValuesForEntity(string(entityType)); ok && !hasStructuredField(def, "status") {
+		if entityType == storage.EntityTypeSession {
+			status := storage.SessionStatusDraft
+			if existing != nil && strings.TrimSpace(statusString(existing.Status)) != "" {
+				status = statusString(existing.Status)
+			}
+			input.Status = &status
+		} else {
+			raw := strings.TrimSpace(r.FormValue("field_status"))
+			if raw == "" {
+				raw = defaultStatusValue(a.schema, string(entityType))
+			}
+			status := raw
+			input.Status = &status
 		}
-		status := raw
-		input.Status = &status
 	}
 
 	for _, field := range def.StructuredFields {
@@ -73,7 +82,7 @@ func (a *App) parseEntityForm(r *http.Request, entityType storage.EntityType, ex
 				input.Status = &status
 			}
 		case field.Name == "name_known" && field.Type == "bool":
-			input.NameKnown = r.FormValue("field_"+field.Name) == "on"
+			input.NameKnown = parseBoolFormValue(raw)
 		case field.Name == "current_location" && field.Type == "ref:location":
 			id, err := optionalEntityID(raw, field.Name)
 			if err != nil {
@@ -87,7 +96,7 @@ func (a *App) parseEntityForm(r *http.Request, entityType storage.EntityType, ex
 			}
 			input.ParentID = id
 		case field.Type == "bool":
-			input.StructuredFields[field.Name] = r.FormValue("field_"+field.Name) == "on"
+			input.StructuredFields[field.Name] = parseBoolFormValue(raw)
 		case field.Type == "visibility":
 			if raw == "" {
 				raw = string(defaultEntityVisibility(entityType))
@@ -163,12 +172,237 @@ func selectedPageVisibility(input entityFormInput, def schemapkg.EntityType) (st
 	return "", false
 }
 
+type relationshipFormInput struct {
+	ID         int64
+	FromID     int64
+	ToID       int64
+	Type       string
+	Qualifier  json.RawMessage
+	Confidence storage.Confidence
+	Visibility storage.Visibility
+	Remove     bool
+}
+
+func (a *App) parseRelationshipForm(r *http.Request, entity storage.Entity, allEntities []storage.Entity) ([]relationshipFormInput, error) {
+	rawCount := strings.TrimSpace(r.FormValue("relationship_count"))
+	if rawCount == "" {
+		return nil, nil
+	}
+	count, err := strconv.Atoi(rawCount)
+	if err != nil || count < 0 || count > 200 {
+		return nil, fmt.Errorf("relationships are invalid")
+	}
+	byID := make(map[int64]storage.Entity, len(allEntities))
+	for _, candidate := range allEntities {
+		byID[candidate.ID] = candidate
+	}
+	inputs := make([]relationshipFormInput, 0, count)
+	for index := range count {
+		parsed, err := a.parseRelationshipFormRow(r, entity, byID, index)
+		if err != nil {
+			return nil, err
+		}
+		if parsed == nil {
+			continue
+		}
+		inputs = append(inputs, *parsed)
+	}
+	return inputs, nil
+}
+
+func (a *App) parseRelationshipFormRow(r *http.Request, entity storage.Entity, entities map[int64]storage.Entity, index int) (*relationshipFormInput, error) {
+	prefix := fmt.Sprintf("relationship_%d_", index)
+	id := parseOptionalInt64(r.FormValue(prefix + "id"))
+	remove := r.FormValue(prefix+"remove") == "on"
+	relationshipType := strings.TrimSpace(r.FormValue(prefix + "type"))
+	otherID := parseOptionalInt64(r.FormValue(prefix + "other_id"))
+	direction := strings.TrimSpace(r.FormValue(prefix + "direction"))
+	thisLabel := strings.TrimSpace(r.FormValue(prefix + "this_label"))
+	otherLabel := strings.TrimSpace(r.FormValue(prefix + "other_label"))
+	confidence := storage.Confidence(strings.TrimSpace(r.FormValue(prefix + "confidence")))
+	visibility := storage.Visibility(strings.TrimSpace(r.FormValue(prefix + "visibility")))
+
+	if id == 0 && relationshipType == "" && otherID == 0 && thisLabel == "" && otherLabel == "" && !remove {
+		return nil, nil
+	}
+	if remove {
+		if id == 0 {
+			return nil, nil
+		}
+		return &relationshipFormInput{ID: id, Remove: true}, nil
+	}
+	if relationshipType == "" {
+		return nil, fmt.Errorf("relationship type is required")
+	}
+	rule, ok := a.relationshipType(relationshipType)
+	if !ok {
+		return nil, fmt.Errorf("relationship type %q is not defined", relationshipType)
+	}
+	if otherID == 0 {
+		return nil, fmt.Errorf("relationship target is required")
+	}
+	other, ok := entities[otherID]
+	if !ok || other.ArchivedAt != nil {
+		return nil, fmt.Errorf("relationship target is invalid")
+	}
+	if other.ID == entity.ID {
+		return nil, fmt.Errorf("relationship target cannot be the same page")
+	}
+	if direction != "in" {
+		direction = "out"
+	}
+	fromID := entity.ID
+	toID := other.ID
+	fromType := entity.Type
+	toType := other.Type
+	if direction == "in" {
+		fromID, toID = other.ID, entity.ID
+		fromType, toType = other.Type, entity.Type
+	}
+	if !relationshipEndpointAllowed(rule, fromType, toType) {
+		return nil, fmt.Errorf("%s cannot connect %s to %s", relationshipTypeLabel(relationshipType), a.entityTypeName(fromType), a.entityTypeName(toType))
+	}
+	if confidence == "" {
+		confidence = storage.ConfidenceEstablished
+	}
+	if !validConfidence(confidence, a.schema.ConfidenceLevels) {
+		return nil, fmt.Errorf("relationship confidence is invalid")
+	}
+	if visibility == "" {
+		visibility = storage.VisibilityDMOnly
+	}
+	if !isVisibilityValue(string(visibility)) {
+		return nil, fmt.Errorf("relationship visibility is invalid")
+	}
+	qualifier, err := relationshipQualifierFromPageLabels(direction, thisLabel, otherLabel)
+	if err != nil {
+		return nil, err
+	}
+	return &relationshipFormInput{
+		ID:         id,
+		FromID:     fromID,
+		ToID:       toID,
+		Type:       relationshipType,
+		Qualifier:  qualifier,
+		Confidence: confidence,
+		Visibility: visibility,
+	}, nil
+}
+
+func parseOptionalInt64(raw string) int64 {
+	parsed, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+	if err != nil || parsed < 0 {
+		return 0
+	}
+	return parsed
+}
+
+func relationshipEndpointAllowed(rule schemapkg.RelationshipType, fromType storage.EntityType, toType storage.EntityType) bool {
+	if rule.From != "any" && rule.From != string(fromType) {
+		return false
+	}
+	return relationshipTargetAllowed(rule.To, toType)
+}
+
+func relationshipTargetAllowed(allowed schemapkg.StringList, entityType storage.EntityType) bool {
+	for _, value := range allowed {
+		value = strings.TrimSpace(value)
+		if value == "any" {
+			return entityType != storage.EntityTypeSession
+		}
+		if value == string(entityType) {
+			return true
+		}
+	}
+	return false
+}
+
+func validConfidence(value storage.Confidence, configured []string) bool {
+	if len(configured) == 0 {
+		switch value {
+		case storage.ConfidenceEstablished, storage.ConfidenceHypothesized, storage.ConfidenceSuspected, storage.ConfidenceSpeculative:
+			return true
+		default:
+			return false
+		}
+	}
+	for _, allowed := range configured {
+		if string(value) == strings.TrimSpace(allowed) {
+			return true
+		}
+	}
+	return false
+}
+
+func relationshipQualifierFromPageLabels(direction string, thisLabel string, otherLabel string) (json.RawMessage, error) {
+	values := make(map[string]string)
+	switch direction {
+	case "in":
+		if thisLabel != "" {
+			values["from_label"] = thisLabel
+		}
+		if otherLabel != "" {
+			values["to_label"] = otherLabel
+		}
+	default:
+		if thisLabel != "" {
+			values["to_label"] = thisLabel
+		}
+		if otherLabel != "" {
+			values["from_label"] = otherLabel
+		}
+	}
+	if len(values) == 0 {
+		return nil, nil
+	}
+	data, err := json.Marshal(values)
+	if err != nil {
+		return nil, fmt.Errorf("relationship qualifier: %w", err)
+	}
+	return data, nil
+}
+
+func applyRelationshipFormInputs(ctx context.Context, tx storage.Tx, inputs []relationshipFormInput) error {
+	for _, input := range inputs {
+		if input.Remove {
+			if err := tx.DeprecateRelationship(ctx, input.ID, 0); err != nil {
+				return err
+			}
+			continue
+		}
+		if input.ID == 0 {
+			if _, err := tx.CreateRelationship(ctx, storage.RelationshipInput{
+				FromID:     input.FromID,
+				ToID:       input.ToID,
+				Type:       input.Type,
+				Qualifier:  input.Qualifier,
+				Confidence: input.Confidence,
+				Visibility: input.Visibility,
+			}); err != nil {
+				return err
+			}
+			continue
+		}
+		if _, err := tx.UpdateRelationship(ctx, input.ID, storage.RelationshipUpdateInput{
+			FromID:     input.FromID,
+			ToID:       input.ToID,
+			Type:       input.Type,
+			Qualifier:  input.Qualifier,
+			Confidence: input.Confidence,
+			Visibility: input.Visibility,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (a *App) parseVisibilityOverrides(r *http.Request, entityType storage.EntityType, def schemapkg.EntityType, existing *storage.Entity) visibilityOverrides {
 	overrides := visibilityOverrides{}
 	if existing != nil {
 		overrides = cloneVisibilityOverrides(parseEntityContent(existing.Content).VisibilityOverrides)
 	}
-	if _, ok := a.schema.StatusVocabularyForEntity(string(entityType)); ok && !hasStructuredField(def, "status") {
+	if _, ok := a.schema.StatusValuesForEntity(string(entityType)); ok && !hasStructuredField(def, "status") {
 		a.applyFieldVisibilityOverrideFromForm(r, &overrides, entityType, "status")
 	}
 	for _, field := range def.StructuredFields {
@@ -272,6 +506,12 @@ func (a *App) entityFormData(ctx context.Context, campaign storage.Campaign, ent
 		data.CancelURL = "/entities/" + strconv.FormatInt(entity.ID, 10)
 		data.CancelLabel = "Cancel"
 		data.ImageURL = displayImageURL(a.entityImageHash(ctx, entity.ID))
+		data.Actions = a.entityActionsView(*entity, campaign, allEntities, PageData{})
+		relationships, err := a.store.ListRelationships(ctx, storage.RelationshipFilter{EntityID: entity.ID})
+		if err != nil {
+			return EntityFormPageData{}, err
+		}
+		data.Relationships = a.relationshipFormData(*entity, relationships, allEntities)
 	}
 	return data, nil
 }
@@ -282,7 +522,7 @@ func (a *App) formFields(def schemapkg.EntityType, entityType storage.EntityType
 		content = parseEntityContent(entity.Content)
 	}
 	fields := make([]FormField, 0, len(def.StructuredFields))
-	if _, ok := a.schema.StatusVocabularyForEntity(string(entityType)); ok && !hasStructuredField(def, "status") {
+	if _, ok := a.schema.StatusValuesForEntity(string(entityType)); ok && !hasStructuredField(def, "status") {
 		field := schemapkg.StructuredField{Name: "status", Type: "status"}
 		fields = append(fields, a.formField(field, entityType, entity, content, allEntities))
 	}
@@ -305,6 +545,9 @@ func (a *App) formField(field schemapkg.StructuredField, entityType storage.Enti
 	}
 	if field.Name == "status" && field.Type == "status" {
 		formField.Options = statusOptions(a.schema, string(entityType))
+		if entityType == storage.EntityTypeSession {
+			formField.ReadOnly = true
+		}
 	}
 	switch {
 	case entityType == storage.EntityTypeSession && field.Name == "number":
@@ -324,6 +567,7 @@ func (a *App) formField(field schemapkg.StructuredField, entityType storage.Enti
 		if entity != nil {
 			formField.Checked = entity.NameKnown
 		}
+		formField.Value = boolFormValue(formField.Checked)
 	case field.Name == "current_location" && field.Type == "ref:location":
 		if entity != nil && entity.CurrentLocationID != nil {
 			formField.Value = strconv.FormatInt(*entity.CurrentLocationID, 10)
@@ -343,6 +587,7 @@ func (a *App) formField(field schemapkg.StructuredField, entityType storage.Enti
 		value := content.StructuredFields[field.Name]
 		if field.Type == "bool" {
 			formField.Checked, _ = value.(bool)
+			formField.Value = boolFormValue(formField.Checked)
 		} else {
 			formField.Value = formValue(value)
 		}
@@ -370,7 +615,7 @@ func fieldKind(field schemapkg.StructuredField) string {
 	case field.Type == "visibility":
 		return "select"
 	case field.Type == "bool":
-		return "checkbox"
+		return "select"
 	case field.Type == "integer":
 		return "number"
 	case field.Type == "date":
@@ -403,6 +648,8 @@ func (a *App) fieldOptions(field schemapkg.StructuredField, allEntities []storag
 		return options
 	case field.Type == "visibility":
 		return visibilityOptions()
+	case field.Type == "bool":
+		return boolOptions()
 	case strings.HasPrefix(field.Type, "ref:"):
 		allowed := refAllowedTypes(field.Type)
 		options := []FormOption{{Value: "", Label: "None"}}
@@ -426,6 +673,29 @@ func visibilityOptions() []FormOption {
 	return []FormOption{
 		{Value: string(storage.VisibilityDMOnly), Label: "DM Only"},
 		{Value: string(storage.VisibilityPublic), Label: "Public"},
+	}
+}
+
+func boolOptions() []FormOption {
+	return []FormOption{
+		{Value: "true", Label: "Yes"},
+		{Value: "false", Label: "No"},
+	}
+}
+
+func boolFormValue(value bool) string {
+	if value {
+		return "true"
+	}
+	return "false"
+}
+
+func parseBoolFormValue(value string) bool {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "1", "true", "yes", "on":
+		return true
+	default:
+		return false
 	}
 }
 
@@ -488,7 +758,7 @@ func formValue(value any) string {
 }
 
 func defaultStatusValue(effective schemapkg.Schema, entityType string) string {
-	values, ok := effective.StatusVocabularyForEntity(entityType)
+	values, ok := effective.StatusValuesForEntity(entityType)
 	if !ok || len(values) == 0 {
 		return ""
 	}
@@ -496,7 +766,7 @@ func defaultStatusValue(effective schemapkg.Schema, entityType string) string {
 }
 
 func statusOptions(effective schemapkg.Schema, entityType string) []FormOption {
-	values, ok := effective.StatusVocabularyForEntity(entityType)
+	values, ok := effective.StatusValuesForEntity(entityType)
 	if !ok {
 		return nil
 	}
@@ -635,12 +905,13 @@ func (a *App) pageData(ctx context.Context, title string) PageData {
 func activeSessionView(session storage.Entity) ActiveSessionView {
 	badgeText, badgeClass := sessionStateBadge(session.Status, session.ArchivedAt != nil)
 	return ActiveSessionView{
-		ID:         session.ID,
-		Label:      activeSessionLabel(session),
-		Status:     badgeText,
-		BadgeText:  badgeText,
-		BadgeClass: badgeClass,
-		URL:        "/entities/" + strconv.FormatInt(session.ID, 10),
+		ID:           session.ID,
+		Label:        activeSessionLabel(session),
+		Status:       badgeText,
+		BadgeText:    badgeText,
+		BadgeClass:   badgeClass,
+		IsProcessing: normalizedSessionStatus(session.Status) == storage.SessionStatusProcessing,
+		URL:          "/entities/" + strconv.FormatInt(session.ID, 10),
 	}
 }
 

@@ -1,6 +1,6 @@
 ---
 type: session
-number: 17
+number: 2
 real_date: 2026-05-05
 in_world_date: Night before the new moon
 ---

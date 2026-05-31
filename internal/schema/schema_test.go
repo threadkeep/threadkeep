@@ -50,6 +50,9 @@ func TestLoadDefaultSchema(t *testing.T) {
 	if err := effective.ValidateEntityStatus("session", strPtr("draft")); err != nil {
 		t.Fatalf("validate session status: %v", err)
 	}
+	if err := effective.ValidateEntityStatus("session", strPtr("review_failed")); err != nil {
+		t.Fatalf("validate failed review session status: %v", err)
+	}
 	if err := effective.ValidateEntityStatus("session", strPtr("recorded")); err == nil || !strings.Contains(err.Error(), "not valid") {
 		t.Fatalf("session status err = %v, want not valid", err)
 	}
@@ -72,10 +75,6 @@ func TestLoadCampaignMergesCustomizations(t *testing.T) {
 		t.Fatalf("mkdir custom schema: %v", err)
 	}
 	writeFile(t, filepath.Join(customDir, "core.yaml"), `
-status_vocabularies:
-  npc.status:
-    add_values: [politically_disgraced]
-  deity.status: [active, slumbering, dead]
 linking:
   fuzzy_match_threshold: 0.9
   ambiguity_picker: true
@@ -92,6 +91,7 @@ entity_types:
         noble_titles: public
       fields:
         noble_title: public
+    add_status_values: [politically_disgraced]
     add_fields:
       - name: noble_title
         type: string
@@ -103,7 +103,7 @@ entity_types:
       primary_section: domains
       sections: [identity, domains, worshippers, history, dm_notes]
       required_sections: [identity]
-      status_vocabulary: deity.status
+      status_values: [active, slumbering, dead]
 `)
 	writeFile(t, filepath.Join(customDir, "relationships.yaml"), `
 relationship_types:
@@ -245,7 +245,9 @@ func TestDiffReportsSchemaAdditions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load after schema: %v", err)
 	}
-	after.StatusVocabularies["npc.status"] = append(after.StatusVocabularies["npc.status"], "transformed")
+	npc := after.EntityTypes["npc"]
+	npc.StatusValues = append(npc.StatusValues, "transformed")
+	after.EntityTypes["npc"] = npc
 	after.EntityTypes["deity"] = EntityType{
 		DisplayName:      "Deity",
 		Sections:         []string{"identity"},
@@ -256,7 +258,7 @@ func TestDiffReportsSchemaAdditions(t *testing.T) {
 	if !containsDiff(changes, "entity_types.deity") {
 		t.Fatalf("diff = %#v, want entity_types.deity", changes)
 	}
-	if !containsDiff(changes, "status_vocabularies.npc.status.transformed") {
+	if !containsDiff(changes, "entity_types.npc.status_values.transformed") {
 		t.Fatalf("diff = %#v, want transformed status value", changes)
 	}
 }

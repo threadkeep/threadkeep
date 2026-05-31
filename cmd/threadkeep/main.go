@@ -73,9 +73,14 @@ func main() {
 			slog.Error("dev command failed", "err", err)
 			os.Exit(1)
 		}
+	case "eval":
+		if err := evalCommand(ctx, cfg, os.Args[2:]); err != nil {
+			slog.Error("eval command failed", "err", err)
+			os.Exit(1)
+		}
 	default:
 		fmt.Fprintf(os.Stderr, "unknown command %q\n", cmd)
-		fmt.Fprintln(os.Stderr, "usage: threadkeep [serve|migrate|llm-smoke|schema dump [campaign-root]|dev seed <path> [--campaign <id>]|dev backlinks|dev search-index|dev stop [addr-or-port]]")
+		fmt.Fprintln(os.Stderr, "usage: threadkeep [serve|migrate|llm-smoke|schema dump [campaign-root]|dev seed <path> [--campaign <id>]|dev backlinks|dev search-index|dev stop [addr-or-port]|eval ingest [--keep-db] [case-dir-or-case-yaml ...]]")
 		os.Exit(2)
 	}
 }

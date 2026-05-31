@@ -52,6 +52,7 @@ func TestSQLiteMigrate(t *testing.T) {
 		"knowledge_facts",
 		"entity_links",
 		"entity_search",
+		"ingest_runs",
 	} {
 		if !tableExists(ctx, t, store, table) {
 			t.Fatalf("expected table %q to exist", table)
@@ -251,6 +252,150 @@ func TestWithTxRollsBackBatch(t *testing.T) {
 		if record.EntityID != initialSession.ID {
 			t.Fatalf("unexpected claim provenance after rollback: %#v", record)
 		}
+	}
+}
+
+func TestIngestRunCreateAndList(t *testing.T) {
+	ctx, store := openMigratedSQLite(t)
+	initialSession := createCampaignAndInitialSession(t, ctx, store)
+
+	run, err := store.CreateIngestRun(ctx, IngestRunInput{
+		SessionID:        initialSession.ID,
+		RawInput:         "Mira met Pell at Bramwell Docks.",
+		MentionOutput:    []byte(`{"mentions":[{"text":"Mira","rough_type":"npc","context":"met Pell"}],"ignored_or_meta":[]}`),
+		ResolutionOutput: []byte(`{"mentions":[{"text":"Mira","rough_type":"npc","status":"resolved","confidence":"high","match":{"id":7,"type":"npc","name":"Mira","score":1}}]}`),
+		ContextOutput:    []byte(`{"summary":{"entity_count":1,"new_mention_count":0,"ambiguous_mention_count":0},"entities":[{"id":7,"type":"npc","name":"Mira","name_known":true,"content":{},"mentions":[{"text":"Mira"}]}],"new_mentions":[],"ambiguous_mentions":[]}`),
+		ProposalOutput:   []byte(`{"proposals":[{"id":"update_entity:7","kind":"update_entity","entity_id":7,"entity_type":"npc","entity_name":"Mira","source_mentions":["Mira"],"summary":"Add session note.","changes":[{"section":"session_history","operation":"append","after":"Mira met Pell."}]}],"skipped":[]}`),
+		ContinuityOutput: []byte(`{"warnings":[{"id":"info:unknown","severity":"info","type":"unknown_entity_created","message":"Check future identity.","related_entities":["Mira"],"related_proposals":["update_entity:7"]}],"contradictions":[],"missing_dependencies":[]}`),
+		RecapOutput:      []byte(`{"summary":"Mira met Pell.","player_recap":"The party met Mira."}`),
+		ReviewState:      []byte(`{"proposals":{"update_entity:7":"discarded"}}`),
+		LLMModel:         "qwen-local",
+		Usage: IngestUsage{
+			PromptTokens:     10,
+			CompletionTokens: 5,
+			TotalTokens:      15,
+			Requests:         1,
+		},
+	})
+	if err != nil {
+		t.Fatalf("create ingest run: %v", err)
+	}
+	if run.ID == 0 || run.SessionID != initialSession.ID || run.Status != IngestRunStatusInProgress || run.CurrentStage != IngestStageMentionExtraction {
+		t.Fatalf("ingest run = %#v", run)
+	}
+	if run.LLMModel != "qwen-local" || run.Usage.TotalTokens != 15 || string(run.MentionOutput) == "" {
+		t.Fatalf("ingest run model/usage/output = %#v", run)
+	}
+	if !strings.Contains(string(run.ResolutionOutput), `"status":"resolved"`) {
+		t.Fatalf("ingest run resolution output = %s", string(run.ResolutionOutput))
+	}
+	if !strings.Contains(string(run.ContextOutput), `"entity_count":1`) {
+		t.Fatalf("ingest run context output = %s", string(run.ContextOutput))
+	}
+	if !strings.Contains(string(run.ProposalOutput), `"kind":"update_entity"`) {
+		t.Fatalf("ingest run proposal output = %s", string(run.ProposalOutput))
+	}
+	if !strings.Contains(string(run.ContinuityOutput), `"unknown_entity_created"`) {
+		t.Fatalf("ingest run continuity output = %s", string(run.ContinuityOutput))
+	}
+	if !strings.Contains(string(run.RecapOutput), `"player_recap"`) {
+		t.Fatalf("ingest run recap output = %s", string(run.RecapOutput))
+	}
+	if !strings.Contains(string(run.ReviewState), `"discarded"`) {
+		t.Fatalf("ingest run review state = %s", string(run.ReviewState))
+	}
+
+	runs, err := store.ListIngestRuns(ctx, IngestRunFilter{SessionID: initialSession.ID, Limit: 1})
+	if err != nil {
+		t.Fatalf("list ingest runs: %v", err)
+	}
+	if len(runs) != 1 || runs[0].ID != run.ID {
+		t.Fatalf("runs = %#v, want run %d", runs, run.ID)
+	}
+	loaded, err := store.GetIngestRun(ctx, run.ID)
+	if err != nil {
+		t.Fatalf("get ingest run: %v", err)
+	}
+	if loaded.ID != run.ID || loaded.SessionID != initialSession.ID {
+		t.Fatalf("loaded ingest run = %#v", loaded)
+	}
+	ready, err := store.UpdateIngestRunResult(ctx, run.ID, IngestRunResultInput{
+		Status:           IngestRunStatusInProgress,
+		CurrentStage:     IngestStageReadyForReview,
+		MentionOutput:    []byte(`{"mentions":[],"ignored_or_meta":[]}`),
+		ResolutionOutput: []byte(`{"mentions":[]}`),
+		ContextOutput:    []byte(`{"summary":{"entity_count":0},"entities":[],"new_mentions":[],"ambiguous_mentions":[]}`),
+		ProposalOutput:   []byte(`{"proposals":[],"skipped":[]}`),
+		ContinuityOutput: []byte(`{"warnings":[],"contradictions":[],"missing_dependencies":[]}`),
+		RecapOutput:      []byte(`{"summary":"Ready summary.","player_recap":"Ready recap."}`),
+		ReviewState:      []byte(`{"recap":"applied"}`),
+		LLMModel:         "qwen-ready",
+		Usage:            IngestUsage{TotalTokens: 20, Requests: 3},
+	})
+	if err != nil {
+		t.Fatalf("update ingest run result: %v", err)
+	}
+	if ready.Status != IngestRunStatusInProgress || ready.CurrentStage != IngestStageReadyForReview || ready.LLMModel != "qwen-ready" || ready.Usage.Requests != 3 {
+		t.Fatalf("ready ingest run = %#v", ready)
+	}
+	if !strings.Contains(string(ready.ProposalOutput), `"proposals":[]`) {
+		t.Fatalf("ready proposal output = %s", string(ready.ProposalOutput))
+	}
+	if !strings.Contains(string(ready.RecapOutput), `"Ready recap."`) {
+		t.Fatalf("ready recap output = %s", string(ready.RecapOutput))
+	}
+	if !strings.Contains(string(ready.ReviewState), `"recap":"applied"`) {
+		t.Fatalf("ready review state = %s", string(ready.ReviewState))
+	}
+	updated, err := store.UpdateIngestRunStatus(ctx, run.ID, IngestRunStatusInput{
+		Status:       IngestRunStatusCompleted,
+		CurrentStage: IngestStageApplied,
+	})
+	if err != nil {
+		t.Fatalf("update ingest run status: %v", err)
+	}
+	if updated.Status != IngestRunStatusCompleted || updated.CurrentStage != IngestStageApplied {
+		t.Fatalf("updated ingest run = %#v", updated)
+	}
+
+	if _, err := store.CreateIngestRun(ctx, IngestRunInput{
+		SessionID:     initialSession.ID,
+		Status:        "bad",
+		MentionOutput: []byte(`{}`),
+	}); err == nil || !strings.Contains(err.Error(), "invalid ingest run status") {
+		t.Fatalf("invalid ingest status err = %v", err)
+	}
+
+	if _, err := store.CreateIngestRun(ctx, IngestRunInput{
+		SessionID:        initialSession.ID,
+		MentionOutput:    []byte(`{}`),
+		ResolutionOutput: []byte(`not json`),
+	}); err == nil || !strings.Contains(err.Error(), "resolution output") {
+		t.Fatalf("invalid ingest resolution err = %v", err)
+	}
+
+	if _, err := store.CreateIngestRun(ctx, IngestRunInput{
+		SessionID:     initialSession.ID,
+		MentionOutput: []byte(`{}`),
+		ContextOutput: []byte(`not json`),
+	}); err == nil || !strings.Contains(err.Error(), "context output") {
+		t.Fatalf("invalid ingest context err = %v", err)
+	}
+
+	if _, err := store.CreateIngestRun(ctx, IngestRunInput{
+		SessionID:      initialSession.ID,
+		MentionOutput:  []byte(`{}`),
+		ProposalOutput: []byte(`not json`),
+	}); err == nil || !strings.Contains(err.Error(), "proposal output") {
+		t.Fatalf("invalid ingest proposal err = %v", err)
+	}
+
+	if _, err := store.CreateIngestRun(ctx, IngestRunInput{
+		SessionID:        initialSession.ID,
+		MentionOutput:    []byte(`{}`),
+		ContinuityOutput: []byte(`not json`),
+	}); err == nil || !strings.Contains(err.Error(), "continuity output") {
+		t.Fatalf("invalid ingest continuity err = %v", err)
 	}
 }
 
@@ -563,12 +708,11 @@ func TestCustomEntityTypeStatusCanBeSchemaValidated(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load default schema: %v", err)
 	}
-	effective.StatusVocabularies["deity.status"] = []string{"active", "slumbering", "dead"}
 	effective.EntityTypes["deity"] = schemapkg.EntityType{
 		DisplayName:      "Deity",
 		Sections:         []string{"identity", "domains"},
 		RequiredSections: []string{"identity"},
-		StatusVocabulary: "deity.status",
+		StatusValues:     []string{"active", "slumbering", "dead"},
 	}
 	store, err := OpenSQLiteWithSchema(ctx, filepath.Join(t.TempDir(), "threadkeep.db"), effective)
 	if err != nil {

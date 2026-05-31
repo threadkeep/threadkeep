@@ -10,9 +10,12 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	authpkg "github.com/threadkeep/threadkeep/internal/auth"
 	"github.com/threadkeep/threadkeep/internal/config"
+	"github.com/threadkeep/threadkeep/internal/ingest"
+	"github.com/threadkeep/threadkeep/internal/llm"
 	schemapkg "github.com/threadkeep/threadkeep/internal/schema"
 	"github.com/threadkeep/threadkeep/internal/storage"
 	"github.com/threadkeep/threadkeep/internal/uploadstore"
@@ -487,7 +490,7 @@ func TestSessionCanBeCreatedActivatedAndCompleted(t *testing.T) {
 
 	editForm := url.Values{
 		"name":             {"The Harbor Reveal"},
-		"field_status":     {storage.SessionStatusDraft},
+		"field_status":     {storage.SessionStatusCompleted},
 		"field_number":     {"99"},
 		"section_identity": {"Session 1."},
 	}
@@ -506,6 +509,25 @@ func TestSessionCanBeCreatedActivatedAndCompleted(t *testing.T) {
 	if number, ok := sessionNumber(session); !ok || number != 1 {
 		t.Fatalf("edited session number = (%d, %v), want preserved 1", number, ok)
 	}
+	if session.Status == nil || *session.Status != storage.SessionStatusDraft {
+		t.Fatalf("edited session status = %#v, want draft", session.Status)
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/entities/"+intString(session.ID)+"/edit", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("edit session page status = %d", rec.Code)
+	}
+	for _, want := range []string{`id="field_status"`, `value="Draft"`, `readonly`} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Fatalf("edit session page missing read-only status %q:\n%s", want, rec.Body.String())
+		}
+	}
+	if strings.Contains(rec.Body.String(), `<select id="field_status"`) {
+		t.Fatalf("session status should not render as editable select:\n%s", rec.Body.String())
+	}
 
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/entities/"+intString(session.ID), nil)
@@ -514,12 +536,12 @@ func TestSessionCanBeCreatedActivatedAndCompleted(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("session detail status = %d", rec.Code)
 	}
-	for _, want := range []string{"The Harbor Reveal", "active", `<a class="active-session-link" href="/entities/` + intString(session.ID) + `">`, `<span class="active-session-label">S1: The Harbor Reveal</span>`, `<span class="session-state-badge session-state-draft">Draft</span>`, `<summary class="button secondary">Actions</summary>`, `href="/entities/` + intString(session.ID) + `/edit">Edit</a>`, `href="/entities/` + intString(session.ID) + `/notes">Notes</a>`, `action="/entities/` + intString(session.ID) + `/complete"`, "Complete session"} {
+	for _, want := range []string{"The Harbor Reveal", "active", `<a class="active-session-link" href="/entities/` + intString(session.ID) + `">`, `<span class="active-session-label">S1: The Harbor Reveal</span>`, `<span class="session-state-badge session-state-draft">Draft</span>`, `<summary class="button secondary">Actions</summary>`, `href="/entities/` + intString(session.ID) + `/edit">Edit</a>`, `href="/entities/` + intString(session.ID) + `/notes">Notes</a>`} {
 		if !strings.Contains(rec.Body.String(), want) {
 			t.Fatalf("active session detail missing %q:\n%s", want, rec.Body.String())
 		}
 	}
-	for _, unwanted := range []string{"While this session is active", "Dismiss", "When you're done, finalize this session", "Ingest session", "You're working in this session", "Set as active", "Archive"} {
+	for _, unwanted := range []string{"While this session is active", "Dismiss", "When you're done, finalize this session", "Ingest session", "You're working in this session", `href="/entities/` + intString(session.ID) + `/review">Review</a>`, "Set as active", "Archive", "Complete session"} {
 		if strings.Contains(rec.Body.String(), unwanted) {
 			t.Fatalf("session detail should not include %q:\n%s", unwanted, rec.Body.String())
 		}
@@ -561,12 +583,12 @@ func TestSessionCanBeCreatedActivatedAndCompleted(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("inactive draft session detail status = %d", rec.Code)
 	}
-	for _, want := range []string{`<summary class="button secondary">Actions</summary>`, `href="/entities/` + intString(inactiveDraft.ID) + `/edit">Edit</a>`, `href="/entities/` + intString(inactiveDraft.ID) + `/notes">Notes</a>`, `action="/entities/` + intString(inactiveDraft.ID) + `/complete"`, "Complete session", `action="/entities/` + intString(inactiveDraft.ID) + `/set-active"`, "Set as active"} {
+	for _, want := range []string{`<summary class="button secondary">Actions</summary>`, `href="/entities/` + intString(inactiveDraft.ID) + `/edit">Edit</a>`, `href="/entities/` + intString(inactiveDraft.ID) + `/notes">Notes</a>`, `action="/entities/` + intString(inactiveDraft.ID) + `/set-active"`, "Set as active"} {
 		if !strings.Contains(rec.Body.String(), want) {
 			t.Fatalf("inactive draft session detail missing %q:\n%s", want, rec.Body.String())
 		}
 	}
-	for _, unwanted := range []string{"Draft session", "You're working in this session", "Archive"} {
+	for _, unwanted := range []string{"Draft session", "You're working in this session", `href="/entities/` + intString(inactiveDraft.ID) + `/review">Review</a>`, "Archive", "Complete session"} {
 		if strings.Contains(rec.Body.String(), unwanted) {
 			t.Fatalf("inactive draft session should not include %q:\n%s", unwanted, rec.Body.String())
 		}
@@ -579,7 +601,7 @@ func TestSessionCanBeCreatedActivatedAndCompleted(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("session notes page status = %d", rec.Code)
 	}
-	for _, want := range []string{`<h1>Session notes</h1>`, `textarea id="raw_notes" name="raw_notes" rows="28"`, `aria-label="Session notes"`, "Save", `href="/entities/` + intString(session.ID) + `">Cancel</a>`} {
+	for _, want := range []string{`<h1>Session notes</h1>`, `<summary class="button secondary">Actions</summary>`, `href="/entities/` + intString(session.ID) + `/edit">Edit</a>`, `href="/entities/` + intString(session.ID) + `/notes">Notes</a>`, `textarea id="raw_notes" name="raw_notes" rows="28"`, `aria-label="Session notes"`, "Save", `href="/entities/` + intString(session.ID) + `">Cancel</a>`} {
 		if !strings.Contains(rec.Body.String(), want) {
 			t.Fatalf("session notes page missing %q:\n%s", want, rec.Body.String())
 		}
@@ -587,7 +609,7 @@ func TestSessionCanBeCreatedActivatedAndCompleted(t *testing.T) {
 	if strings.Contains(rec.Body.String(), `<h1>Session notes</h1><span`) {
 		t.Fatalf("session notes heading should not include a status badge:\n%s", rec.Body.String())
 	}
-	for _, unwanted := range []string{`<label class="form-section-label" for="raw_notes">Notes</label>`, "Complete session"} {
+	for _, unwanted := range []string{`<label class="form-section-label" for="raw_notes">Notes</label>`, `href="/entities/` + intString(session.ID) + `/review">Review</a>`, "Complete session"} {
 		if strings.Contains(rec.Body.String(), unwanted) {
 			t.Fatalf("session notes page should not include %q:\n%s", unwanted, rec.Body.String())
 		}
@@ -650,12 +672,7 @@ func TestSessionCanBeCreatedActivatedAndCompleted(t *testing.T) {
 	if strings.Contains(rec.Body.String(), "A masked patron interrupted the reveal.") {
 		t.Fatalf("session detail should not render raw notes text:\n%s", rec.Body.String())
 	}
-	for _, want := range []string{`action="/entities/` + intString(session.ID) + `/complete"`, "Complete session"} {
-		if !strings.Contains(rec.Body.String(), want) {
-			t.Fatalf("draft session detail with notes missing %q:\n%s", want, rec.Body.String())
-		}
-	}
-	for _, unwanted := range []string{"Ingest session", "Use AI to update the wiki and generate a summary", "Or finalize manually"} {
+	for _, unwanted := range []string{"Ingest session", "Use AI to update the wiki and generate a summary", "Or finalize manually", "Complete session"} {
 		if strings.Contains(rec.Body.String(), unwanted) {
 			t.Fatalf("session detail with notes should not include %q:\n%s", unwanted, rec.Body.String())
 		}
@@ -672,8 +689,9 @@ func TestSessionCanBeCreatedActivatedAndCompleted(t *testing.T) {
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("save notes before completion status = %d, body = %s", rec.Code, rec.Body.String())
 	}
+	completionRun := createReadyReviewRunForTest(t, ctx, store, session.ID)
 	rec = httptest.NewRecorder()
-	req = httptest.NewRequest(http.MethodPost, "/entities/"+intString(session.ID)+"/complete", nil)
+	req = httptest.NewRequest(http.MethodPost, "/entities/"+intString(session.ID)+"/review/runs/"+intString(completionRun.ID)+"/complete", nil)
 	req.AddCookie(manager.LoginCookie())
 	app.ServeHTTP(rec, req)
 	if rec.Code != http.StatusSeeOther {
@@ -719,8 +737,9 @@ func TestSessionCanBeCreatedActivatedAndCompleted(t *testing.T) {
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("save inactive draft notes status = %d, body = %s", rec.Code, rec.Body.String())
 	}
+	inactiveCompletionRun := createReadyReviewRunForTest(t, ctx, store, inactiveDraft.ID)
 	rec = httptest.NewRecorder()
-	req = httptest.NewRequest(http.MethodPost, "/entities/"+intString(inactiveDraft.ID)+"/complete", nil)
+	req = httptest.NewRequest(http.MethodPost, "/entities/"+intString(inactiveDraft.ID)+"/review/runs/"+intString(inactiveCompletionRun.ID)+"/complete", nil)
 	req.AddCookie(manager.LoginCookie())
 	app.ServeHTTP(rec, req)
 	if rec.Code != http.StatusSeeOther {
@@ -778,6 +797,811 @@ func TestSessionCanBeCreatedActivatedAndCompleted(t *testing.T) {
 	}
 }
 
+func TestSessionMentionExtractionCreatesIngestRun(t *testing.T) {
+	ctx := context.Background()
+	effective, err := schemapkg.LoadDefault()
+	if err != nil {
+		t.Fatalf("load schema: %v", err)
+	}
+	dir := t.TempDir()
+	store, err := storage.OpenSQLiteWithSchema(ctx, dir+"/threadkeep.db", effective)
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := store.Close(); err != nil {
+			t.Fatalf("close sqlite: %v", err)
+		}
+	})
+	if err := store.Migrate(ctx); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	manager, err := authpkg.NewManager(config.AuthConfig{
+		Username:        "keeper",
+		Password:        "secret",
+		CookieSecret:    "test-cookie-secret",
+		CookieName:      "tk_test",
+		SessionTTLHours: 24,
+	})
+	if err != nil {
+		t.Fatalf("new auth manager: %v", err)
+	}
+	mockResp := llm.StructuredMockResponse(ingest.MentionExtractionResult{
+		Mentions: []ingest.Mention{
+			{Text: "Mira", RoughType: "npc", Context: "met the party"},
+			{Text: "Bramwell Docks", RoughType: "location", Context: "shipment site"},
+		},
+		IgnoredOrMeta: []string{"Probably not wiki-worthy."},
+	})
+	mockResp.Model = "qwen-local"
+	mockResp.Usage = llm.Usage{PromptTokens: 12, CompletionTokens: 8, TotalTokens: 20, Requests: 1}
+	proposalResp := llm.StructuredMockResponse(ingest.DiffProposalResult{
+		Proposals: []ingest.DiffProposal{
+			{
+				Kind:           "update_entity",
+				EntityID:       0,
+				EntityType:     "pc",
+				EntityName:     "Mira",
+				SourceMentions: []string{"Mira"},
+				Summary:        "Record that Mira met the party.",
+				Changes: []ingest.DiffProposalChange{
+					{Section: "session_history", Operation: "update", Before: "Mira avoided Bramwell Docks.", After: "Mira met the party near Bramwell Docks."},
+				},
+			},
+			{
+				Kind:           "create_entity",
+				EntityType:     "item",
+				EntityName:     "Black Ledger",
+				SourceMentions: []string{"Black Ledger"},
+				Summary:        "Create a clue item.",
+				Changes: []ingest.DiffProposalChange{
+					{Section: "identity", Operation: "create", After: "A black ledger stamped with river-oath knots."},
+				},
+			},
+		},
+		Skipped: []ingest.SkippedDiffTarget{{Text: "Bramwell Docks", Reason: "Location was only context for this note."}},
+	})
+	proposalResp.Model = "qwen-local"
+	proposalResp.Usage = llm.Usage{PromptTokens: 3, CompletionTokens: 2, TotalTokens: 5, Requests: 1}
+	continuityResp := llm.StructuredMockResponse(ingest.ContinuityCheckResult{
+		Warnings: []ingest.ContinuityWarning{
+			{
+				Severity:         "warn",
+				Type:             "knowledge_leak",
+				Message:          "Mira may know about Bramwell Docks before the rest of the party.",
+				RelatedEntities:  []string{"Mira"},
+				RelatedProposals: []string{"update_entity:mira"},
+			},
+		},
+	})
+	continuityResp.Model = "qwen-local"
+	continuityResp.Usage = llm.Usage{PromptTokens: 4, CompletionTokens: 3, TotalTokens: 7, Requests: 1}
+	recapResp := llm.StructuredMockResponse(ingest.SessionRecapResult{
+		Summary:     "Mira met the party near Bramwell Docks and pointed them toward a smuggling lead.",
+		PlayerRecap: "The party crossed paths with Mira near Bramwell Docks and picked up a smuggling lead.",
+	})
+	recapResp.Model = "qwen-local"
+	recapResp.Usage = llm.Usage{PromptTokens: 6, CompletionTokens: 5, TotalTokens: 11, Requests: 1}
+	mock := &llm.MockProvider{StructuredResponses: []llm.StructuredResponse{mockResp, proposalResp, continuityResp, recapResp}}
+	webApp := New(store, effective, manager, uploadstore.New(dir+"/uploads"), storage.LLMSettings{
+		Provider: storage.LLMProviderOpenAICompatible,
+		BaseURL:  "http://127.0.0.1:1234",
+		Model:    "qwen-local",
+	})
+	webApp.llmProvider = func(settings storage.LLMSettings) (llm.Provider, error) {
+		if settings.BaseURL != "http://127.0.0.1:1234" || settings.Model != "qwen-local" {
+			t.Fatalf("llm settings = %#v", settings)
+		}
+		return mock, nil
+	}
+	mux := http.NewServeMux()
+	webApp.RegisterRoutes(mux)
+
+	session := createCampaignForTest(t, ctx, store)
+	mira := createEntityForTest(t, ctx, store, storage.EntityTypePC, "Mira", "active")
+	createEntityForTest(t, ctx, store, storage.EntityTypeLocation, "Bramwell Docks", "intact")
+	notesForm := url.Values{
+		"raw_notes": {"Mira met Pell at Bramwell Docks.\nProbably not wiki-worthy."},
+		"intent":    {"extract_mentions"},
+	}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/entities/"+intString(session.ID)+"/raw-notes", strings.NewReader(notesForm.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(manager.LoginCookie())
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/entities/"+intString(session.ID) {
+		t.Fatalf("start review status = %d location = %q body = %s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
+	}
+
+	runs := waitForLatestIngestRun(t, ctx, store, session.ID, func(run storage.IngestRun) bool {
+		return run.Status == storage.IngestRunStatusFailed || run.CurrentStage == storage.IngestStageReadyForReview
+	})
+	if len(runs) != 1 {
+		t.Fatalf("ingest runs len = %d, want 1", len(runs))
+	}
+	if runs[0].Status != storage.IngestRunStatusInProgress || runs[0].CurrentStage != storage.IngestStageReadyForReview || runs[0].LLMModel != "qwen-local" {
+		t.Fatalf("ingest run = %#v", runs[0])
+	}
+	if runs[0].Usage.TotalTokens != 43 || runs[0].Usage.Requests != 4 || !strings.Contains(runs[0].RawInput, "Bramwell Docks") {
+		t.Fatalf("ingest run usage/input = %#v", runs[0])
+	}
+	if !strings.Contains(string(runs[0].ResolutionOutput), `"status":"resolved"`) || !strings.Contains(string(runs[0].ResolutionOutput), `"name":"Mira"`) {
+		t.Fatalf("ingest run resolution output = %s", string(runs[0].ResolutionOutput))
+	}
+	if !strings.Contains(string(runs[0].ContextOutput), `"entity_count":2`) || !strings.Contains(string(runs[0].ContextOutput), `"name":"Bramwell Docks"`) {
+		t.Fatalf("ingest run context output = %s", string(runs[0].ContextOutput))
+	}
+	if !strings.Contains(string(runs[0].ProposalOutput), `"kind":"update_entity"`) || !strings.Contains(string(runs[0].ProposalOutput), `"Record that Mira met the party."`) {
+		t.Fatalf("ingest run proposal output = %s", string(runs[0].ProposalOutput))
+	}
+	if !strings.Contains(string(runs[0].ContinuityOutput), `"knowledge_leak"`) || !strings.Contains(string(runs[0].ContinuityOutput), `"severity":"warn"`) {
+		t.Fatalf("ingest run continuity output = %s", string(runs[0].ContinuityOutput))
+	}
+	if !strings.Contains(string(runs[0].RecapOutput), `"player_recap"`) || !strings.Contains(string(runs[0].RecapOutput), "smuggling lead") {
+		t.Fatalf("ingest run recap output = %s", string(runs[0].RecapOutput))
+	}
+
+	updated, err := store.GetEntity(ctx, session.ID)
+	if err != nil {
+		t.Fatalf("get updated session: %v", err)
+	}
+	if updated.Status == nil || *updated.Status != storage.SessionStatusReview {
+		t.Fatalf("review-ready session status = %#v", updated.Status)
+	}
+	if notes := sectionText(parseEntityContent(updated.Content).Sections["raw_notes"]); !strings.Contains(notes, "Mira met Pell") {
+		t.Fatalf("saved raw notes = %q", notes)
+	}
+	if len(mock.StructuredRequests) != 4 {
+		t.Fatalf("structured requests len = %d, want 4", len(mock.StructuredRequests))
+	}
+	if !strings.Contains(mock.StructuredRequests[0].Messages[0].Content, "Entity types") ||
+		!strings.Contains(mock.StructuredRequests[0].Messages[1].Content, "Mira met Pell") {
+		t.Fatalf("structured prompt = %#v", mock.StructuredRequests[0].Messages)
+	}
+	if mock.StructuredRequests[1].SchemaName != "threadkeep_diff_proposals" ||
+		!strings.Contains(mock.StructuredRequests[1].Messages[1].Content, "<resolved_mentions_and_bounded_wiki_context>") {
+		t.Fatalf("proposal prompt = %#v", mock.StructuredRequests[1])
+	}
+	if mock.StructuredRequests[2].SchemaName != "threadkeep_continuity_check" ||
+		!strings.Contains(mock.StructuredRequests[2].Messages[1].Content, "<draft_proposals>") {
+		t.Fatalf("continuity prompt = %#v", mock.StructuredRequests[2])
+	}
+	if mock.StructuredRequests[3].SchemaName != "threadkeep_session_recap" ||
+		!strings.Contains(mock.StructuredRequests[3].Messages[1].Content, "<continuity_warnings>") {
+		t.Fatalf("recap prompt = %#v", mock.StructuredRequests[3])
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/entities/"+intString(session.ID)+"/notes", nil)
+	req.AddCookie(manager.LoginCookie())
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("notes after extraction status = %d", rec.Code)
+	}
+	for _, unwanted := range []string{"Extracted mentions", "Draft proposals", "Apply selected"} {
+		if strings.Contains(rec.Body.String(), unwanted) {
+			t.Fatalf("notes after review should not include %q:\n%s", unwanted, rec.Body.String())
+		}
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/entities/"+intString(session.ID)+"/review", nil)
+	req.AddCookie(manager.LoginCookie())
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("review after extraction status = %d", rec.Code)
+	}
+	for _, want := range []string{"Session review", `<summary class="button secondary">Actions</summary>`, `href="/entities/` + intString(session.ID) + `/edit">Edit</a>`, `href="/entities/` + intString(session.ID) + `/notes">Notes</a>`, `href="/entities/` + intString(session.ID) + `/review">Review</a>`, "Prepared ", "Session log", "DM summary", "Player recap", "smuggling lead", "Needs attention", "WARN / knowledge_leak", "Draft proposals", "Record that Mira met the party.", "Mira avoided Bramwell Docks.", "diff-proposal-card-update", "proposal-kind-update", "diff-proposal-card-create", "proposal-kind-create", "proposal-diff-before", `name="proposal_change_after_0_0"`, "Black Ledger", "Complete session", "Apply all", "Discard all", "Cancel", "Apply session log", "Discard"} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Fatalf("review after extraction missing %q:\n%s", want, rec.Body.String())
+		}
+	}
+	for _, unwanted := range []string{"Review draft", "Ready for review", "43 tokens across 4 requests", "Start new review", "Back to session", "Extracted mentions", "Context assembled", "Fetched 2 existing pages", "Probably not wiki-worthy.", "Resolved", "Apply selected", "Apply all pending", `name="proposal_id"`, `name="apply_recap"`, "Proposals: update_entity:mira"} {
+		if strings.Contains(rec.Body.String(), unwanted) {
+			t.Fatalf("review after extraction should not include debug text %q:\n%s", unwanted, rec.Body.String())
+		}
+	}
+	body := rec.Body.String()
+	miraSummaryIndex := strings.Index(body, "Record that Mira met the party.")
+	warningIndex := strings.Index(body, "WARN / knowledge_leak")
+	ledgerIndex := strings.Index(body, "Black Ledger")
+	if miraSummaryIndex == -1 || warningIndex == -1 || ledgerIndex == -1 || !(miraSummaryIndex < warningIndex && warningIndex < ledgerIndex) {
+		t.Fatalf("continuity warning should render inside Mira proposal card before next proposal:\n%s", body)
+	}
+
+	blackLedgerProposalID := "create_entity:black-ledger"
+	miraProposalID := "update_entity:mira"
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/entities/"+intString(session.ID)+"/review/runs/"+intString(runs[0].ID)+"/proposals/"+url.PathEscape(blackLedgerProposalID)+"/discard", nil)
+	req.AddCookie(manager.LoginCookie())
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/entities/"+intString(session.ID)+"/review" {
+		t.Fatalf("discard proposal status = %d location = %q body = %s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
+	}
+	discardedRuns, err := store.ListIngestRuns(ctx, storage.IngestRunFilter{SessionID: session.ID})
+	if err != nil {
+		t.Fatalf("list discarded runs: %v", err)
+	}
+	if discardedRuns[0].Status != storage.IngestRunStatusInProgress || discardedRuns[0].CurrentStage != storage.IngestStageReadyForReview {
+		t.Fatalf("discarded run = %#v", discardedRuns[0])
+	}
+	if !strings.Contains(string(discardedRuns[0].ReviewState), blackLedgerProposalID) || !strings.Contains(string(discardedRuns[0].ReviewState), `"discarded"`) {
+		t.Fatalf("discarded review state = %s", string(discardedRuns[0].ReviewState))
+	}
+	items, err := store.ListEntities(ctx, storage.EntityFilter{Type: storage.EntityTypeItem})
+	if err != nil {
+		t.Fatalf("list items after discard: %v", err)
+	}
+	for _, item := range items {
+		if item.Name == "Black Ledger" {
+			t.Fatalf("discarded Black Ledger should not be created: %#v", items)
+		}
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/entities/"+intString(session.ID)+"/review", nil)
+	req.AddCookie(manager.LoginCookie())
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("review after discard status = %d", rec.Code)
+	}
+	for _, want := range []string{"Black Ledger", "Discarded", "Undo"} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Fatalf("review after discard missing %q:\n%s", want, rec.Body.String())
+		}
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/entities/"+intString(session.ID)+"/review/runs/"+intString(runs[0].ID)+"/proposals/"+url.PathEscape(blackLedgerProposalID)+"/undo-discard", nil)
+	req.AddCookie(manager.LoginCookie())
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/entities/"+intString(session.ID)+"/review" {
+		t.Fatalf("undo discard status = %d location = %q body = %s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
+	}
+	undoneRuns, err := store.ListIngestRuns(ctx, storage.IngestRunFilter{SessionID: session.ID})
+	if err != nil {
+		t.Fatalf("list undone runs: %v", err)
+	}
+	if strings.Contains(string(undoneRuns[0].ReviewState), "discarded") {
+		t.Fatalf("undo review state = %s", string(undoneRuns[0].ReviewState))
+	}
+
+	applyMiraForm := url.Values{
+		proposalChangeAfterInputName(0, 0): {"Mira chose to trust the party near Bramwell Docks."},
+	}
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/entities/"+intString(session.ID)+"/review/runs/"+intString(runs[0].ID)+"/proposals/"+url.PathEscape(miraProposalID)+"/apply", strings.NewReader(applyMiraForm.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(manager.LoginCookie())
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/entities/"+intString(session.ID)+"/review" {
+		t.Fatalf("apply proposal status = %d location = %q body = %s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
+	}
+	partiallyAppliedRuns, err := store.ListIngestRuns(ctx, storage.IngestRunFilter{SessionID: session.ID})
+	if err != nil {
+		t.Fatalf("list partially applied runs: %v", err)
+	}
+	if partiallyAppliedRuns[0].Status != storage.IngestRunStatusInProgress || partiallyAppliedRuns[0].CurrentStage != storage.IngestStageReadyForReview {
+		t.Fatalf("partially applied run = %#v", partiallyAppliedRuns[0])
+	}
+	if !strings.Contains(string(partiallyAppliedRuns[0].ReviewState), miraProposalID) || !strings.Contains(string(partiallyAppliedRuns[0].ReviewState), `"applied"`) {
+		t.Fatalf("partially applied review state = %s", string(partiallyAppliedRuns[0].ReviewState))
+	}
+	if !strings.Contains(string(partiallyAppliedRuns[0].ProposalOutput), "Mira chose to trust the party") {
+		t.Fatalf("partially applied proposal output = %s", string(partiallyAppliedRuns[0].ProposalOutput))
+	}
+	updatedMira, err := store.GetEntity(ctx, mira.ID)
+	if err != nil {
+		t.Fatalf("get updated Mira: %v", err)
+	}
+	if !strings.Contains(string(updatedMira.Content), "Mira chose to trust the party near Bramwell Docks.") ||
+		strings.Contains(string(updatedMira.Content), "Mira met the party near Bramwell Docks.") {
+		t.Fatalf("updated Mira content = %s", string(updatedMira.Content))
+	}
+	items, err = store.ListEntities(ctx, storage.EntityFilter{Type: storage.EntityTypeItem})
+	if err != nil {
+		t.Fatalf("list items after single apply: %v", err)
+	}
+	for _, item := range items {
+		if item.Name == "Black Ledger" {
+			t.Fatalf("pending Black Ledger should not be created yet: %#v", items)
+		}
+	}
+
+	completeForm := url.Values{
+		"pending_action":                   {"apply_all"},
+		proposalChangeAfterInputName(1, 0): {"A black ledger with a waterproof cover."},
+	}
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/entities/"+intString(session.ID)+"/review/runs/"+intString(runs[0].ID)+"/complete", strings.NewReader(completeForm.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(manager.LoginCookie())
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/entities/"+intString(session.ID) {
+		t.Fatalf("complete with apply-all status = %d location = %q body = %s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
+	}
+	appliedRuns, err := store.ListIngestRuns(ctx, storage.IngestRunFilter{SessionID: session.ID})
+	if err != nil {
+		t.Fatalf("list applied runs: %v", err)
+	}
+	if appliedRuns[0].Status != storage.IngestRunStatusCompleted || appliedRuns[0].CurrentStage != storage.IngestStageApplied {
+		t.Fatalf("applied run = %#v", appliedRuns[0])
+	}
+	for _, want := range []string{miraProposalID, blackLedgerProposalID, `"recap":"applied"`} {
+		if !strings.Contains(string(appliedRuns[0].ReviewState), want) {
+			t.Fatalf("applied review state missing %q: %s", want, string(appliedRuns[0].ReviewState))
+		}
+	}
+	appliedSession, err := store.GetEntity(ctx, session.ID)
+	if err != nil {
+		t.Fatalf("get applied session: %v", err)
+	}
+	if appliedSession.Status == nil || *appliedSession.Status != storage.SessionStatusCompleted {
+		t.Fatalf("completed session status = %#v", appliedSession.Status)
+	}
+	appliedSessionContent := parseEntityContent(appliedSession.Content)
+	if summary := sectionText(appliedSessionContent.Sections["summary"]); !strings.Contains(summary, "smuggling lead") {
+		t.Fatalf("session summary = %q", summary)
+	}
+	if playerRecap := sectionText(appliedSessionContent.Sections["player_recap"]); !strings.Contains(playerRecap, "party crossed paths") {
+		t.Fatalf("session player recap = %q", playerRecap)
+	}
+	items, err = store.ListEntities(ctx, storage.EntityFilter{Type: storage.EntityTypeItem})
+	if err != nil {
+		t.Fatalf("list items after apply: %v", err)
+	}
+	foundLedger := false
+	for _, item := range items {
+		if item.Name == "Black Ledger" {
+			foundLedger = true
+			if item.Status == nil || *item.Status != "in_use" {
+				t.Fatalf("Black Ledger status = %#v", item.Status)
+			}
+			if !strings.Contains(string(item.Content), "waterproof cover") ||
+				strings.Contains(string(item.Content), "river-oath knots") {
+				t.Fatalf("Black Ledger content = %s", string(item.Content))
+			}
+		}
+	}
+	if !foundLedger {
+		t.Fatalf("Black Ledger not created: %#v", items)
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/entities/"+intString(session.ID)+"/review", nil)
+	req.AddCookie(manager.LoginCookie())
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("completed review page status = %d", rec.Code)
+	}
+	if strings.Contains(rec.Body.String(), "Complete session") {
+		t.Fatalf("completed review page should not include completion action:\n%s", rec.Body.String())
+	}
+}
+
+func TestSessionReviewFailureSetsLifecycleStatus(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	effective, err := schemapkg.LoadDefault()
+	if err != nil {
+		t.Fatalf("load schema: %v", err)
+	}
+	store, err := storage.OpenSQLiteWithSchema(ctx, dir+"/threadkeep.db", effective)
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	t.Cleanup(func() { store.Close() })
+	if err := store.Migrate(ctx); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	manager, err := authpkg.NewManager(config.AuthConfig{
+		Username:        "keeper",
+		Password:        "secret",
+		CookieSecret:    "test-cookie-secret",
+		CookieName:      "tk_test",
+		SessionTTLHours: 24,
+	})
+	if err != nil {
+		t.Fatalf("new auth manager: %v", err)
+	}
+	webApp := New(store, effective, manager, uploadstore.New(dir+"/uploads"), storage.LLMSettings{
+		Provider: storage.LLMProviderOpenAICompatible,
+		BaseURL:  "http://127.0.0.1:1234",
+		Model:    "qwen-local",
+	})
+	webApp.llmProvider = func(settings storage.LLMSettings) (llm.Provider, error) {
+		return &llm.MockProvider{}, nil
+	}
+	mux := http.NewServeMux()
+	webApp.RegisterRoutes(mux)
+
+	session := createCampaignForTest(t, ctx, store)
+	notesForm := url.Values{
+		"raw_notes": {"Mira met Pell at Bramwell Docks."},
+		"intent":    {"start_review"},
+	}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/entities/"+intString(session.ID)+"/raw-notes", strings.NewReader(notesForm.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(manager.LoginCookie())
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("start failing review status = %d body = %s", rec.Code, rec.Body.String())
+	}
+	runs := waitForLatestIngestRun(t, ctx, store, session.ID, func(run storage.IngestRun) bool {
+		return run.Status == storage.IngestRunStatusFailed
+	})
+	if runs[0].ErrorMessage == "" || !strings.Contains(runs[0].ErrorMessage, "mock structured response queue is empty") {
+		t.Fatalf("failed run error = %q", runs[0].ErrorMessage)
+	}
+	failedSession, err := store.GetEntity(ctx, session.ID)
+	if err != nil {
+		t.Fatalf("get failed session: %v", err)
+	}
+	if failedSession.Status == nil || *failedSession.Status != storage.SessionStatusReviewFailed {
+		t.Fatalf("failed session status = %#v", failedSession.Status)
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/entities/"+intString(session.ID), nil)
+	req.AddCookie(manager.LoginCookie())
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("failed session detail status = %d", rec.Code)
+	}
+	for _, want := range []string{"Review Failed", "The latest review attempt did not complete.", "mock structured response queue is empty", "Open review", "Edit notes", `href="/entities/` + intString(session.ID) + `/review">Review</a>`} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Fatalf("failed session detail missing %q:\n%s", want, rec.Body.String())
+		}
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/entities/"+intString(session.ID)+"/notes", nil)
+	req.AddCookie(manager.LoginCookie())
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("failed session notes status = %d", rec.Code)
+	}
+	for _, want := range []string{`id="raw_notes"`, "Prepare review"} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Fatalf("failed session notes missing %q:\n%s", want, rec.Body.String())
+		}
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/entities/"+intString(session.ID)+"/review", nil)
+	req.AddCookie(manager.LoginCookie())
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("failed review page status = %d", rec.Code)
+	}
+	for _, want := range []string{"Retry review", "mock structured response queue is empty"} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Fatalf("failed review page missing %q:\n%s", want, rec.Body.String())
+		}
+	}
+}
+
+func TestSessionReviewReadyShowsDetailNotice(t *testing.T) {
+	ctx := context.Background()
+	app, store, manager := newTestApp(t, ctx)
+	session := createCampaignForTest(t, ctx, store)
+	createReadyReviewRunForTest(t, ctx, store, session.ID)
+	if err := store.WithTx(ctx, func(tx storage.Tx) error {
+		return updateSessionStatusTx(ctx, tx, session.ID, storage.SessionStatusReview)
+	}); err != nil {
+		t.Fatalf("mark session review: %v", err)
+	}
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/entities/"+intString(session.ID), nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("review session detail status = %d", rec.Code)
+	}
+	for _, want := range []string{
+		"review-ready-banner",
+		"Ready for review",
+		"This session has generated review items waiting for your approval.",
+		`href="/entities/` + intString(session.ID) + `/review"`,
+		`href="/entities/` + intString(session.ID) + `/review">Review</a>`,
+		"Open review",
+	} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Fatalf("review session detail missing %q:\n%s", want, rec.Body.String())
+		}
+	}
+	if strings.Contains(rec.Body.String(), `class="review-status-banner review-failure-banner"`) || strings.Contains(rec.Body.String(), "<h2>Review failed</h2>") {
+		t.Fatalf("review session detail should not show failure banner:\n%s", rec.Body.String())
+	}
+}
+
+func TestSessionReviewRejectsSupersededRuns(t *testing.T) {
+	ctx := context.Background()
+	app, store, manager := newTestApp(t, ctx)
+	session := createCampaignForTest(t, ctx, store)
+	oldRun := createReadyReviewRunForTest(t, ctx, store, session.ID)
+	latestRun := createReadyReviewRunForTest(t, ctx, store, session.ID)
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/entities/"+intString(session.ID)+"/review/runs/"+intString(oldRun.ID)+"/complete", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("superseded complete status = %d body = %s", rec.Code, rec.Body.String())
+	}
+	unchanged, err := store.GetEntity(ctx, session.ID)
+	if err != nil {
+		t.Fatalf("get unchanged session: %v", err)
+	}
+	if unchanged.Status == nil || *unchanged.Status != storage.SessionStatusDraft {
+		t.Fatalf("superseded complete session status = %#v", unchanged.Status)
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/entities/"+intString(session.ID)+"/review/runs/"+intString(latestRun.ID)+"/complete", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/entities/"+intString(session.ID) {
+		t.Fatalf("latest complete status = %d location = %q body = %s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
+	}
+	completed, err := store.GetEntity(ctx, session.ID)
+	if err != nil {
+		t.Fatalf("get completed session: %v", err)
+	}
+	if completed.Status == nil || *completed.Status != storage.SessionStatusCompleted {
+		t.Fatalf("latest complete session status = %#v", completed.Status)
+	}
+}
+
+func TestSessionReviewCompleteCanDiscardPendingItems(t *testing.T) {
+	ctx := context.Background()
+	app, store, manager := newTestApp(t, ctx)
+	session := createCampaignForTest(t, ctx, store)
+	run, err := store.CreateIngestRun(ctx, storage.IngestRunInput{
+		SessionID:        session.ID,
+		Status:           storage.IngestRunStatusInProgress,
+		CurrentStage:     storage.IngestStageReadyForReview,
+		RawInput:         "The party found a ledger, but it was not worth keeping.",
+		ProposalOutput:   []byte(`{"proposals":[{"id":"create_entity:black-ledger","kind":"create_entity","entity_type":"item","entity_name":"Black Ledger","source_mentions":["Black Ledger"],"summary":"Create a clue item.","changes":[{"section":"identity","operation":"create","after":"A black ledger stamped with river-oath knots."}]}],"skipped":[]}`),
+		ContinuityOutput: []byte(`{"warnings":[],"contradictions":[],"missing_dependencies":[]}`),
+		RecapOutput:      []byte(`{"summary":"The party ignored a ledger.","player_recap":"The party moved on."}`),
+	})
+	if err != nil {
+		t.Fatalf("create ingest run: %v", err)
+	}
+
+	form := url.Values{"pending_action": {"discard_all"}}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/entities/"+intString(session.ID)+"/review/runs/"+intString(run.ID)+"/complete", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/entities/"+intString(session.ID) {
+		t.Fatalf("complete discard-all status = %d location = %q body = %s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
+	}
+	completed, err := store.GetEntity(ctx, session.ID)
+	if err != nil {
+		t.Fatalf("get completed session: %v", err)
+	}
+	if completed.Status == nil || *completed.Status != storage.SessionStatusCompleted {
+		t.Fatalf("completed session status = %#v", completed.Status)
+	}
+	updatedRun, err := store.GetIngestRun(ctx, run.ID)
+	if err != nil {
+		t.Fatalf("get updated ingest run: %v", err)
+	}
+	if updatedRun.Status != storage.IngestRunStatusCompleted || updatedRun.CurrentStage != storage.IngestStageReviewed {
+		t.Fatalf("discarded run = %#v", updatedRun)
+	}
+	for _, want := range []string{`"recap":"discarded"`, `"create_entity:black-ledger":"discarded"`} {
+		if !strings.Contains(string(updatedRun.ReviewState), want) {
+			t.Fatalf("discarded review state missing %q: %s", want, string(updatedRun.ReviewState))
+		}
+	}
+	items, err := store.ListEntities(ctx, storage.EntityFilter{Type: storage.EntityTypeItem})
+	if err != nil {
+		t.Fatalf("list items: %v", err)
+	}
+	for _, item := range items {
+		if item.Name == "Black Ledger" {
+			t.Fatalf("discard-all should not create Black Ledger: %#v", items)
+		}
+	}
+	content := parseEntityContent(completed.Content)
+	if summary := sectionText(content.Sections["summary"]); strings.Contains(summary, "ledger") {
+		t.Fatalf("discard-all should not apply recap summary: %q", summary)
+	}
+}
+
+func TestSessionReviewNormalizesStoredProposalSessionPrefix(t *testing.T) {
+	ctx := context.Background()
+	app, store, manager := newTestApp(t, ctx)
+	createCampaignForTest(t, ctx, store)
+	session := createSessionForTest(t, ctx, store, "The Bramwell Job", 2, "2026-05-29")
+	run, err := store.CreateIngestRun(ctx, storage.IngestRunInput{
+		SessionID:        session.ID,
+		Status:           storage.IngestRunStatusInProgress,
+		CurrentStage:     storage.IngestStageReadyForReview,
+		RawInput:         "Hess met the silver-masked woman at the docks.",
+		ProposalOutput:   []byte(`{"proposals":[{"id":"update_entity:hess","kind":"update_entity","entity_type":"npc","entity_name":"Captain Hess","source_mentions":["Hess"],"summary":"Record the exchange.","changes":[{"section":"session_history","operation":"append","after":"Session 18: Hess met the silver-masked woman at the docks."}]}],"skipped":[]}`),
+		ContinuityOutput: []byte(`{"warnings":[],"contradictions":[],"missing_dependencies":[]}`),
+		RecapOutput:      []byte(`{"summary":"","player_recap":""}`),
+	})
+	if err != nil {
+		t.Fatalf("create ingest run: %v", err)
+	}
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/entities/"+intString(session.ID)+"/review", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("review status = %d body = %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "Session 2: Hess met the silver-masked woman at the docks.") {
+		t.Fatalf("review did not normalize stored proposal for run %d:\n%s", run.ID, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "Session 18: Hess") {
+		t.Fatalf("review still shows stale session prefix:\n%s", rec.Body.String())
+	}
+}
+
+func createReadyReviewRunForTest(t *testing.T, ctx context.Context, store storage.Backend, sessionID int64) storage.IngestRun {
+	t.Helper()
+	run, err := store.CreateIngestRun(ctx, storage.IngestRunInput{
+		SessionID:    sessionID,
+		Status:       storage.IngestRunStatusInProgress,
+		CurrentStage: storage.IngestStageReadyForReview,
+		RawInput:     "Review completed manually.",
+	})
+	if err != nil {
+		t.Fatalf("create ready review run: %v", err)
+	}
+	return run
+}
+
+func waitForLatestIngestRun(t *testing.T, ctx context.Context, store storage.Backend, sessionID int64, done func(storage.IngestRun) bool) []storage.IngestRun {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	var runs []storage.IngestRun
+	for time.Now().Before(deadline) {
+		var err error
+		runs, err = store.ListIngestRuns(ctx, storage.IngestRunFilter{SessionID: sessionID})
+		if err != nil {
+			t.Fatalf("list ingest runs: %v", err)
+		}
+		if len(runs) > 0 && done(runs[0]) {
+			return runs
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("ingest run did not reach expected state: %#v", runs)
+	return nil
+}
+
+func TestSessionReviewPagePollsRunningIngestRun(t *testing.T) {
+	ctx := context.Background()
+	app, store, manager := newTestApp(t, ctx)
+	session := createCampaignForTest(t, ctx, store)
+	if _, err := store.CreateIngestRun(ctx, storage.IngestRunInput{
+		SessionID:    session.ID,
+		Status:       storage.IngestRunStatusInProgress,
+		CurrentStage: storage.IngestStageMentionExtraction,
+		RawInput:     "Mira met Pell.",
+	}); err != nil {
+		t.Fatalf("create ingest run: %v", err)
+	}
+	if err := store.WithTx(ctx, func(tx storage.Tx) error {
+		return updateSessionStatusTx(ctx, tx, session.ID, storage.SessionStatusProcessing)
+	}); err != nil {
+		t.Fatalf("mark session processing: %v", err)
+	}
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/entities/"+intString(session.ID)+"/review", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("running review status = %d", rec.Code)
+	}
+	for _, want := range []string{`hx-trigger="load delay:2s"`, `href="/entities/` + intString(session.ID) + `/review">Review</a>`, "Prepared ", "Review is being prepared."} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Fatalf("running review missing %q:\n%s", want, rec.Body.String())
+		}
+	}
+	for _, unwanted := range []string{"Apply selected", "Start new review", "Extracting mentions", "Preparing review"} {
+		if strings.Contains(rec.Body.String(), unwanted) {
+			t.Fatalf("running review should not render %q:\n%s", unwanted, rec.Body.String())
+		}
+	}
+}
+
+func TestSessionReviewPageDoesNotPollOutsideProcessing(t *testing.T) {
+	ctx := context.Background()
+	app, store, manager := newTestApp(t, ctx)
+	session := createCampaignForTest(t, ctx, store)
+	if _, err := store.CreateIngestRun(ctx, storage.IngestRunInput{
+		SessionID:    session.ID,
+		Status:       storage.IngestRunStatusInProgress,
+		CurrentStage: storage.IngestStageMentionExtraction,
+		RawInput:     "Mira met Pell.",
+	}); err != nil {
+		t.Fatalf("create ingest run: %v", err)
+	}
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/entities/"+intString(session.ID)+"/review", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("running review status = %d", rec.Code)
+	}
+	if strings.Contains(rec.Body.String(), `hx-trigger="load delay:2s"`) {
+		t.Fatalf("draft session should not poll even with a running run:\n%s", rec.Body.String())
+	}
+}
+
+func TestSessionStatusBadgePollsWhileProcessing(t *testing.T) {
+	ctx := context.Background()
+	app, store, manager := newTestApp(t, ctx)
+	session := createCampaignForTest(t, ctx, store)
+	if err := store.WithTx(ctx, func(tx storage.Tx) error {
+		return updateSessionStatusTx(ctx, tx, session.ID, storage.SessionStatusProcessing)
+	}); err != nil {
+		t.Fatalf("mark session processing: %v", err)
+	}
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/entities/"+intString(session.ID), nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("processing session detail status = %d", rec.Code)
+	}
+	for _, want := range []string{"Processing", `hx-get="/entities/` + intString(session.ID) + `/status-badge"`, `hx-trigger="load delay:2s"`, `hx-target="this"`, `hx-select=".session-state-badge"`, `hx-swap="outerHTML"`, `hx-push-url="false"`, `hx-boost="false"`} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Fatalf("processing session detail missing %q:\n%s", want, rec.Body.String())
+		}
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/entities/"+intString(session.ID)+"/status-badge", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("processing status badge status = %d", rec.Code)
+	}
+	for _, want := range []string{"Processing", `hx-trigger="load delay:2s"`, `hx-target="this"`, `hx-select=".session-state-badge"`, `hx-push-url="false"`} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Fatalf("processing status badge missing %q:\n%s", want, rec.Body.String())
+		}
+	}
+	if strings.Contains(rec.Body.String(), "#app-shell") {
+		t.Fatalf("processing status badge should not inherit shell target/select:\n%s", rec.Body.String())
+	}
+
+	if err := store.WithTx(ctx, func(tx storage.Tx) error {
+		return updateSessionStatusTx(ctx, tx, session.ID, storage.SessionStatusReview)
+	}); err != nil {
+		t.Fatalf("mark session review: %v", err)
+	}
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/entities/"+intString(session.ID)+"/status-badge", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("review status badge status = %d", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), "Review") {
+		t.Fatalf("review status badge missing label:\n%s", rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), `hx-trigger="load delay:2s"`) {
+		t.Fatalf("review status badge should not poll:\n%s", rec.Body.String())
+	}
+}
+
 func TestNonNPCEditAndArchive(t *testing.T) {
 	ctx := context.Background()
 	app, store, manager := newTestApp(t, ctx)
@@ -810,10 +1634,15 @@ func TestNonNPCEditAndArchive(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("location detail status = %d", rec.Code)
 	}
-	for _, want := range []string{`<summary class="button secondary">Actions</summary>`, `href="/entities/` + intString(location.ID) + `/edit">Edit</a>`, `action="/entities/` + intString(location.ID) + `/archive"`, "Archive"} {
+	viewLink := `href="/entities/` + intString(location.ID) + `">View</a>`
+	editLink := `href="/entities/` + intString(location.ID) + `/edit">Edit</a>`
+	for _, want := range []string{`<summary class="button secondary">Actions</summary>`, viewLink, editLink, `action="/entities/` + intString(location.ID) + `/archive"`, "Archive"} {
 		if !strings.Contains(rec.Body.String(), want) {
 			t.Fatalf("location detail missing %q:\n%s", want, rec.Body.String())
 		}
+	}
+	if viewIndex, editIndex := strings.Index(rec.Body.String(), viewLink), strings.Index(rec.Body.String(), editLink); viewIndex == -1 || editIndex == -1 || viewIndex > editIndex {
+		t.Fatalf("action menu should show View before Edit:\n%s", rec.Body.String())
 	}
 	for _, unwanted := range []string{"Notes</a>", "Set as active", "Retire"} {
 		if strings.Contains(rec.Body.String(), unwanted) {
@@ -1111,11 +1940,17 @@ func TestFormPolishLabelsAndCancelTargets(t *testing.T) {
 		t.Fatalf("edit form body missing detail cancel:\n%s", body)
 	}
 	for _, want := range []string{
-		`<button type="submit" form="entity_form">Save</button>`,
+		`<summary class="button secondary">Actions</summary>`,
+		`href="/entities/` + intString(npc.ID) + `/edit">Edit</a>`,
+		`action="/entities/` + intString(npc.ID) + `/archive"`,
 		`<form id="entity_form"`,
 		`<dl class="edit-field-list">`,
 		`<div class="edit-field-row">`,
 		`<dt><label for="field_status">Status</label></dt>`,
+		`<dt><label for="field_name_known">Name Known</label></dt>`,
+		`<select id="field_name_known" name="field_name_known">`,
+		`<option value="true" selected>Yes</option>`,
+		`<option value="false">No</option>`,
 		`<span class="select-control">`,
 		`<span class="select-chevron" aria-hidden="true">▾</span>`,
 		`textarea id="section_identity" name="section_identity" rows="3"`,
@@ -1128,6 +1963,9 @@ func TestFormPolishLabelsAndCancelTargets(t *testing.T) {
 	}
 	if strings.Contains(body, "Save NPC") {
 		t.Fatalf("edit form should use generic save label:\n%s", body)
+	}
+	if strings.Contains(body, `type="checkbox" name="field_name_known"`) || strings.Contains(body, `id="field_name_known" type="checkbox"`) {
+		t.Fatalf("bool structured fields should render as Yes/No selects, not checkboxes:\n%s", body)
 	}
 	if strings.Contains(body, `<div class="field-row">`) {
 		t.Fatalf("edit form still uses asymmetric structured field grid:\n%s", body)
@@ -1556,7 +2394,7 @@ func TestEntityDetailRendersBacklinks(t *testing.T) {
 	}
 	body := rec.Body.String()
 	for _, want := range []string{
-		`<h2>Connections:</h2>`,
+		`<h2>References</h2>`,
 		`<h3 class="backlink-type">Location</h3>`,
 		`href="/entities/` + intString(manor.ID) + `">Bramwell Manor</a>`,
 		`<h3 class="backlink-type">NPC</h3>`,
@@ -1578,6 +2416,308 @@ func TestEntityDetailRendersBacklinks(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), `<p>No links yet.</p>`) {
 		t.Fatalf("empty backlinks section missing:\n%s", rec.Body.String())
 	}
+}
+
+func TestEntityDetailAndEditUseStructuredRelationships(t *testing.T) {
+	ctx := context.Background()
+	app, store, manager := newTestApp(t, ctx)
+	session := createCampaignForTest(t, ctx, store)
+
+	mira := createEntityForTest(t, ctx, store, storage.EntityTypeNPC, "Mira Tannen", "alive")
+	pell := createEntityForTest(t, ctx, store, storage.EntityTypeNPC, "Pell Tannen", "alive")
+	crown := createEntityForTest(t, ctx, store, storage.EntityTypeFaction, "The Crown", "active")
+	relationship, err := store.CreateRelationship(ctx, storage.RelationshipInput{
+		FromID:                  mira.ID,
+		ToID:                    pell.ID,
+		Type:                    "family_of",
+		Qualifier:               json.RawMessage(`{"from_label":"apothecary","to_label":"cousin"}`),
+		Confidence:              storage.ConfidenceEstablished,
+		Visibility:              storage.VisibilityDMOnly,
+		CreatedInSessionID:      session.ID,
+		LastModifiedInSessionID: session.ID,
+	})
+	if err != nil {
+		t.Fatalf("create relationship: %v", err)
+	}
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/entities/"+intString(mira.ID), nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("detail status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		`<h2>Connections</h2>`,
+		`<table class="table home-index-table relationship-index-table">`,
+		`<th>Connection</th>`,
+		`<th>Relationship</th>`,
+		`<th>Confidence</th>`,
+		`data-wikilink-preview="` + intString(pell.ID) + `" href="/entities/` + intString(pell.ID) + `">Pell Tannen</a>`,
+		`<span class="relationship-label">cousin</span>`,
+		`Established`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("detail missing relationship markup %q:\n%s", want, body)
+		}
+	}
+	tableStart := strings.Index(body, `<table class="table home-index-table relationship-index-table">`)
+	if tableStart == -1 {
+		t.Fatalf("relationship table missing:\n%s", body)
+	}
+	tableEnd := strings.Index(body[tableStart:], `</table>`)
+	if tableEnd == -1 {
+		t.Fatalf("relationship table missing:\n%s", body)
+	}
+	relationshipTable := body[tableStart : tableStart+tableEnd]
+	for _, unwanted := range []string{`<th>Details</th>`, `<th>Type</th>`, `<th>Direction</th>`, `DM Only`, `Family Of`, `Mutual`} {
+		if strings.Contains(relationshipTable, unwanted) {
+			t.Fatalf("relationship detail grid should not include %q:\n%s", unwanted, relationshipTable)
+		}
+	}
+	if strings.Contains(body, `class="relationship-list"`) {
+		t.Fatalf("detail should render relationships as an index-style grid, not the old list:\n%s", body)
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/entities/"+intString(pell.ID), nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("other detail status = %d", rec.Code)
+	}
+	body = rec.Body.String()
+	for _, want := range []string{
+		`data-wikilink-preview="` + intString(mira.ID) + `" href="/entities/` + intString(mira.ID) + `">Mira Tannen</a>`,
+		`<span class="relationship-label">apothecary</span>`,
+		`Established`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("other detail missing relationship grid value %q:\n%s", want, body)
+		}
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/entities/"+intString(mira.ID)+"/edit", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("edit status = %d", rec.Code)
+	}
+	body = rec.Body.String()
+	for _, want := range []string{
+		`name="relationship_count" value="2"`,
+		`name="relationship_0_id" value="` + intString(relationship.ID) + `"`,
+		`class="relationship-editor-row relationship-editor-row-existing" data-relationship-row data-relationship-existing="1">`,
+		`class="relationship-editor-row relationship-editor-row-new" data-relationship-row data-relationship-existing="0" hidden>`,
+		`data-relationship-collapsed hidden`,
+		`class="secondary relationship-undo-button" type="button" data-relationship-undo>Undo</button>`,
+		`class="danger relationship-remove-button" type="button" data-relationship-remove>Remove</button>`,
+		`data-relationship-add>Add connection</button>`,
+		`name="relationship_0_this_label" type="text" value="cousin"`,
+		`name="relationship_0_other_label" type="text" value="apothecary"`,
+		`data-public-entity-control hidden><label for="relationship_0_visibility">Visibility</label>`,
+		`>Relationship Notes</label>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("edit form missing relationship control %q:\n%s", want, body)
+		}
+	}
+	for _, unwanted := range []string{
+		"Typed relationships are stored as graph edges",
+		`<h3>Connection</h3>`,
+		`type="checkbox" name="relationship_0_remove"`,
+	} {
+		if strings.Contains(body, unwanted) {
+			t.Fatalf("edit form contained unwanted relationship UI %q:\n%s", unwanted, body)
+		}
+	}
+
+	form := url.Values{
+		"name":                       {"Mira Tannen"},
+		"field_status":               {"alive"},
+		"field_name_known":           {"on"},
+		"section_identity":           {"Mira keeps careful records."},
+		"relationship_count":         {"2"},
+		"relationship_0_id":          {intString(relationship.ID)},
+		"relationship_0_direction":   {"out"},
+		"relationship_0_type":        {"member_of"},
+		"relationship_0_other_id":    {intString(crown.ID)},
+		"relationship_0_this_label":  {"patron"},
+		"relationship_0_other_label": {"agent"},
+		"relationship_0_confidence":  {"suspected"},
+		"relationship_0_visibility":  {"public"},
+		"relationship_1_direction":   {"out"},
+		"relationship_1_type":        {"family_of"},
+		"relationship_1_other_id":    {intString(pell.ID)},
+		"relationship_1_this_label":  {"cousin"},
+		"relationship_1_other_label": {"cousin"},
+		"relationship_1_confidence":  {"established"},
+		"relationship_1_visibility":  {"dm_only"},
+	}
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/entities/"+intString(mira.ID), strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("update status = %d body = %s", rec.Code, rec.Body.String())
+	}
+	relationships, err := store.ListRelationships(ctx, storage.RelationshipFilter{EntityID: mira.ID})
+	if err != nil {
+		t.Fatalf("list relationships: %v", err)
+	}
+	if len(relationships) != 2 {
+		t.Fatalf("relationship count = %d, want 2: %#v", len(relationships), relationships)
+	}
+	var updatedMember, newFamily bool
+	for _, rel := range relationships {
+		switch {
+		case rel.ID == relationship.ID:
+			updatedMember = rel.Type == "member_of" && rel.ToID == crown.ID && rel.Confidence == storage.ConfidenceSuspected && rel.Visibility == storage.VisibilityPublic
+		case rel.Type == "family_of" && rel.ToID == pell.ID:
+			newFamily = relationshipQualifierForEntity(mira.ID, rel) == "cousin"
+		}
+	}
+	if !updatedMember || !newFamily {
+		t.Fatalf("relationships after update = %#v", relationships)
+	}
+}
+
+func TestRelationshipDisplayUsesLabelsOrTypeDirectionFallback(t *testing.T) {
+	relationship := storage.Relationship{
+		FromID:    1,
+		ToID:      2,
+		Type:      "leader_of",
+		Qualifier: json.RawMessage(`{"to_label":"patron"}`),
+	}
+	label, meta := relationshipDisplayForEntity(1, relationship, schemapkg.RelationshipType{Name: "leader_of"})
+	if label != "patron" || meta != "" {
+		t.Fatalf("labeled relationship display = %q / %q, want patron / empty", label, meta)
+	}
+
+	relationship.Qualifier = nil
+	label, meta = relationshipDisplayForEntity(2, relationship, schemapkg.RelationshipType{Name: "leader_of"})
+	if label != "Leader Of" || meta != "Incoming" {
+		t.Fatalf("incoming relationship fallback = %q / %q, want Leader Of / Incoming", label, meta)
+	}
+
+	relationship.Type = "family_of"
+	label, meta = relationshipDisplayForEntity(1, relationship, schemapkg.RelationshipType{Name: "family_of", Symmetric: true})
+	if label != "Family Of" || meta != "Mutual" {
+		t.Fatalf("symmetric relationship fallback = %q / %q, want Family Of / Mutual", label, meta)
+	}
+}
+
+func TestRelationshipEditFormPreservesIncomingRelationshipValues(t *testing.T) {
+	ctx := context.Background()
+	app, store, manager := newTestApp(t, ctx)
+	session := createCampaignForTest(t, ctx, store)
+
+	aldric := createEntityForTest(t, ctx, store, storage.EntityTypeNPC, "Lord Aldric Veshren", "alive")
+	thirdDocument := createEntityForTest(t, ctx, store, storage.EntityTypeItem, "Third Document", "hidden")
+	veshrenSignet := createEntityForTest(t, ctx, store, storage.EntityTypeItem, "Veshren Signet", "in_use")
+	house := createEntityForTest(t, ctx, store, storage.EntityTypeFaction, "House Veshren", "active")
+	crown := createEntityForTest(t, ctx, store, storage.EntityTypeFaction, "The Crown", "active")
+	for _, input := range []storage.RelationshipInput{
+		{FromID: thirdDocument.ID, ToID: aldric.ID, Type: "currently_held_by", Confidence: storage.ConfidenceEstablished, Visibility: storage.VisibilityDMOnly, CreatedInSessionID: session.ID},
+		{FromID: veshrenSignet.ID, ToID: aldric.ID, Type: "currently_held_by", Confidence: storage.ConfidenceEstablished, Visibility: storage.VisibilityDMOnly, CreatedInSessionID: session.ID},
+		{FromID: aldric.ID, ToID: house.ID, Type: "leader_of", Confidence: storage.ConfidenceEstablished, Visibility: storage.VisibilityDMOnly, CreatedInSessionID: session.ID},
+		{FromID: aldric.ID, ToID: crown.ID, Type: "serves", Qualifier: json.RawMessage(`{"pressure":"allied_under_pressure"}`), Confidence: storage.ConfidenceEstablished, Visibility: storage.VisibilityDMOnly, CreatedInSessionID: session.ID},
+	} {
+		if _, err := store.CreateRelationship(ctx, input); err != nil {
+			t.Fatalf("create relationship %q: %v", input.Type, err)
+		}
+	}
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/entities/"+intString(aldric.ID)+"/edit", nil)
+	req.AddCookie(manager.LoginCookie())
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("edit status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		`data-relationship-current-type="npc"`,
+		`name="relationship_count" value="5"`,
+		`name="relationship_0_id"`,
+		`id="relationship_0_direction" name="relationship_0_direction" data-relationship-direction><option value="out">This page -&gt; other</option><option value="in" selected>Other -&gt; this page</option>`,
+		`id="relationship_0_type" name="relationship_0_type" data-relationship-type>`,
+		`<option value="currently_held_by" data-relationship-from="item" data-relationship-to="npc|pc" selected>Currently Held By</option>`,
+		`id="relationship_0_other_id" name="relationship_0_other_id" data-relationship-other>`,
+		`<option value="` + intString(thirdDocument.ID) + `" data-entity-type="item" selected>Third Document</option>`,
+		`id="relationship_2_direction" name="relationship_2_direction" data-relationship-direction><option value="out" selected>This page -&gt; other</option>`,
+		`<option value="leader_of" data-relationship-from="npc" data-relationship-to="faction" selected>Leader Of</option>`,
+		`<option value="` + intString(house.ID) + `" data-entity-type="faction" selected>House Veshren</option>`,
+		`id="relationship_3_direction" name="relationship_3_direction" data-relationship-direction><option value="out" selected>This page -&gt; other</option>`,
+		`<option value="serves" data-relationship-from="npc" data-relationship-to="npc|faction" selected>Serves</option>`,
+		`<option value="` + intString(crown.ID) + `" data-entity-type="faction" selected>The Crown</option>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("edit form missing preserved relationship value %q:\n%s", want, body)
+		}
+	}
+}
+
+func TestRelationshipFormRowsIncludeStoredValuesOutsideDefaultOptions(t *testing.T) {
+	effective, err := schemapkg.LoadDefault()
+	if err != nil {
+		t.Fatalf("load schema: %v", err)
+	}
+	app := &App{schema: effective}
+	current := storage.Entity{ID: 1, Type: storage.EntityTypeNPC, Name: "Current NPC"}
+	archivedTarget := storage.Entity{ID: 2, Type: storage.EntityTypeItem, Name: "Archived Relic", ArchivedAt: &time.Time{}}
+	relationships := []storage.Relationship{
+		{
+			ID:         10,
+			FromID:     archivedTarget.ID,
+			ToID:       current.ID,
+			Type:       "legacy_link",
+			Confidence: storage.Confidence("rumored"),
+			Visibility: storage.Visibility("private"),
+		},
+	}
+	data := app.relationshipFormData(current, relationships, []storage.Entity{current, archivedTarget})
+	if data.ShowVisibility {
+		t.Fatalf("default DM-only entity should hide relationship visibility controls")
+	}
+	row := data.Rows[0]
+
+	for _, check := range []struct {
+		name    string
+		options []FormOption
+		value   string
+		label   string
+	}{
+		{name: "type", options: row.TypeOptions, value: "legacy_link", label: "Legacy Link"},
+		{name: "entity", options: row.EntityOptions, value: intString(archivedTarget.ID), label: "Archived Relic (Archived)"},
+		{name: "confidence", options: row.ConfidenceOptions, value: "rumored", label: "Rumored"},
+		{name: "visibility", options: row.VisibilityOptions, value: "private", label: "Private"},
+	} {
+		if !formOptionsContain(check.options, check.value, check.label) {
+			t.Fatalf("%s options missing (%q, %q): %#v", check.name, check.value, check.label, check.options)
+		}
+	}
+
+	publicContent, err := marshalEntityContent(map[string]string{"identity": "Current NPC"}, map[string]any{"visibility": string(storage.VisibilityPublic)})
+	if err != nil {
+		t.Fatalf("marshal public entity content: %v", err)
+	}
+	current.Content = publicContent
+	if !app.relationshipFormData(current, relationships, []storage.Entity{current, archivedTarget}).ShowVisibility {
+		t.Fatalf("public entity should show relationship visibility controls")
+	}
+}
+
+func formOptionsContain(options []FormOption, value string, label string) bool {
+	for _, option := range options {
+		if option.Value == value && option.Label == label {
+			return true
+		}
+	}
+	return false
 }
 
 func TestSearchPageRendersFTSResults(t *testing.T) {
@@ -2289,7 +3429,7 @@ func TestPublicBacklinksRespectFieldAndSectionVisibility(t *testing.T) {
 	}
 	body := rec.Body.String()
 	for _, want := range []string{
-		`<h2>Connections:</h2>`,
+		`<h2>References</h2>`,
 		`href="` + base + `/entities/` + intString(publicSectionSource.ID) + `">Bramwell Manor</a>`,
 		`href="` + base + `/entities/` + intString(publicFieldSource.ID) + `">Lantern Guild</a>`,
 	} {

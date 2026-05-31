@@ -5,7 +5,8 @@ relationships:
   - type: family_of
     to: "[[Pell Tannen]]"
     qualifier:
-      kinship_term: cousin
+      from_label: cousin
+      to_label: cousin
   - type: resides_at
     to: "[[Bramwell]]"
 ---
@@ -21,4 +22,4 @@ Soft-spoken, deliberate, and careful never to say more than she can defend.
 
 ## Session History
 
-Session 17: Named [[Pell Tannen]] as her source at the docks.
+Session 2: Named [[Pell Tannen]] as her source at the docks.

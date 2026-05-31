@@ -212,6 +212,47 @@ templ Layout(data PageData, authed bool) {
 					});
 				})();
 				(function() {
+					function closeDialog(dialog) {
+						if (!dialog) {
+							return;
+						}
+						if (typeof dialog.close === "function") {
+							dialog.close();
+						} else {
+							dialog.removeAttribute("open");
+						}
+					}
+					document.addEventListener("click", function(event) {
+						var target = event.target;
+						if (!(target instanceof Element)) {
+							return;
+						}
+						var opener = target.closest("[data-modal-open]");
+						if (opener) {
+							event.preventDefault();
+							var id = opener.getAttribute("data-modal-open");
+							var dialog = id ? document.getElementById(id) : null;
+							if (!dialog || dialog.tagName !== "DIALOG") {
+								return;
+							}
+							if (typeof dialog.showModal === "function") {
+								dialog.showModal();
+							} else {
+								dialog.setAttribute("open", "");
+							}
+							return;
+						}
+						var closer = target.closest("[data-modal-close]");
+						if (closer) {
+							event.preventDefault();
+							closeDialog(closer.closest("dialog"));
+						}
+					});
+					document.addEventListener("htmx:beforeSwap", function() {
+						document.querySelectorAll("dialog[open]").forEach(closeDialog);
+					});
+				})();
+				(function() {
 					var current = null;
 					function open(url) {
 						close();
@@ -434,6 +475,244 @@ templ Layout(data PageData, authed bool) {
 				})();
 				(function() {
 					function bind(section) {
+						if (section.dataset.relationshipEditorBound === "1") {
+							return;
+						}
+						section.dataset.relationshipEditorBound = "1";
+						var addButton = section.querySelector("[data-relationship-add]");
+						var empty = section.querySelector(".relationship-empty");
+						function hiddenRows() {
+							return Array.prototype.slice.call(section.querySelectorAll("[data-relationship-row][hidden]"));
+						}
+						function reusableRows() {
+							var removedNewRows = Array.prototype.slice.call(section.querySelectorAll("[data-relationship-row].relationship-editor-row-removed")).filter(function(row) {
+								return row.getAttribute("data-relationship-existing") !== "1";
+							});
+							return hiddenRows().concat(removedNewRows);
+						}
+						function activeRows() {
+							return Array.prototype.slice.call(section.querySelectorAll("[data-relationship-row]")).filter(function(row) {
+								return !row.hidden;
+							});
+						}
+						function setRowControls(row, enabled) {
+							row.querySelectorAll("select, textarea, input:not([type='hidden'])").forEach(function(control) {
+								control.disabled = !enabled;
+							});
+						}
+						function typeListContains(list, entityType) {
+							if (!entityType) {
+								return false;
+							}
+							return list.split("|").some(function(value) {
+								value = value.trim();
+								return value === entityType || (value === "any" && entityType !== "session");
+							});
+						}
+						function setOptionAvailable(option, available) {
+							option.hidden = !available;
+							option.disabled = !available;
+						}
+						function relationshipEndpointAllowed(typeOption, fromType, toType) {
+							if (!typeOption || !typeOption.value) {
+								return true;
+							}
+							var allowedFrom = typeOption.getAttribute("data-relationship-from") || "";
+							var allowedTo = typeOption.getAttribute("data-relationship-to") || "";
+							if (allowedFrom && allowedFrom !== "any" && allowedFrom !== fromType) {
+								return false;
+							}
+							if (!allowedTo) {
+								return true;
+							}
+							if (typeListContains(allowedTo, toType)) {
+								return true;
+							}
+							return false;
+						}
+						function filterRelationshipRow(row, preserveInvalidSelected) {
+							preserveInvalidSelected = preserveInvalidSelected === true;
+							var currentType = section.getAttribute("data-relationship-current-type") || "";
+							var direction = row.querySelector("[data-relationship-direction]");
+							var typeSelect = row.querySelector("[data-relationship-type]");
+							var otherSelect = row.querySelector("[data-relationship-other]");
+							if (!direction || !typeSelect || !otherSelect) {
+								return;
+							}
+							var incoming = direction.value === "in";
+							Array.prototype.slice.call(typeSelect.options).forEach(function(option) {
+								if (!option.value) {
+									setOptionAvailable(option, true);
+									return;
+								}
+								var allowedFrom = option.getAttribute("data-relationship-from") || "";
+								var allowedTo = option.getAttribute("data-relationship-to") || "";
+								var available = true;
+								if (incoming) {
+									available = !allowedFrom && !allowedTo ? true : typeListContains(allowedTo, currentType);
+								} else {
+									available = allowedFrom === "" || allowedFrom === "any" || allowedFrom === currentType;
+								}
+								setOptionAvailable(option, available || (preserveInvalidSelected && option.selected));
+							});
+							if (typeSelect.selectedOptions.length && typeSelect.selectedOptions[0].hidden && !preserveInvalidSelected) {
+								typeSelect.value = "";
+							}
+							var selectedType = typeSelect.selectedOptions.length ? typeSelect.selectedOptions[0] : null;
+							if (!selectedType || !selectedType.value) {
+								otherSelect.value = "";
+								otherSelect.disabled = true;
+								Array.prototype.slice.call(otherSelect.options).forEach(function(option) {
+									setOptionAvailable(option, !option.value);
+								});
+								return;
+							}
+							otherSelect.disabled = false;
+							Array.prototype.slice.call(otherSelect.options).forEach(function(option) {
+								if (!option.value) {
+									setOptionAvailable(option, true);
+									return;
+								}
+								var otherType = option.getAttribute("data-entity-type") || "";
+								var allowed = incoming
+									? relationshipEndpointAllowed(selectedType, otherType, currentType)
+									: relationshipEndpointAllowed(selectedType, currentType, otherType);
+								setOptionAvailable(option, allowed || (preserveInvalidSelected && option.selected));
+							});
+							if (otherSelect.selectedOptions.length && otherSelect.selectedOptions[0].hidden && !preserveInvalidSelected) {
+								otherSelect.value = "";
+							}
+						}
+						function filterRelationshipRows(preserveInvalidSelected) {
+							section.querySelectorAll("[data-relationship-row]").forEach(function(row) {
+								filterRelationshipRow(row, preserveInvalidSelected);
+							});
+						}
+						function resetNewRow(row) {
+							row.querySelectorAll("select").forEach(function(select) {
+								select.selectedIndex = 0;
+							});
+							row.querySelectorAll("input:not([type='hidden']), textarea").forEach(function(input) {
+								input.value = "";
+							});
+							var flag = row.querySelector("[data-relationship-remove-flag]");
+							if (flag) {
+								flag.value = "";
+							}
+							setRowControls(row, true);
+						}
+						function collapseRow(row) {
+							row.classList.add("relationship-editor-row-removed");
+							setRowControls(row, false);
+							var body = row.querySelector("[data-relationship-body]");
+							var buttons = row.querySelector("[data-relationship-actions]");
+							var collapsed = row.querySelector("[data-relationship-collapsed]");
+							if (body) {
+								body.hidden = true;
+							}
+							if (buttons) {
+								buttons.hidden = true;
+							}
+							if (collapsed) {
+								collapsed.hidden = false;
+							}
+						}
+						function expandRow(row) {
+							row.hidden = false;
+							row.classList.remove("relationship-editor-row-removed");
+							setRowControls(row, true);
+							var body = row.querySelector("[data-relationship-body]");
+							var buttons = row.querySelector("[data-relationship-actions]");
+							var collapsed = row.querySelector("[data-relationship-collapsed]");
+							var flag = row.querySelector("[data-relationship-remove-flag]");
+							if (flag) {
+								flag.value = "";
+							}
+							if (body) {
+								body.hidden = false;
+							}
+							if (buttons) {
+								buttons.hidden = false;
+							}
+							if (collapsed) {
+								collapsed.hidden = true;
+							}
+						}
+						function updateAddButton() {
+							if (addButton) {
+								addButton.hidden = reusableRows().length === 0;
+							}
+							if (empty) {
+								empty.hidden = activeRows().length > 0;
+							}
+						}
+						if (addButton) {
+							addButton.addEventListener("click", function() {
+								var next = reusableRows()[0];
+								if (!next) {
+									updateAddButton();
+									return;
+								}
+								expandRow(next);
+								resetNewRow(next);
+								var first = next.querySelector("select, input:not([type='hidden'])");
+								if (first && typeof first.focus === "function") {
+									first.focus();
+								}
+								filterRelationshipRow(next, false);
+								updateAddButton();
+							});
+						}
+						section.querySelectorAll("[data-relationship-direction], [data-relationship-type]").forEach(function(control) {
+							control.addEventListener("change", function() {
+								var row = control.closest("[data-relationship-row]");
+								if (row) {
+									filterRelationshipRow(row, false);
+								}
+							});
+						});
+						section.querySelectorAll("[data-relationship-remove]").forEach(function(button) {
+							button.addEventListener("click", function() {
+								var row = button.closest("[data-relationship-row]");
+								if (!row) {
+									return;
+								}
+								var flag = row.querySelector("[data-relationship-remove-flag]");
+								var existing = row.getAttribute("data-relationship-existing") === "1";
+								if (flag && existing) {
+									flag.value = "on";
+								}
+								if (!existing) {
+									collapseRow(row);
+									updateAddButton();
+									return;
+								}
+								collapseRow(row);
+								updateAddButton();
+							});
+						});
+						section.querySelectorAll("[data-relationship-undo]").forEach(function(button) {
+							button.addEventListener("click", function() {
+								var row = button.closest("[data-relationship-row]");
+								if (!row) {
+									return;
+								}
+								expandRow(row);
+								filterRelationshipRow(row, true);
+								updateAddButton();
+							});
+						});
+						filterRelationshipRows(true);
+						updateAddButton();
+					}
+					function bindAll() {
+						document.querySelectorAll(".relationship-editor-section").forEach(bind);
+					}
+					document.addEventListener("DOMContentLoaded", bindAll);
+					document.addEventListener("htmx:afterSwap", bindAll);
+				})();
+				(function() {
+					function bind(section) {
 						if (section.dataset.imageFieldBound === "1") {
 							return;
 						}
@@ -534,6 +813,9 @@ templ Layout(data PageData, authed bool) {
 							return;
 						}
 						var showControls = select.value === "public";
+						form.querySelectorAll("[data-public-entity-control]").forEach(function(control) {
+							control.hidden = !showControls;
+						});
 						form.querySelectorAll("[data-player-visible-toggle]").forEach(function(toggle) {
 							toggle.hidden = !showControls;
 							toggle.querySelectorAll("input").forEach(function(input) {
@@ -643,6 +925,7 @@ templ Layout(data PageData, authed bool) {
 						--secondary-border: var(--line-strong);
 					}
 					* { box-sizing: border-box; }
+					[hidden] { display: none !important; }
 					body {
 						margin: 0;
 						background: var(--bg);
@@ -1083,6 +1366,39 @@ templ Layout(data PageData, authed bool) {
 						color: var(--danger-ink);
 					}
 					.button.danger:hover, button.danger:hover { background: var(--danger); border-color: var(--line); color: var(--danger-ink); }
+					.modal-dialog {
+						width: min(480px, calc(100vw - 32px));
+						padding: 0;
+						border: 1px solid var(--line);
+						border-radius: var(--radius);
+						background: var(--surface);
+						color: var(--text);
+						box-shadow: 0 18px 60px rgba(0, 0, 0, 0.35);
+					}
+					.modal-dialog::backdrop {
+						background: rgba(0, 0, 0, 0.62);
+					}
+					.modal-body {
+						display: grid;
+						gap: var(--space-3);
+						padding: var(--space-5);
+					}
+					.modal-body h2 {
+						margin: 0;
+					}
+					.modal-body p {
+						margin: 0;
+						font-family: var(--font-sans);
+						font-size: 14px;
+						line-height: 1.5;
+					}
+					.modal-actions {
+						display: flex;
+						align-items: center;
+						gap: var(--space-2);
+						flex-wrap: wrap;
+						margin-top: var(--space-2);
+					}
 					button:disabled,
 					button:disabled:hover {
 						background: var(--secondary-bg);
@@ -1269,6 +1585,21 @@ templ Layout(data PageData, authed bool) {
 						border-color: var(--line-strong);
 						color: var(--text);
 					}
+					.session-state-processing {
+						background: var(--accent-soft);
+						border-color: var(--accent-line);
+						color: var(--accent-strong);
+					}
+					.session-state-review {
+						background: var(--surface-subtle);
+						border-color: var(--warning);
+						color: var(--warning);
+					}
+					.session-state-review_failed {
+						background: var(--error-bg);
+						border-color: var(--error-border);
+						color: var(--error-text);
+					}
 					.session-state-archived {
 						background: var(--archive-bg);
 						border-color: var(--archive-border);
@@ -1402,6 +1733,105 @@ templ Layout(data PageData, authed bool) {
 					.backlink-archived {
 						margin-left: var(--space-2);
 					}
+					.relationship-index-table {
+						font-family: var(--font-sans);
+					}
+					.relationship-index-table th,
+					.relationship-index-table tbody td {
+						padding-top: var(--space-2);
+						padding-bottom: var(--space-2);
+					}
+					.relationship-index-table tbody td {
+						height: 34px;
+					}
+					.relationship-index-table .relationship-label {
+						color: var(--text);
+						font-size: 14px;
+					}
+					.relationship-label,
+					.relationship-relation-meta,
+					.relationship-meta {
+						color: var(--muted);
+						font-size: 12px;
+						font-weight: 600;
+					}
+					.relationship-editor-list {
+						display: grid;
+						gap: var(--space-4);
+						margin-top: var(--space-3);
+					}
+					.relationship-editor-row {
+						display: grid;
+						gap: var(--space-3);
+						padding: var(--space-3);
+						border-left: 3px solid var(--line-strong);
+						border-radius: var(--radius);
+						background: var(--surface-subtle);
+					}
+					.relationship-editor-row[hidden] {
+						display: none;
+					}
+					.relationship-editor-row-new {
+						border-left-color: var(--accent);
+					}
+					.relationship-editor-row-removed {
+						gap: 0;
+						padding: var(--space-2) var(--space-3);
+						border-left-color: var(--danger);
+						background: var(--surface);
+					}
+					.relationship-editor-grid {
+						display: grid;
+						grid-template-columns: repeat(3, minmax(0, 1fr));
+						align-items: start;
+						gap: var(--space-4);
+					}
+					.relationship-editor-field {
+						display: flex;
+						flex-direction: column;
+						gap: var(--space-2);
+						min-width: 0;
+					}
+					.relationship-editor-field label {
+						display: block;
+						min-height: 1rem;
+						line-height: 1rem;
+					}
+					.relationship-editor-field input[type="text"],
+					.relationship-editor-field select {
+						min-height: 2.5rem;
+					}
+					.relationship-editor-grid[hidden],
+					.relationship-editor-field[hidden],
+					.relationship-row-actions[hidden] {
+						display: none;
+					}
+					.relationship-editor-collapsed {
+						display: flex;
+						align-items: baseline;
+						justify-content: space-between;
+						gap: var(--space-3);
+						flex-wrap: wrap;
+					}
+					.relationship-editor-collapsed[hidden] {
+						display: none;
+					}
+					.relationship-editor-collapsed p {
+						margin: 0;
+						color: var(--muted);
+						font-family: var(--font-sans);
+						font-size: 14px;
+					}
+					.relationship-remove-button,
+					.relationship-undo-button {
+						width: auto;
+					}
+					.relationship-editor-actions {
+						margin-top: var(--space-4);
+					}
+					.relationship-row-actions {
+						margin-top: 0;
+					}
 					.search-page {
 						max-width: var(--content-wide);
 						margin: 0 auto;
@@ -1532,6 +1962,279 @@ templ Layout(data PageData, authed bool) {
 						min-height: 14rem;
 						border-color: var(--line-strong);
 					}
+					.mention-extraction-result {
+						margin-top: var(--space-6);
+					}
+					.session-recap-draft {
+						display: grid;
+						gap: var(--space-3);
+						margin-top: var(--space-5);
+						padding: var(--space-3) 0;
+						border-top: 1px solid var(--line);
+					}
+					.session-recap-draft h3 {
+						margin: 0;
+					}
+					.review-item-head {
+						display: flex;
+						align-items: baseline;
+						justify-content: space-between;
+						gap: var(--space-3);
+						flex-wrap: wrap;
+					}
+					.review-state {
+						display: inline-flex;
+						align-items: center;
+						border: 1px solid var(--line);
+						border-radius: 999px;
+						padding: 2px 7px;
+						font-family: var(--font-sans);
+						font-size: 11px;
+						font-weight: 800;
+						line-height: 1.2;
+						text-transform: uppercase;
+					}
+					.review-state-pending {
+						background: var(--surface);
+						color: var(--muted);
+					}
+					.review-state-applied {
+						background: var(--accent-soft);
+						color: var(--accent-strong);
+					}
+					.review-state-discarded {
+						background: var(--danger);
+						color: var(--danger-ink);
+					}
+					.review-item-collapsed {
+						display: flex;
+						align-items: center;
+						justify-content: space-between;
+						gap: var(--space-3);
+						flex-wrap: wrap;
+					}
+					.review-item-actions {
+						margin-top: var(--space-1);
+					}
+					.diff-proposals {
+						margin-top: var(--space-6);
+						padding-top: var(--space-4);
+						border-top: 1px solid var(--line);
+					}
+					.diff-proposals h3 {
+						margin-top: 0;
+					}
+					.diff-proposal-list {
+						display: grid;
+						gap: var(--space-4);
+						margin-top: var(--space-4);
+					}
+					.diff-proposal-card {
+						display: grid;
+						gap: var(--space-2);
+						padding: var(--space-3);
+						border-left: 3px solid transparent;
+						border-radius: var(--radius);
+						background: var(--surface-subtle);
+					}
+					.diff-proposal-card-create {
+						border-left-color: var(--accent);
+					}
+					.diff-proposal-card-update {
+						border-left-color: var(--warning);
+					}
+					.diff-proposal-main {
+						display: flex;
+						align-items: baseline;
+						gap: var(--space-2);
+						flex-wrap: wrap;
+					}
+					.diff-proposal-main strong {
+						font-family: var(--font-serif);
+						font-size: 17px;
+					}
+					.diff-proposal-main span {
+						color: var(--muted);
+						font-family: var(--font-sans);
+						font-size: 12px;
+						font-weight: 700;
+						text-transform: uppercase;
+					}
+					.diff-proposal-main .proposal-kind-create {
+						color: var(--accent-strong);
+					}
+					.diff-proposal-main .proposal-kind-update {
+						color: var(--warning);
+					}
+					.diff-proposal-card p {
+						margin: 0;
+						font-family: var(--font-sans);
+						font-size: 14px;
+						line-height: 1.5;
+					}
+					.review-item-applied,
+					.review-item-discarded {
+						opacity: 0.86;
+					}
+					.diff-change-list {
+						display: grid;
+						gap: var(--space-2);
+						margin-top: var(--space-1);
+					}
+					.diff-change {
+						display: grid;
+						gap: 2px;
+						font-family: var(--font-sans);
+						font-size: 13px;
+					}
+					.diff-change strong {
+						color: var(--muted);
+						font-size: 11px;
+						text-transform: uppercase;
+					}
+					.proposal-change-list {
+						display: grid;
+						gap: var(--space-3);
+						margin-top: var(--space-2);
+					}
+					.proposal-warning-list {
+						display: grid;
+						gap: var(--space-2);
+						margin-top: var(--space-2);
+					}
+					.proposal-warning-list h4 {
+						margin: 0;
+					}
+					.proposal-change {
+						display: grid;
+						gap: var(--space-2);
+					}
+					.proposal-change-head {
+						display: flex;
+						align-items: baseline;
+						gap: var(--space-2);
+						flex-wrap: wrap;
+					}
+					.proposal-change-head strong {
+						color: var(--muted);
+						font-size: 11px;
+						text-transform: uppercase;
+					}
+					.proposal-change-head span {
+						color: var(--muted);
+						font-family: var(--font-sans);
+						font-size: 13px;
+					}
+					.proposal-diff {
+						display: grid;
+						overflow: hidden;
+						border: 1px solid var(--line);
+						border-radius: var(--radius);
+						background: var(--surface);
+					}
+					.proposal-diff-line {
+						display: grid;
+						grid-template-columns: 2rem minmax(0, 1fr);
+						border-top: 1px solid var(--line);
+					}
+					.proposal-diff-line:first-child {
+						border-top: 0;
+					}
+					.proposal-diff-marker {
+						display: flex;
+						align-items: flex-start;
+						justify-content: center;
+						padding: var(--space-2) 0;
+						border-right: 1px solid var(--line);
+						font-family: var(--font-mono);
+						font-size: 13px;
+						font-weight: 800;
+					}
+					.proposal-diff-body {
+						min-width: 0;
+						padding: var(--space-2) var(--space-3);
+					}
+					.proposal-diff-body pre {
+						margin: 0;
+						white-space: pre-wrap;
+						overflow-wrap: anywhere;
+						color: var(--text);
+						font-family: var(--font-serif);
+						font-size: 15px;
+						line-height: 1.55;
+					}
+					.proposal-diff-before .proposal-diff-marker {
+						color: var(--danger-ink);
+						background: var(--danger);
+					}
+					.proposal-diff-before pre {
+						color: var(--muted);
+					}
+					.proposal-diff-after .proposal-diff-marker {
+						color: var(--accent-strong);
+						background: var(--accent-soft);
+					}
+					.proposal-diff-editor,
+					.proposal-diff-editor:hover,
+					.proposal-diff-editor:focus {
+						min-height: 0;
+						padding: 0;
+						border: 0;
+						border-radius: 0;
+						background: transparent;
+						color: var(--text);
+						font-family: var(--font-serif);
+						font-size: 15px;
+						line-height: 1.55;
+						resize: vertical;
+					}
+					.proposal-diff-editor:focus {
+						outline: 2px solid var(--focus);
+						outline-offset: 2px;
+					}
+					.diff-skip-list {
+						color: var(--muted);
+						font-family: var(--font-sans);
+						font-size: 14px;
+					}
+					.continuity-check {
+						margin-top: var(--space-6);
+						padding-top: var(--space-4);
+						border-top: 1px solid var(--line);
+					}
+					.continuity-check h3 {
+						margin-top: 0;
+					}
+					.continuity-list {
+						display: grid;
+						gap: var(--space-3);
+						margin-top: var(--space-4);
+					}
+					.continuity-warning {
+						display: grid;
+						gap: var(--space-1);
+						padding: var(--space-3) 0;
+						border-top: 1px solid var(--line);
+						font-family: var(--font-sans);
+						font-size: 14px;
+					}
+					.continuity-warning strong {
+						font-size: 11px;
+						text-transform: uppercase;
+					}
+					.continuity-warning p {
+						margin: 0;
+						line-height: 1.5;
+					}
+					.continuity-error strong {
+						color: var(--danger);
+					}
+					.continuity-warn strong {
+						color: var(--accent-strong);
+					}
+					.continuity-info strong {
+						color: var(--muted);
+					}
 					.field-list {
 						display: grid;
 						gap: var(--space-2);
@@ -1651,6 +2354,37 @@ templ Layout(data PageData, authed bool) {
 						padding: var(--space-3);
 						margin-bottom: var(--space-5);
 					}
+					.review-status-banner {
+						display: grid;
+						gap: var(--space-2);
+						border-left: 3px solid transparent;
+						border-radius: var(--radius);
+						background: var(--surface-subtle);
+						color: var(--text);
+						padding: var(--space-3);
+						margin-bottom: var(--space-5);
+					}
+					.review-ready-banner {
+						border-left-color: var(--accent);
+					}
+					.review-failure-banner {
+						border-left-color: var(--danger);
+					}
+					.review-status-banner h2,
+					.review-status-banner p {
+						margin: 0;
+					}
+					.review-status-banner h2 {
+						font-size: 18px;
+					}
+					.review-status-banner p {
+						font-family: var(--font-sans);
+						font-size: 14px;
+						line-height: 1.5;
+					}
+					.review-status-banner .actions {
+						margin-top: var(--space-1);
+					}
 					@media (max-width: 760px) {
 						.header-inner { align-items: stretch; flex-direction: column; }
 						.header-primary { align-items: flex-start; flex-wrap: wrap; gap: var(--space-3); }
@@ -1660,6 +2394,7 @@ templ Layout(data PageData, authed bool) {
 						.grid { grid-template-columns: 1fr; }
 						.page-head { flex-direction: column; }
 						h1 { font-size: 28px; }
+						.relationship-editor-grid { grid-template-columns: 1fr; }
 						.new-menu-items {
 							position: static;
 							margin-top: var(--space-2);
@@ -1828,7 +2563,7 @@ templ Layout(data PageData, authed bool) {
 										if data.ActiveSession.ID != 0 {
 											<a class="active-session-link" href={ templ.URL(data.ActiveSession.URL) }>
 												<span class="active-session-label">{ data.ActiveSession.Label }</span>
-												<span class={ data.ActiveSession.BadgeClass }>{ data.ActiveSession.BadgeText }</span>
+												@SessionStatusBadge(data.ActiveSession.ID, data.ActiveSession.BadgeText, data.ActiveSession.BadgeClass, data.ActiveSession.IsProcessing)
 											</a>
 										}
 									</nav>
@@ -2352,7 +3087,7 @@ templ EntityDetailPage(data EntityDetailPageData) {
 					<div class="entity-title-line">
 						<h1>{ data.Entity.Name }</h1>
 						if data.Session.IsSession && data.Session.ShowStatus {
-							<span class={ data.Session.BadgeClass }>{ data.Session.BadgeText }</span>
+							@SessionStatusBadge(data.Entity.ID, data.Session.BadgeText, data.Session.BadgeClass, data.Session.IsProcessing)
 						}
 					</div>
 					<p class="entity-kicker">
@@ -2365,51 +3100,7 @@ templ EntityDetailPage(data EntityDetailPageData) {
 						}
 					</p>
 				</div>
-				if data.ShowActions {
-					<div class="actions">
-					<details class="new-menu">
-						<summary class="button secondary">Actions</summary>
-						<div class="new-menu-items">
-							if data.CanEdit {
-								<a href={ templ.URL(data.EntityEditPath(data.Entity.ID)) }>Edit</a>
-							}
-							if data.Session.IsSession {
-								<a href={ templ.URL(data.EntityNotesPath(data.Entity.ID)) }>Notes</a>
-								if data.Session.CanComplete {
-									<form method="post" action={ templ.URL(data.EntityActionPath(data.Entity.ID, "complete")) }>
-										<button type="submit">Complete session</button>
-									</form>
-								}
-								if data.Session.CanSetActive {
-									<form method="post" action={ templ.URL(data.EntityActionPath(data.Entity.ID, "set-active")) }>
-										<button type="submit">Set as active</button>
-									</form>
-								}
-								if data.Session.CanArchive {
-									<form method="post" action={ templ.URL(data.EntityActionPath(data.Entity.ID, "archive")) }>
-										<button class="menu-danger" type="submit">Archive</button>
-									</form>
-								}
-								if data.Session.CanRestore {
-									<form method="post" action={ templ.URL(data.EntityActionPath(data.Entity.ID, "restore")) }>
-										<button type="submit">Restore</button>
-									</form>
-								}
-							} else if data.CanArchiveRestore {
-								if data.Archived {
-									<form method="post" action={ templ.URL(data.EntityActionPath(data.Entity.ID, "restore")) }>
-										<button type="submit">Restore</button>
-									</form>
-								} else {
-									<form method="post" action={ templ.URL(data.EntityActionPath(data.Entity.ID, "archive")) }>
-										<button class="menu-danger" type="submit">Archive</button>
-									</form>
-								}
-							}
-						</div>
-					</details>
-				</div>
-				}
+				@EntityActions(data.PageData, data.Actions)
 			</div>
 			if data.Archived {
 				if data.Type == "session" {
@@ -2417,6 +3108,21 @@ templ EntityDetailPage(data EntityDetailPageData) {
 				} else {
 					<div class="archived-banner">This page is archived. It remains readable so campaign history and wikilinks stay intact.</div>
 				}
+			}
+			if data.ReviewNotice != nil {
+				<div class={ "review-status-banner " + data.ReviewNotice.Class }>
+					<h2>{ data.ReviewNotice.Title }</h2>
+					<p>{ data.ReviewNotice.Message }</p>
+					if data.ReviewNotice.Detail != "" {
+						<p>{ data.ReviewNotice.Detail }</p>
+					}
+					<div class="actions">
+						<a class="button" href={ templ.URL(data.ReviewNotice.ReviewURL) }>Open review</a>
+						if data.ReviewNotice.NotesURL != "" {
+							<a class="button secondary" href={ templ.URL(data.ReviewNotice.NotesURL) }>{ data.ReviewNotice.RetryLabel }</a>
+						}
+					</div>
+				</div>
 			}
 			if data.ImageURL != "" {
 				<figure class="entity-image">
@@ -2436,6 +3142,7 @@ templ EntityDetailPage(data EntityDetailPageData) {
 						</dl>
 					</div>
 				}
+				@RelationshipSection(data.Relationships)
 				for _, section := range data.Sections {
 					if !section.Empty {
 						<div class="section">
@@ -2446,7 +3153,7 @@ templ EntityDetailPage(data EntityDetailPageData) {
 				}
 				if data.ShowBacklinks {
 					<div class="section backlinks-section">
-						<h2>Connections:</h2>
+						<h2>References</h2>
 						if len(data.BacklinkGroups) == 0 {
 							<p>No links yet.</p>
 						} else {
@@ -2475,6 +3182,111 @@ templ EntityDetailPage(data EntityDetailPageData) {
 	}
 }
 
+templ RelationshipSection(data RelationshipSectionView) {
+	if data.Show {
+		<div class="section relationships-section">
+			<h2>Connections</h2>
+			if len(data.Rows) == 0 {
+				<p class="empty">No relationships yet.</p>
+			} else {
+				<div class="home-index-wrap relationship-index-wrap">
+					<table class="table home-index-table relationship-index-table">
+						<thead>
+							<tr>
+								<th>Connection</th>
+								<th>Relationship</th>
+								<th>Confidence</th>
+							</tr>
+						</thead>
+						<tbody>
+							for _, row := range data.Rows {
+								<tr>
+									<td class="home-index-cell home-index-cell-name">
+										<a data-wikilink-preview={ intString(row.OtherID) } href={ templ.URL(row.OtherURL) }>{ row.OtherName }</a>
+									</td>
+									<td class="home-index-cell home-index-cell-relationship">
+										<span class="relationship-label">{ row.RelationshipLabel }</span>
+										if row.RelationshipMeta != "" {
+											<span class="relationship-relation-meta"> ({ row.RelationshipMeta })</span>
+										}
+									</td>
+									<td class="home-index-cell home-index-cell-confidence">
+										<span class="relationship-meta">{ row.ConfidenceLabel }</span>
+									</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+			}
+		</div>
+	}
+}
+
+templ EntityActions(page PageData, actions EntityActionsView) {
+	if actions.Show {
+		<div class="actions">
+			<details class="new-menu">
+				<summary class="button secondary">Actions</summary>
+				<div class="new-menu-items">
+					<a href={ templ.URL(page.EntityPath(actions.Entity.ID)) }>View</a>
+					if actions.CanEdit {
+						<a href={ templ.URL(page.EntityEditPath(actions.Entity.ID)) }>Edit</a>
+					}
+					if actions.Session.IsSession {
+						<a href={ templ.URL(page.EntityNotesPath(actions.Entity.ID)) }>Notes</a>
+						if actions.Session.CanOpenReview {
+							<a href={ templ.URL(page.EntityReviewPath(actions.Entity.ID)) }>Review</a>
+						}
+						if actions.Session.CanSetActive {
+							<form method="post" action={ templ.URL(page.EntityActionPath(actions.Entity.ID, "set-active")) }>
+								<button type="submit">Set as active</button>
+							</form>
+						}
+						if actions.Session.CanArchive {
+							<form method="post" action={ templ.URL(page.EntityActionPath(actions.Entity.ID, "archive")) }>
+								<button class="menu-danger" type="submit">Archive</button>
+							</form>
+						}
+						if actions.Session.CanRestore {
+							<form method="post" action={ templ.URL(page.EntityActionPath(actions.Entity.ID, "restore")) }>
+								<button type="submit">Restore</button>
+							</form>
+						}
+					} else if actions.CanArchiveRestore {
+						if actions.Archived {
+							<form method="post" action={ templ.URL(page.EntityActionPath(actions.Entity.ID, "restore")) }>
+								<button type="submit">Restore</button>
+							</form>
+						} else {
+							<form method="post" action={ templ.URL(page.EntityActionPath(actions.Entity.ID, "archive")) }>
+								<button class="menu-danger" type="submit">Archive</button>
+							</form>
+						}
+					}
+				</div>
+			</details>
+		</div>
+	}
+}
+
+templ SessionStatusBadge(entityID int64, text string, class string, autoRefresh bool) {
+	if autoRefresh {
+		<span
+			class={ class }
+			hx-get={ templ.URL("/entities/" + intString(entityID) + "/status-badge") }
+			hx-trigger="load delay:2s"
+			hx-target="this"
+			hx-select=".session-state-badge"
+			hx-swap="outerHTML"
+			hx-push-url="false"
+			hx-boost="false"
+		>{ text }</span>
+	} else {
+		<span class={ class }>{ text }</span>
+	}
+}
+
 templ SessionNotesPage(data SessionNotesPageData) {
 	@Layout(data.PageData, true) {
 		<article class="entity-form-page">
@@ -2490,17 +3302,19 @@ templ SessionNotesPage(data SessionNotesPageData) {
 						}
 					</p>
 				</div>
-				<div class="actions">
-					<a class="button secondary" href={ templ.URL("/entities/" + intString(data.Entity.ID)) }>Cancel</a>
-				</div>
+				@EntityActions(data.PageData, data.Actions)
 			</div>
-			if data.Session.IsDraft && !data.Session.IsArchived {
+			if data.Session.CanEditNotes {
 				<form class="form document-form session-notes-editor" method="post" action={ templ.URL("/entities/" + intString(data.Entity.ID) + "/raw-notes") }>
+					if data.Error != "" {
+						<div class="error">{ data.Error }</div>
+					}
 					<div class="section">
 						<textarea id="raw_notes" name="raw_notes" rows={ intString(int64(data.Session.RawNotesRows)) } placeholder="Add notes, fragments, or pasted play logs..." aria-label="Session notes">{ data.Session.RawNotes }</textarea>
 					</div>
 					<div class="actions section">
 						<button type="submit">Save</button>
+						<button type="submit" name="intent" value="start_review" formaction={ templ.URL("/entities/" + intString(data.Entity.ID) + "/review/runs") }>Prepare review</button>
 						<a class="button secondary" href={ templ.URL("/entities/" + intString(data.Entity.ID)) }>Cancel</a>
 					</div>
 				</form>
@@ -2522,6 +3336,294 @@ templ SessionNotesPage(data SessionNotesPageData) {
 	}
 }
 
+templ SessionReviewPage(data SessionReviewPageData) {
+	@Layout(data.PageData, true) {
+		if data.AutoRefresh {
+			<article class="entity-form-page" hx-get={ templ.URL("/entities/" + intString(data.Entity.ID) + "/review") } hx-trigger="load delay:2s" hx-target="#app-shell" hx-select="#app-shell" hx-swap="outerHTML">
+				@SessionReviewContent(data)
+			</article>
+		} else {
+			<article class="entity-form-page">
+				@SessionReviewContent(data)
+			</article>
+		}
+	}
+}
+
+templ SessionReviewContent(data SessionReviewPageData) {
+	<div class="page-head">
+		<div>
+			<div class="entity-title-line">
+				<h1>Session review</h1>
+			</div>
+			<p class="entity-kicker">
+				<a href={ templ.URL("/entities/" + intString(data.Entity.ID)) }>{ data.Entity.Name }</a>
+				if data.Session.IsActive {
+					<span>active</span>
+				}
+			</p>
+		</div>
+		@EntityActions(data.PageData, data.Actions)
+	</div>
+	if data.Error != "" {
+		<div class="error">{ data.Error }</div>
+	}
+	if data.CanStart {
+		<form class="actions section" method="post" action={ templ.URL(data.StartAction) }>
+			<button type="submit">{ data.StartLabel }</button>
+		</form>
+	}
+	if data.LatestMentionExtraction != nil {
+		@MentionExtractionResult(data.LatestMentionExtraction)
+		@SessionReviewCompleteAction(data)
+	} else {
+		<div class="entity-document mention-extraction-result">
+			<div class="section">
+				<h2>Review</h2>
+				if data.Session.HasRawNotes {
+					<p class="empty">No review run yet.</p>
+				} else {
+					<p class="empty">No notes recorded.</p>
+				}
+			</div>
+		</div>
+	}
+}
+
+templ MentionExtractionResult(data *MentionExtractionView) {
+	<div class="entity-document mention-extraction-result">
+		<div class="section">
+			<p class="muted small">Prepared { data.CreatedAt }</p>
+			if data.IsRunning {
+				<p class="muted">Review is being prepared.</p>
+			} else if data.Status == "failed" {
+				if data.ErrorMessage != "" {
+					<p class="error">{ data.ErrorMessage }</p>
+				} else {
+					<p class="error">Review failed.</p>
+				}
+			} else {
+				if data.CanApply {
+					<form id="review-proposal-apply-form" class="proposal-apply-form" method="post" action={ templ.URL(data.ApplyAction) }>
+						@ReviewDraftBody(data, true)
+					</form>
+				} else {
+					@ReviewDraftBody(data, false)
+				}
+			}
+		</div>
+	</div>
+}
+
+templ SessionReviewCompleteAction(data SessionReviewPageData) {
+	if data.Session.CanComplete && data.LatestMentionExtraction != nil && !data.LatestMentionExtraction.IsRunning && data.LatestMentionExtraction.Status != "failed" {
+		if data.LatestMentionExtraction.CanApply {
+			<div class="actions section">
+				<button type="button" data-modal-open="complete-session-review-dialog">Complete session</button>
+			</div>
+			@PendingReviewCompleteDialog(data.LatestMentionExtraction)
+		} else {
+			<form class="actions section" method="post" action={ templ.URL(data.LatestMentionExtraction.CompleteAction) }>
+				<button type="submit">Complete session</button>
+			</form>
+		}
+	}
+}
+
+templ PendingReviewCompleteDialog(data *MentionExtractionView) {
+	<dialog id="complete-session-review-dialog" class="modal-dialog" aria-labelledby="complete-session-review-title">
+		<div class="modal-body">
+			<h2 id="complete-session-review-title">Pending review items</h2>
+			<p>This review still has { pendingReviewItemLabel(data.PendingReviewItemCount) }. Choose how to handle them before completing the session.</p>
+			<div class="modal-actions">
+				<button type="submit" form="review-proposal-apply-form" formaction={ templ.URL(data.CompleteAction) } name="pending_action" value="apply_all">Apply all</button>
+				<button class="secondary" type="submit" form="review-proposal-apply-form" formaction={ templ.URL(data.CompleteAction) } name="pending_action" value="discard_all">Discard all</button>
+				<button class="secondary" type="button" data-modal-close>Cancel</button>
+			</div>
+		</div>
+	</dialog>
+}
+
+templ ReviewDraftBody(data *MentionExtractionView, selectable bool) {
+	if data.Recap != nil {
+		<div class={ "session-recap-draft review-item-" + data.Recap.State }>
+			<div class="review-item-head">
+				<h3>Session log</h3>
+				<span class={ data.Recap.StateClass }>{ data.Recap.StateLabel }</span>
+			</div>
+			if data.Recap.IsApplied || data.Recap.IsDiscarded {
+				<div class="review-item-collapsed">
+					<p>DM summary and player recap</p>
+					if selectable && data.Recap.IsDiscarded {
+						<div class="actions">
+							<button class="secondary" type="submit" formaction={ templ.URL(data.Recap.UndoAction) }>Undo</button>
+						</div>
+					}
+				</div>
+			} else {
+				if data.Recap.Summary != "" {
+					<div class="diff-change">
+						<strong>DM summary</strong>
+						<span>{ data.Recap.Summary }</span>
+					</div>
+				}
+				if data.Recap.PlayerRecap != "" {
+					<div class="diff-change">
+						<strong>Player recap</strong>
+						<span>{ data.Recap.PlayerRecap }</span>
+					</div>
+				}
+				if selectable {
+					<div class="actions review-item-actions">
+						<button type="submit" formaction={ templ.URL(data.Recap.ApplyAction) }>Apply session log</button>
+						<button class="secondary" type="submit" formaction={ templ.URL(data.Recap.DiscardAction) }>Discard</button>
+					</div>
+				}
+			}
+		</div>
+	}
+	if data.Continuity != nil {
+		<div class="continuity-check">
+			<h3>Needs attention</h3>
+			<p class="muted small">{ data.Continuity.SummaryLabel }</p>
+			<div class="continuity-list">
+				for _, warning := range data.Continuity.Items {
+					<div class={ warning.SeverityClass }>
+						<strong>{ warning.SeverityLabel } / { warning.Type }</strong>
+						<p>{ warning.Message }</p>
+						if warning.RelatedEntities != "" {
+							<p class="muted small">Entities: { warning.RelatedEntities }</p>
+						}
+						if warning.RelatedProposals != "" {
+							<p class="muted small">Proposals: { warning.RelatedProposals }</p>
+						}
+					</div>
+				}
+			</div>
+		</div>
+	}
+	if data.Proposals != nil {
+		<div class="diff-proposals">
+			<h3>Draft proposals</h3>
+			<p class="muted small">
+				{ data.Proposals.SummaryLabel }
+				if len(data.Proposals.Skipped) > 0 {
+					<span> / { intString(int64(len(data.Proposals.Skipped))) } skipped</span>
+				}
+			</p>
+			@DiffProposalCards(data.Proposals.Proposals, selectable)
+			if len(data.Proposals.Skipped) > 0 {
+				<h4>Skipped</h4>
+				<ul class="diff-skip-list">
+					for _, skipped := range data.Proposals.Skipped {
+						<li><strong>{ skipped.Text }</strong>: { skipped.Reason }</li>
+					}
+				</ul>
+			}
+		</div>
+	}
+	if data.Recap == nil && data.Proposals == nil && data.Continuity == nil {
+		<p class="empty">No review items generated.</p>
+	}
+}
+
+templ DiffProposalCards(proposals []DiffProposalCardView, selectable bool) {
+	if len(proposals) == 0 {
+		<p class="empty">No draft proposals generated.</p>
+	} else {
+		<div class="diff-proposal-list">
+			for _, proposal := range proposals {
+				<div class={ proposal.CardClass }>
+					<div class="review-item-head">
+						@DiffProposalCardTitle(proposal)
+						<span class={ proposal.StateClass }>{ proposal.StateLabel }</span>
+					</div>
+					if proposal.IsApplied || proposal.IsDiscarded {
+						<div class="review-item-collapsed">
+							<p>{ proposal.Summary }</p>
+							if selectable && proposal.IsDiscarded {
+								<div class="actions">
+									<button class="secondary" type="submit" formaction={ templ.URL(proposal.UndoAction) }>Undo</button>
+								</div>
+							}
+						</div>
+					} else {
+						<p>{ proposal.Summary }</p>
+						if len(proposal.Warnings) > 0 {
+							<div class="proposal-warning-list">
+								<h4>Needs attention</h4>
+								for _, warning := range proposal.Warnings {
+									<div class={ warning.SeverityClass }>
+										<strong>{ warning.SeverityLabel } / { warning.Type }</strong>
+										<p>{ warning.Message }</p>
+										if warning.RelatedEntities != "" {
+											<p class="muted small">Entities: { warning.RelatedEntities }</p>
+										}
+									</div>
+								}
+							</div>
+						}
+						if len(proposal.Changes) > 0 {
+							<div class="proposal-change-list">
+								for _, change := range proposal.Changes {
+									<div class="proposal-change">
+										<div class="proposal-change-head">
+											<strong>{ change.Label }</strong>
+										</div>
+										<div class="proposal-diff">
+											if change.Before != "" {
+												<div class="proposal-diff-line proposal-diff-before">
+													<span class="proposal-diff-marker">-</span>
+													<div class="proposal-diff-body">
+														<pre>{ change.Before }</pre>
+													</div>
+												</div>
+											}
+											<div class="proposal-diff-line proposal-diff-after">
+												<span class="proposal-diff-marker">+</span>
+												<div class="proposal-diff-body">
+													if selectable && proposal.IsPending {
+														<textarea class="proposal-diff-editor" name={ change.InputName } rows={ intString(int64(change.Rows)) } aria-label={ change.EditLabel }>{ change.After }</textarea>
+													} else {
+														<pre>{ change.After }</pre>
+													}
+												</div>
+											</div>
+										</div>
+										if change.Rationale != "" {
+											<p class="muted small">{ change.Rationale }</p>
+										}
+									</div>
+								}
+							</div>
+						}
+						if selectable && proposal.IsPending {
+							<div class="actions review-item-actions">
+								<button type="submit" formaction={ templ.URL(proposal.ApplyAction) }>Apply</button>
+								<button class="secondary" type="submit" formaction={ templ.URL(proposal.DiscardAction) }>Discard</button>
+							</div>
+						}
+					}
+				</div>
+			}
+		</div>
+	}
+}
+
+templ DiffProposalCardTitle(proposal DiffProposalCardView) {
+	<div class="diff-proposal-main">
+		if proposal.EntityID != 0 {
+			<a href={ templ.URL("/entities/" + intString(proposal.EntityID)) }><strong>{ proposal.EntityName }</strong></a>
+		} else {
+			<strong>{ proposal.EntityName }</strong>
+		}
+		<span class={ proposal.KindClass }>{ proposal.KindLabel }</span>
+		if proposal.EntityType != "" {
+			<span>{ proposal.EntityType }</span>
+		}
+	</div>
+}
+
 templ EntityFormPage(data EntityFormPageData) {
 	@Layout(data.PageData, true) {
 		<article class="entity-form-page">
@@ -2530,12 +3632,7 @@ templ EntityFormPage(data EntityFormPageData) {
 					<h1>{ data.Title }</h1>
 					<p class="entity-kicker">{ data.TypeName }</p>
 				</div>
-				if !data.IsNew {
-					<div class="actions">
-						<button type="submit" form="entity_form">{ data.SubmitLabel }</button>
-						<a class="button secondary" href={ templ.URL(data.CancelURL) }>{ data.CancelLabel }</a>
-					</div>
-				}
+				@EntityActions(data.PageData, data.Actions)
 			</div>
 			<form id="entity_form" class="form document-form" method="post" action={ templ.URL(data.Action) } enctype="multipart/form-data" data-entity-form>
 				if data.Error != "" {
@@ -2560,6 +3657,7 @@ templ EntityFormPage(data EntityFormPageData) {
 						</dl>
 					}
 				</div>
+				@RelationshipForm(data.Relationships)
 				if data.IsNew && data.IsSession {
 					for _, section := range data.Sections {
 						if section.ID == "identity" {
@@ -2596,6 +3694,86 @@ templ EntityFormPage(data EntityFormPageData) {
 				</div>
 			</form>
 		</article>
+	}
+}
+
+templ RelationshipForm(data RelationshipFormData) {
+	if data.Show {
+		<div class="section relationship-editor-section" data-relationship-current-type={ data.CurrentType }>
+			<h2>Connections</h2>
+			<input type="hidden" name="relationship_count" value={ intString(int64(data.Count)) }/>
+			if data.ExistingCount == 0 {
+				<p class="empty relationship-empty">No structured connections yet.</p>
+			}
+			<div class="relationship-editor-list">
+				for _, row := range data.Rows {
+					<div class={ relationshipEditorRowClass(row) } data-relationship-row data-relationship-existing={ relationshipExistingValue(row) } hidden?={ !row.IsExisting }>
+						<input type="hidden" name={ row.IDName } value={ intString(row.ID) }/>
+						<input type="hidden" name={ row.RemoveName } value="" data-relationship-remove-flag/>
+						<div class="relationship-editor-collapsed" data-relationship-collapsed hidden>
+							<p>Connection removed.</p>
+							<button class="secondary relationship-undo-button" type="button" data-relationship-undo>Undo</button>
+						</div>
+						<div class="relationship-editor-grid" data-relationship-body>
+							<div class="relationship-editor-field">
+								<label for={ row.DirectionName }>Direction</label>
+								<select id={ row.DirectionName } name={ row.DirectionName } data-relationship-direction>
+									for _, option := range data.DirectionOptions {
+										<option value={ option.Value } selected?={ option.Value == row.Direction }>{ option.Label }</option>
+									}
+								</select>
+							</div>
+							<div class="relationship-editor-field">
+								<label for={ row.TypeName }>Type</label>
+								<select id={ row.TypeName } name={ row.TypeName } data-relationship-type>
+									for _, option := range row.TypeOptions {
+										<option value={ option.Value } data-relationship-from={ option.RelationshipFrom } data-relationship-to={ option.RelationshipTo } selected?={ option.Value == row.Type }>{ option.Label }</option>
+									}
+								</select>
+							</div>
+							<div class="relationship-editor-field">
+								<label for={ row.OtherName }>Other Entity</label>
+								<select id={ row.OtherName } name={ row.OtherName } data-relationship-other>
+									for _, option := range row.EntityOptions {
+										<option value={ option.Value } data-entity-type={ option.EntityType } selected?={ option.Value == intString(row.OtherID) }>{ option.Label }</option>
+									}
+								</select>
+							</div>
+							<div class="relationship-editor-field">
+								<label for={ row.ThisLabelName }>Label Here</label>
+								<input id={ row.ThisLabelName } name={ row.ThisLabelName } type="text" value={ row.ThisLabel } placeholder="sister, patron, suspect"/>
+							</div>
+							<div class="relationship-editor-field">
+								<label for={ row.OtherLabelName }>Label There</label>
+								<input id={ row.OtherLabelName } name={ row.OtherLabelName } type="text" value={ row.OtherLabel } placeholder="brother, client, witness"/>
+							</div>
+							<div class="relationship-editor-field">
+								<label for={ row.ConfidenceName }>Confidence</label>
+								<select id={ row.ConfidenceName } name={ row.ConfidenceName }>
+									for _, option := range row.ConfidenceOptions {
+										<option value={ option.Value } selected?={ option.Value == row.Confidence }>{ option.Label }</option>
+									}
+								</select>
+							</div>
+							<div class="relationship-editor-field" data-public-entity-control hidden?={ !data.ShowVisibility }>
+								<label for={ row.VisibilityName }>Visibility</label>
+								<select id={ row.VisibilityName } name={ row.VisibilityName }>
+									for _, option := range row.VisibilityOptions {
+										<option value={ option.Value } selected?={ option.Value == row.Visibility }>{ option.Label }</option>
+									}
+								</select>
+							</div>
+						</div>
+						<div class="actions relationship-row-actions" data-relationship-actions>
+							<button class="danger relationship-remove-button" type="button" data-relationship-remove>Remove</button>
+						</div>
+					</div>
+				}
+			</div>
+			<div class="actions relationship-editor-actions">
+				<button class="secondary" type="button" data-relationship-add>Add connection</button>
+			</div>
+		</div>
 	}
 }
 
@@ -2644,17 +3822,21 @@ templ FormFieldControl(field FormField) {
 		<div class="edit-field-row">
 			<dt><label for={ field.Name }>{ field.Label }</label></dt>
 			<dd>
-				<span class="select-control">
-					<select id={ field.Name } name={ field.Name } required?={ field.Required }>
-						for _, option := range field.Options {
-							<option value={ option.Value } selected?={ option.Value == field.Value }>{ option.Label }</option>
-						}
-						if len(field.Options) == 0 {
-							<option value={ field.Value }>{ field.Value }</option>
-						}
-					</select>
-					<span class="select-chevron" aria-hidden="true">▾</span>
-				</span>
+				if field.ReadOnly {
+					<input id={ field.Name } type="text" value={ displayLabel(field.Value) } readonly aria-readonly="true"/>
+				} else {
+					<span class="select-control">
+						<select id={ field.Name } name={ field.Name } required?={ field.Required }>
+							for _, option := range field.Options {
+								<option value={ option.Value } selected?={ option.Value == field.Value }>{ option.Label }</option>
+							}
+							if len(field.Options) == 0 {
+								<option value={ field.Value }>{ field.Value }</option>
+							}
+						</select>
+						<span class="select-chevron" aria-hidden="true">▾</span>
+					</span>
+				}
 				@VisibilityToggle(field.Visibility)
 			</dd>
 		</div>

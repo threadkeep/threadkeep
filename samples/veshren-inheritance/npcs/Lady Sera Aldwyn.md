@@ -19,4 +19,4 @@ Sera claims to have information about [[The Inheritance]] and asked for
 
 ## Session History
 
-Session 17: Returned alive after being missing since session 14.
+Session 2: Returned alive after vanishing during the Aldwyn estate trouble.

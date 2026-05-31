@@ -360,6 +360,74 @@ DROP TABLE campaign_legacy;
 DROP TABLE campaign_id_map;
 `,
 	},
+	{
+		version: "013_ingest_runs",
+		sql: `
+CREATE TABLE IF NOT EXISTS ingest_runs (
+	id INTEGER PRIMARY KEY,
+	campaign_id TEXT NOT NULL,
+	session_id INTEGER NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
+	status TEXT NOT NULL CHECK (status IN ('in_progress', 'completed', 'canceled', 'failed')),
+	current_stage TEXT NOT NULL,
+	raw_input TEXT NOT NULL DEFAULT '',
+	mention_output TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(mention_output)),
+	llm_model TEXT NOT NULL DEFAULT '',
+	usage_prompt_tokens INTEGER NOT NULL DEFAULT 0,
+	usage_completion_tokens INTEGER NOT NULL DEFAULT 0,
+	usage_total_tokens INTEGER NOT NULL DEFAULT 0,
+	usage_requests INTEGER NOT NULL DEFAULT 0,
+	error_message TEXT NOT NULL DEFAULT '',
+	created_at TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_ingest_runs_campaign_id ON ingest_runs(campaign_id);
+CREATE INDEX IF NOT EXISTS idx_ingest_runs_session_id ON ingest_runs(session_id);
+CREATE INDEX IF NOT EXISTS idx_ingest_runs_session_created ON ingest_runs(session_id, created_at DESC, id DESC);
+`,
+	},
+	{
+		version: "014_ingest_resolution",
+		sql: `
+ALTER TABLE ingest_runs
+ADD COLUMN resolution_output TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(resolution_output));
+`,
+	},
+	{
+		version: "015_ingest_context",
+		sql: `
+ALTER TABLE ingest_runs
+ADD COLUMN context_output TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(context_output));
+`,
+	},
+	{
+		version: "016_ingest_proposals",
+		sql: `
+ALTER TABLE ingest_runs
+ADD COLUMN proposal_output TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(proposal_output));
+`,
+	},
+	{
+		version: "017_ingest_continuity",
+		sql: `
+ALTER TABLE ingest_runs
+ADD COLUMN continuity_output TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(continuity_output));
+`,
+	},
+	{
+		version: "018_ingest_recaps",
+		sql: `
+ALTER TABLE ingest_runs
+ADD COLUMN recap_output TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(recap_output));
+`,
+	},
+	{
+		version: "019_ingest_review_state",
+		sql: `
+ALTER TABLE ingest_runs
+ADD COLUMN review_state TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(review_state));
+`,
+	},
 }
 
 func (s *SQLite) migrate(ctx context.Context) error {

@@ -1,0 +1,39 @@
+name: Ambiguous Veshren Shorthand
+description: Short notes that intentionally use Veshren as ambiguous shorthand so resolution should not silently choose Lord Aldric, House Veshren, Veshren Manor, or the signet.
+fixture: samples/veshren-inheritance
+session_name: Ambiguous Veshren Shorthand
+input: notes.md
+assertions:
+  mentions:
+    include:
+      - text: Veshren
+        rough_type: npc|faction|location|item
+      - text: Bjorn
+      - text: Veshren Signet
+        rough_type: item
+    exclude: []
+  resolution:
+    resolved:
+      - text: Bjorn
+        entity: Bjorn
+      - text: Veshren Signet
+        entity: Veshren Signet
+    ambiguous:
+      - text: Veshren
+    new: []
+  proposals:
+    max_create_entities: 0
+    require: []
+    forbid:
+      - entity_name_contains: Lord Aldric Veshren
+        change_contains: sent a sealed invitation
+      - entity_name_contains: House Veshren
+        change_contains: wants the signet back
+      - entity_name_contains: Veshren Manor
+        change_contains: wants the signet back
+  continuity:
+    max_total: 1
+    require: []
+    forbid:
+      - type: contradiction
+      - type: unsupported_status_change

@@ -59,6 +59,9 @@ func TestOpenAICompatibleComplete(t *testing.T) {
 				if _, ok := body["response_format"].(map[string]any); !ok {
 					t.Fatalf("response_format missing from request: %#v", body)
 				}
+				if body["max_tokens"] != float64(128) || body["max_completion_tokens"] != nil || body["temperature"] != 0.1 {
+					t.Fatalf("local token/temperature parameters = %#v", body)
+				}
 				return jsonResponse(`{
 					"model":"local-chat",
 					"choices":[{"message":{"role":"assistant","content":"hello"}}],
@@ -67,10 +70,13 @@ func TestOpenAICompatibleComplete(t *testing.T) {
 			}),
 		},
 	}
+	temperature := 0.1
 
 	resp, err := client.Complete(context.Background(), CompleteRequest{
-		Prompt:   "say hello",
-		JSONMode: true,
+		Prompt:      "say hello",
+		Temperature: &temperature,
+		MaxTokens:   128,
+		JSONMode:    true,
 	})
 	if err != nil {
 		t.Fatalf("complete: %v", err)
@@ -83,6 +89,127 @@ func TestOpenAICompatibleComplete(t *testing.T) {
 	}
 	if got := client.Usage(); got.TotalTokens != 6 || got.Requests != 1 {
 		t.Fatalf("client usage = %#v", got)
+	}
+}
+
+func TestOpenAICompatibleCompleteUsesOpenAIChatParametersForOpenAIHosts(t *testing.T) {
+	client := &OpenAICompatible{
+		baseURL:          "https://api.openai.com",
+		defaultChatModel: "gpt-5.4-mini-2026-03-17",
+		client: &http.Client{
+			Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if req.URL.Path != "/v1/chat/completions" {
+					t.Fatalf("path = %q, want /v1/chat/completions", req.URL.Path)
+				}
+				var body map[string]any
+				if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
+					t.Fatalf("decode request: %v", err)
+				}
+				if body["max_tokens"] != nil || body["max_completion_tokens"] != float64(128) || body["temperature"] != nil {
+					t.Fatalf("OpenAI token/temperature parameters = %#v", body)
+				}
+				return jsonResponse(`{
+					"model":"gpt-5.4-mini-2026-03-17",
+					"choices":[{"message":{"role":"assistant","content":"{\"ok\":true}"}}],
+					"usage":{"prompt_tokens":4,"completion_tokens":2,"total_tokens":6}
+				}`), nil
+			}),
+		},
+	}
+	temperature := 0.1
+
+	resp, err := client.Complete(context.Background(), CompleteRequest{
+		Prompt:      "return ok",
+		Temperature: &temperature,
+		MaxTokens:   128,
+	})
+	if err != nil {
+		t.Fatalf("complete: %v", err)
+	}
+	if resp.Text != `{"ok":true}` {
+		t.Fatalf("text = %q", resp.Text)
+	}
+}
+
+func TestOpenAICompatibleCompleteUsesDeepSeekParametersAndPaths(t *testing.T) {
+	client := &OpenAICompatible{
+		baseURL:          "https://api.deepseek.com",
+		defaultChatModel: "deepseek-v4-flash",
+		client: &http.Client{
+			Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if req.URL.Path != "/chat/completions" {
+					t.Fatalf("path = %q, want /chat/completions", req.URL.Path)
+				}
+				var body map[string]any
+				if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
+					t.Fatalf("decode request: %v", err)
+				}
+				if body["max_tokens"] != float64(128) || body["max_completion_tokens"] != nil {
+					t.Fatalf("DeepSeek token parameters = %#v", body)
+				}
+				thinking, ok := body["thinking"].(map[string]any)
+				if !ok || thinking["type"] != "disabled" {
+					t.Fatalf("DeepSeek thinking parameter = %#v", body["thinking"])
+				}
+				return jsonResponse(`{
+					"model":"deepseek-v4-flash",
+					"choices":[{"message":{"role":"assistant","content":"{\"ok\":true}"}}],
+					"usage":{"prompt_tokens":4,"completion_tokens":2,"total_tokens":6}
+				}`), nil
+			}),
+		},
+	}
+
+	resp, err := client.Complete(context.Background(), CompleteRequest{
+		Prompt:    "return ok",
+		MaxTokens: 128,
+		JSONMode:  true,
+	})
+	if err != nil {
+		t.Fatalf("complete: %v", err)
+	}
+	if resp.Text != `{"ok":true}` {
+		t.Fatalf("text = %q", resp.Text)
+	}
+}
+
+func TestChatCompletionParameterModeForBaseURL(t *testing.T) {
+	tests := []struct {
+		baseURL string
+		want    chatCompletionParameterMode
+	}{
+		{baseURL: "https://api.openai.com", want: chatCompletionOpenAIParameters},
+		{baseURL: "https://example.openai.azure.com", want: chatCompletionOpenAIParameters},
+		{baseURL: "https://api.deepseek.com", want: chatCompletionLocalParameters},
+		{baseURL: "http://127.0.0.1:1234", want: chatCompletionLocalParameters},
+		{baseURL: "http://localhost:11434", want: chatCompletionLocalParameters},
+		{baseURL: "not a url", want: chatCompletionLocalParameters},
+	}
+	for _, tc := range tests {
+		if got := chatCompletionParameterModeForBaseURL(tc.baseURL); got != tc.want {
+			t.Fatalf("mode for %q = %v, want %v", tc.baseURL, got, tc.want)
+		}
+	}
+}
+
+func TestChatCompletionPathsForBaseURL(t *testing.T) {
+	tests := []struct {
+		baseURL  string
+		chatPath string
+		models   string
+	}{
+		{baseURL: "https://api.deepseek.com", chatPath: "/chat/completions", models: "/models"},
+		{baseURL: "https://api.deepseek.com/beta", chatPath: "/chat/completions", models: "/models"},
+		{baseURL: "https://api.openai.com", chatPath: "/v1/chat/completions", models: "/v1/models"},
+		{baseURL: "http://127.0.0.1:1234", chatPath: "/v1/chat/completions", models: "/v1/models"},
+	}
+	for _, tc := range tests {
+		if got := chatCompletionsPathForBaseURL(tc.baseURL); got != tc.chatPath {
+			t.Fatalf("chat path for %q = %q, want %q", tc.baseURL, got, tc.chatPath)
+		}
+		if got := modelsPathForBaseURL(tc.baseURL); got != tc.models {
+			t.Fatalf("models path for %q = %q, want %q", tc.baseURL, got, tc.models)
+		}
 	}
 }
 

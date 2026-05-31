@@ -1,0 +1,73 @@
+name: New Moon Work
+description: Dense next-session notes that touch existing NPCs, items, lore, factions, and locations while introducing a distinctive unknown NPC and clue item.
+fixture: samples/veshren-inheritance
+session_name: New Moon Work
+input: notes.md
+assertions:
+  mentions:
+    include:
+      - text: Lady Sera Aldwyn
+        rough_type: npc
+      - text: Third Document
+        rough_type: item
+      - text: Captain Hess
+        rough_type: npc
+      - text: silver-masked woman
+        rough_type: npc?
+      - text: black ledger
+        rough_type: item|source
+      - text: Glass Lanterns safehouse
+        rough_type: location
+    exclude:
+      - text: two drunk dock toughs
+  resolution:
+    resolved:
+      - text: Lady Sera Aldwyn
+        entity: Lady Sera Aldwyn
+      - text: Third Document
+        entity: Third Document
+      - text: Captain Hess
+        entity: Captain Hess
+      - text: Pell Tannen
+        entity: Pell Tannen
+      - text: Warehouse 6
+        entity: Warehouse 6
+      - text: Old Harbor Ledger
+        entity: Old Harbor Ledger
+      - text: Second Twin reference
+        entity: The Second Twin
+    ambiguous: []
+    new:
+      - text: silver-masked woman
+      - text: black ledger
+      - text: Glass Lanterns safehouse
+  proposals:
+    require:
+      - kind: create_entity
+        entity_type: npc
+        entity_name_contains: silver-masked
+        change_contains: Pell
+      - kind: create_entity
+        entity_type: item
+        entity_name_contains: black ledger
+        change_contains: river-oath
+      - kind: create_entity
+        entity_type: npc
+        entity_name_contains: silver-masked
+        change_contains: Captain Hess
+      - kind: update_entity
+        entity_type: item
+        entity_name: Third Document
+        change_contains: royal compact
+      - change_contains: Kaelin
+    forbid:
+      - kind: create_entity
+        entity_name_contains: Second Twin reference
+      - entity_name_contains: dock toughs
+      - change_contains: Voss beat two drunk dock toughs
+  continuity:
+    max_total: 5
+    require: []
+    forbid:
+      - type: knowledge_leak
+      - type: overconfident_speculation

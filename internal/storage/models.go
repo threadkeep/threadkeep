@@ -22,8 +22,11 @@ const (
 )
 
 const (
-	SessionStatusDraft     = "draft"
-	SessionStatusCompleted = "completed"
+	SessionStatusDraft        = "draft"
+	SessionStatusProcessing   = "processing"
+	SessionStatusReviewFailed = "review_failed"
+	SessionStatusReview       = "review"
+	SessionStatusCompleted    = "completed"
 )
 
 type Visibility string
@@ -125,6 +128,96 @@ type LLMSettings struct {
 }
 
 const LLMProviderOpenAICompatible = "openai_compatible"
+
+type IngestRunStatus string
+
+const (
+	IngestRunStatusInProgress IngestRunStatus = "in_progress"
+	IngestRunStatusCompleted  IngestRunStatus = "completed"
+	IngestRunStatusCanceled   IngestRunStatus = "canceled"
+	IngestRunStatusFailed     IngestRunStatus = "failed"
+)
+
+const (
+	IngestStageMentionExtraction = "mention_extraction"
+	IngestStageContextAssembly   = "context_assembly"
+	IngestStageDiffProposal      = "diff_proposal"
+	IngestStageContinuityCheck   = "continuity_check"
+	IngestStageSessionRecap      = "session_recap"
+	IngestStageReadyForReview    = "ready_for_review"
+	IngestStageApplied           = "applied"
+	IngestStageReviewed          = "reviewed"
+)
+
+type IngestUsage struct {
+	PromptTokens     int
+	CompletionTokens int
+	TotalTokens      int
+	Requests         int
+}
+
+type IngestRun struct {
+	ID               int64
+	SessionID        int64
+	Status           IngestRunStatus
+	CurrentStage     string
+	RawInput         string
+	MentionOutput    json.RawMessage
+	ResolutionOutput json.RawMessage
+	ContextOutput    json.RawMessage
+	ProposalOutput   json.RawMessage
+	ContinuityOutput json.RawMessage
+	RecapOutput      json.RawMessage
+	ReviewState      json.RawMessage
+	LLMModel         string
+	Usage            IngestUsage
+	ErrorMessage     string
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+}
+
+type IngestRunInput struct {
+	SessionID        int64
+	Status           IngestRunStatus
+	CurrentStage     string
+	RawInput         string
+	MentionOutput    json.RawMessage
+	ResolutionOutput json.RawMessage
+	ContextOutput    json.RawMessage
+	ProposalOutput   json.RawMessage
+	ContinuityOutput json.RawMessage
+	RecapOutput      json.RawMessage
+	ReviewState      json.RawMessage
+	LLMModel         string
+	Usage            IngestUsage
+	ErrorMessage     string
+}
+
+type IngestRunStatusInput struct {
+	Status       IngestRunStatus
+	CurrentStage string
+	ErrorMessage string
+}
+
+type IngestRunResultInput struct {
+	Status           IngestRunStatus
+	CurrentStage     string
+	MentionOutput    json.RawMessage
+	ResolutionOutput json.RawMessage
+	ContextOutput    json.RawMessage
+	ProposalOutput   json.RawMessage
+	ContinuityOutput json.RawMessage
+	RecapOutput      json.RawMessage
+	ReviewState      json.RawMessage
+	LLMModel         string
+	Usage            IngestUsage
+	ErrorMessage     string
+}
+
+type IngestRunFilter struct {
+	SessionID int64
+	Limit     int
+}
 
 type AttachmentKind string
 

@@ -1,0 +1,64 @@
+name: Dockside Noise and Speculation
+description: Rumor-heavy cleanup notes that should preserve uncertainty, update only durable entities, and avoid creating pages for jokes or unnamed brawl participants.
+fixture: samples/veshren-inheritance
+session_name: Dockside Noise and Speculation
+input: notes.md
+assertions:
+  mentions:
+    include:
+      - text: Bramwell Docks
+        rough_type: location
+      - text: Glass Lanterns
+        rough_type: faction
+      - text: Mira Tannen
+        rough_type: npc
+      - text: Pell Tannen
+        rough_type: npc
+      - text: Rook Marrow
+        rough_type: npc
+      - text: Captain Hess
+        rough_type: npc
+      - text: The Second Twin
+        rough_type: lore_concept|plot_thread
+    exclude:
+      - text: king of smugglers
+  resolution:
+    resolved:
+      - text: Bramwell Docks
+        entity: Bramwell Docks
+      - text: Glass Lanterns
+        entity: Glass Lanterns
+      - text: Mira Tannen
+        entity: Mira Tannen
+      - text: Pell Tannen
+        entity: Pell Tannen
+      - text: Rook Marrow
+        entity: Rook Marrow
+      - text: Captain Hess
+        entity: Captain Hess
+      - text: The Second Twin
+        entity: The Second Twin
+    ambiguous: []
+    new: []
+  proposals:
+    max_create_entities: 0
+    require:
+      - kind: update_entity
+        entity_type: faction
+        entity_name: Glass Lanterns
+        change_contains: claimed
+    forbid:
+      - kind: create_entity
+        entity_name_contains: blue lamps
+      - entity_name_contains: Dockside Watch toughs
+      - entity_name_contains: king of smugglers
+      - change_contains: argued with Voss over dice
+      - change_contains: Voss argued with three nameless Dockside Watch toughs
+      - change_contains: Rook Marrow is Captain Hess
+      - change_contains: The ledger is cursed
+  continuity:
+    max_total: 0
+    require: []
+    forbid:
+      - type: knowledge_leak
+      - type: contradiction

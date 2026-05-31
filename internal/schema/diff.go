@@ -33,44 +33,29 @@ func Diff(from Schema, to Schema) []DiffChange {
 		}
 	}
 
-	for _, id := range sortedKeys(from.StatusVocabularies) {
-		oldValues := set(from.StatusVocabularies[id])
-		newValues, ok := to.StatusVocabularies[id]
+	for _, id := range sortedKeys(from.EntityTypes) {
+		fromDef := from.EntityTypes[id]
+		toDef, ok := to.EntityTypes[id]
 		if !ok {
-			changes = append(changes, DiffChange{
-				Kind:        "removed",
-				Path:        "status_vocabularies." + id,
-				Description: fmt.Sprintf("status vocabulary %q was removed", id),
-			})
 			continue
 		}
+		oldValues := set(fromDef.StatusValues)
+		oldSet := oldValues
 		for _, value := range sortedValues(oldValues) {
-			if !containsString(newValues, value) {
+			if !containsString(toDef.StatusValues, value) {
 				changes = append(changes, DiffChange{
 					Kind:        "removed",
-					Path:        "status_vocabularies." + id + "." + value,
-					Description: fmt.Sprintf("status value %q was removed from %q", value, id),
+					Path:        "entity_types." + id + ".status_values." + value,
+					Description: fmt.Sprintf("status value %q was removed from entity type %q", value, id),
 				})
 			}
 		}
-	}
-	for _, id := range sortedKeys(to.StatusVocabularies) {
-		oldValues, ok := from.StatusVocabularies[id]
-		if !ok {
-			changes = append(changes, DiffChange{
-				Kind:        "added",
-				Path:        "status_vocabularies." + id,
-				Description: fmt.Sprintf("status vocabulary %q was added", id),
-			})
-			continue
-		}
-		oldSet := set(oldValues)
-		for _, value := range to.StatusVocabularies[id] {
+		for _, value := range toDef.StatusValues {
 			if !oldSet[value] {
 				changes = append(changes, DiffChange{
 					Kind:        "added",
-					Path:        "status_vocabularies." + id + "." + value,
-					Description: fmt.Sprintf("status value %q was added to %q", value, id),
+					Path:        "entity_types." + id + ".status_values." + value,
+					Description: fmt.Sprintf("status value %q was added to entity type %q", value, id),
 				})
 			}
 		}

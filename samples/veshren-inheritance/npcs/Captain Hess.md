@@ -20,4 +20,4 @@ Hess was seen near [[Warehouse 6]] with a [[Small Package]].
 
 ## Session History
 
-Session 17: [[Bjorn]] saw Hess meet a long-coated figure at the docks.
+Session 2: [[Bjorn]] saw Hess meet a long-coated figure at the docks.

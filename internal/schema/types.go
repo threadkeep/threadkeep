@@ -9,37 +9,34 @@ import (
 const CurrentVersion = 1
 
 type Schema struct {
-	Version            int                 `yaml:"version"`
-	StatusVocabularies map[string][]string `yaml:"status_vocabularies"`
-	ConfidenceLevels   []string            `yaml:"confidence_levels"`
-	Linking            LinkingConfig       `yaml:"linking"`
-	Tone               ToneConfig          `yaml:"tone"`
-	EntityTypes        map[string]EntityType
-	RelationshipTypes  []RelationshipType `yaml:"relationship_types"`
-	ContinuityRules    []ContinuityRule   `yaml:"continuity_rules"`
+	Version           int           `yaml:"version"`
+	ConfidenceLevels  []string      `yaml:"confidence_levels"`
+	Linking           LinkingConfig `yaml:"linking"`
+	Tone              ToneConfig    `yaml:"tone"`
+	EntityTypes       map[string]EntityType
+	RelationshipTypes []RelationshipType `yaml:"relationship_types"`
+	ContinuityRules   []ContinuityRule   `yaml:"continuity_rules"`
 }
 
 type schemaAlias struct {
-	Version            int                   `yaml:"version"`
-	StatusVocabularies map[string][]string   `yaml:"status_vocabularies"`
-	ConfidenceLevels   []string              `yaml:"confidence_levels"`
-	Linking            LinkingConfig         `yaml:"linking"`
-	Tone               ToneConfig            `yaml:"tone"`
-	EntityTypes        map[string]EntityType `yaml:"entity_types"`
-	RelationshipTypes  []RelationshipType    `yaml:"relationship_types"`
-	ContinuityRules    []ContinuityRule      `yaml:"continuity_rules"`
+	Version           int                   `yaml:"version"`
+	ConfidenceLevels  []string              `yaml:"confidence_levels"`
+	Linking           LinkingConfig         `yaml:"linking"`
+	Tone              ToneConfig            `yaml:"tone"`
+	EntityTypes       map[string]EntityType `yaml:"entity_types"`
+	RelationshipTypes []RelationshipType    `yaml:"relationship_types"`
+	ContinuityRules   []ContinuityRule      `yaml:"continuity_rules"`
 }
 
 func (s Schema) MarshalYAML() (any, error) {
 	return schemaAlias{
-		Version:            s.Version,
-		StatusVocabularies: s.StatusVocabularies,
-		ConfidenceLevels:   s.ConfidenceLevels,
-		Linking:            s.Linking,
-		Tone:               s.Tone,
-		EntityTypes:        s.EntityTypes,
-		RelationshipTypes:  s.RelationshipTypes,
-		ContinuityRules:    s.ContinuityRules,
+		Version:           s.Version,
+		ConfidenceLevels:  s.ConfidenceLevels,
+		Linking:           s.Linking,
+		Tone:              s.Tone,
+		EntityTypes:       s.EntityTypes,
+		RelationshipTypes: s.RelationshipTypes,
+		ContinuityRules:   s.ContinuityRules,
 	}, nil
 }
 
@@ -49,7 +46,6 @@ func (s *Schema) UnmarshalYAML(unmarshal func(any) error) error {
 		return err
 	}
 	s.Version = alias.Version
-	s.StatusVocabularies = alias.StatusVocabularies
 	s.ConfidenceLevels = alias.ConfidenceLevels
 	s.Linking = alias.Linking
 	s.Tone = alias.Tone
@@ -72,16 +68,15 @@ type ToneConfig struct {
 }
 
 type EntityType struct {
-	DisplayName          string                  `yaml:"display_name,omitempty"`
-	FolderAliases        []string                `yaml:"folder_aliases,omitempty"`
-	IndexColumns         []string                `yaml:"index_columns,omitempty"`
-	PrimarySection       string                  `yaml:"primary_section,omitempty"`
-	Sections             []string                `yaml:"sections"`
-	RequiredSections     []string                `yaml:"required_sections,omitempty"`
-	StructuredFields     []StructuredField       `yaml:"structured_fields,omitempty"`
-	VisibilityDefaults   VisibilityDefaults      `yaml:"visibility_defaults,omitempty"`
-	StatusVocabulary     string                  `yaml:"status_vocabulary,omitempty"`
-	RelationshipsAllowed []RelationshipAllowance `yaml:"relationships_allowed,omitempty"`
+	DisplayName        string             `yaml:"display_name,omitempty"`
+	FolderAliases      []string           `yaml:"folder_aliases,omitempty"`
+	IndexColumns       []string           `yaml:"index_columns,omitempty"`
+	PrimarySection     string             `yaml:"primary_section,omitempty"`
+	Sections           []string           `yaml:"sections"`
+	RequiredSections   []string           `yaml:"required_sections,omitempty"`
+	StructuredFields   []StructuredField  `yaml:"structured_fields,omitempty"`
+	VisibilityDefaults VisibilityDefaults `yaml:"visibility_defaults,omitempty"`
+	StatusValues       []string           `yaml:"status_values,omitempty"`
 }
 
 type VisibilityDefaults struct {
@@ -95,17 +90,11 @@ type StructuredField struct {
 	AppliesWhen string `yaml:"applies_when,omitempty"`
 }
 
-type RelationshipAllowance struct {
-	To    StringList `yaml:"to"`
-	Types StringList `yaml:"types"`
-}
-
 type RelationshipType struct {
 	Name      string     `yaml:"name"`
 	Symmetric bool       `yaml:"symmetric"`
 	From      string     `yaml:"from"`
 	To        StringList `yaml:"to"`
-	Qualifier string     `yaml:"qualifier,omitempty"`
 }
 
 type ContinuityRule struct {
@@ -150,16 +139,12 @@ func (s Schema) EntityTypeIDs() []string {
 	return ids
 }
 
-func (s Schema) StatusVocabularyForEntity(entityType string) ([]string, bool) {
+func (s Schema) StatusValuesForEntity(entityType string) ([]string, bool) {
 	def, ok := s.EntityTypes[entityType]
-	if !ok || def.StatusVocabulary == "" {
+	if !ok || len(def.StatusValues) == 0 {
 		return nil, false
 	}
-	values, ok := s.StatusVocabularies[def.StatusVocabulary]
-	if !ok {
-		return nil, false
-	}
-	return append([]string(nil), values...), true
+	return append([]string(nil), def.StatusValues...), true
 }
 
 func (s Schema) ValidateEntityStatus(entityType string, status *string) error {
@@ -167,7 +152,7 @@ func (s Schema) ValidateEntityStatus(entityType string, status *string) error {
 	if !ok {
 		return nil
 	}
-	if def.StatusVocabulary == "" {
+	if len(def.StatusValues) == 0 {
 		if status != nil && strings.TrimSpace(*status) != "" {
 			return fmt.Errorf("%s status must be null", entityType)
 		}
@@ -177,8 +162,7 @@ func (s Schema) ValidateEntityStatus(entityType string, status *string) error {
 		return fmt.Errorf("%s status is required", entityType)
 	}
 	wanted := strings.TrimSpace(*status)
-	values := s.StatusVocabularies[def.StatusVocabulary]
-	for _, value := range values {
+	for _, value := range def.StatusValues {
 		if value == wanted {
 			return nil
 		}
@@ -189,9 +173,6 @@ func (s Schema) ValidateEntityStatus(entityType string, status *string) error {
 func (s *Schema) normalize() {
 	if s.Version == 0 {
 		s.Version = CurrentVersion
-	}
-	if s.StatusVocabularies == nil {
-		s.StatusVocabularies = make(map[string][]string)
 	}
 	if s.EntityTypes == nil {
 		s.EntityTypes = make(map[string]EntityType)

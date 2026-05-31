@@ -19,7 +19,7 @@ func (s Schema) PromptFragment() string {
 		if len(def.Sections) > 0 {
 			fmt.Fprintf(&b, ": sections [%s]", strings.Join(def.Sections, ", "))
 		}
-		if values, ok := s.StatusVocabularyForEntity(id); ok {
+		if values, ok := s.StatusValuesForEntity(id); ok {
 			fmt.Fprintf(&b, "; status one of [%s]", strings.Join(values, ", "))
 		} else {
 			b.WriteString("; no status")
@@ -43,9 +43,6 @@ func (s Schema) PromptFragment() string {
 				symmetry = "symmetric"
 			}
 			fmt.Fprintf(&b, "- %s: %s, %s -> %s", rel.Name, symmetry, rel.From, strings.Join(targets, "|"))
-			if rel.Qualifier != "" {
-				fmt.Fprintf(&b, ", qualifier %s", rel.Qualifier)
-			}
 			b.WriteByte('\n')
 		}
 	}

@@ -1,0 +1,54 @@
+/no_think
+Draft reviewable wiki diffs from this session.
+
+You are not applying changes. You are producing candidate proposals for DM
+review.
+
+Important coverage instruction:
+- Existing resolved mentions appear in `entities`.
+- Durable new mention candidates appear in `new_mentions`.
+- For every useful durable existing or new mention, include it in either
+  `proposals` or `skipped`.
+- Do not skip a new mention merely because it does not already exist. New
+  durable mentions are valid `create_entity` candidates.
+- Prefer primary, reviewable updates over fan-out: do not mirror the same event
+  onto every participant or location unless each page gains distinct future
+  retrieval value.
+- Put past events in history-style sections. Use `current_state`, faction
+  `goals`, and item current-custody fields only for facts that remain true after
+  the session and are directly supported.
+- The current response schema does not support `considered_targets` or a
+  separate ambiguous target array. Put ambiguous targets in `skipped` with a
+  clear `ambiguous_identity` reason.
+
+<campaign_metadata>
+name: {{.CampaignName}}
+system: {{.CampaignSystem}}
+</campaign_metadata>
+
+<session_metadata>
+current_session_label: {{.SessionName}}
+</session_metadata>
+
+<campaign_schema>
+{{.SchemaPrompt}}
+</campaign_schema>
+
+<resolved_mentions_and_bounded_wiki_context>
+{{.ContextJSON}}
+</resolved_mentions_and_bounded_wiki_context>
+
+<session_notes>
+{{.SessionText}}
+</session_notes>
+
+Return:
+- create/update proposals;
+- skipped targets with valid skip reasons;
+- ambiguous targets requiring human choice as skipped targets with clear
+  `ambiguous_identity` reasons;
+- coverage of useful durable existing and new mentions through `proposals` and
+  `skipped`;
+- no applied changes.
+
+/no_think

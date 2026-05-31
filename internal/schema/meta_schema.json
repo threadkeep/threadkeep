@@ -5,27 +5,6 @@
   "type": "object",
   "additionalProperties": true,
   "properties": {
-    "status_vocabularies": {
-      "type": "object",
-      "additionalProperties": {
-        "oneOf": [
-          {
-            "type": "array",
-            "items": { "type": "string" }
-          },
-          {
-            "type": "object",
-            "properties": {
-              "add_values": {
-                "type": "array",
-                "items": { "type": "string" }
-              }
-            },
-            "additionalProperties": false
-          }
-        ]
-      }
-    },
     "entity_types": {
       "type": "object"
     },
